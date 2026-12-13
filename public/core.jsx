@@ -1,0 +1,402 @@
+const { useState: use, useEffect: effect, useRef: ref, useContext, createContext } = React
+const ctx = createContext(null),
+  useApp = () => useContext(ctx)
+const nav = [
+  ['home', 'House', '홈'],
+  ['food', 'Pizza', '반띵'],
+  ['rent', 'Package', '대여'],
+  ['activity', 'UserRound', '내 활동'],
+]
+const titles = {
+  home: '홈',
+  food: '음식 반띵',
+  rent: '물품 대여',
+  activity: '내 활동',
+  search: '검색',
+  alerts: '알림',
+  likes: '찜한 글',
+  profile: '내 프로필',
+  login: '학교 이메일 인증',
+  admin: '운영 관리',
+  reports: '신고 내역',
+  chat: '채팅',
+}
+const stages = {
+  open: '모집 중',
+  terms: '조건 협의',
+  agree: '동의 대기',
+  pay: '입금 대기',
+  order: '주문 가능',
+  delivery: '배달 중',
+  pickup: '수령 확인',
+  handoff: '전달 확인',
+  using: '대여 중',
+  return: '반납 확인',
+  deposit: '보증금 반환',
+  returned: '반환 확인',
+  done: '거래 완료',
+  cancel: '취소됨',
+  refund: '환불 확인',
+}
+const cats = {
+  food: ['피자', '치킨', '버거', '일식', '양식', '샐러드', '한식', '분식', '기타'],
+  rent: ['전자기기', '학습용품', '생활용품', '기타'],
+}
+const money = (n) => Number(n || 0).toLocaleString('ko-KR') + '원'
+const time = (t) => new Date(t).toTimeString().slice(0, 5)
+const date = (t) => {
+  const d = new Date(t)
+  return (
+    (d.toDateString() === new Date().toDateString()
+      ? '오늘'
+      : d.getMonth() + 1 + '월 ' + d.getDate() + '일') +
+    ' ' +
+    time(t)
+  )
+}
+const ended = (p) => ['done', 'cancel'].includes(p.stage)
+const left = (p) => Math.ceil((p.at - Date.now()) / 60000)
+const remain = (p) =>
+  left(p) < 1
+    ? '마감'
+    : left(p) < 60
+      ? left(p) + '분 남음'
+      : left(p) < 1440
+        ? Math.floor(left(p) / 60) + '시간 남음'
+        : Math.floor(left(p) / 1440) + '일 남음'
+const status = (p) => (p.stage === 'open' && left(p) < 1 ? '모집 마감' : stages[p.stage])
+const go = (path) => (location.hash = path)
+const back = () => (history.state?.depth ? history.back() : go('home'))
+function I({ n, s = 22, fill = 'none' }) {
+  const icon = lucide.icons[n] || lucide.icons.Circle
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width={s}
+      height={s}
+      stroke="currentColor"
+      fill={fill}
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {icon[2].map(([t, a], i) => React.createElement(t, { ...a, key: i }))}
+    </svg>
+  )
+}
+const Icon = ({ n, label, onClick }) => (
+  <button type="button" className="icon" title={label} aria-label={label} onClick={onClick}>
+    <I n={n} />
+  </button>
+)
+function Empty({ title = '아직 등록된 글이 없어요', sub, icon = 'Inbox' }) {
+  return (
+    <div className="empty">
+      <I n={icon} s={34} />
+      <b>{title}</b>
+      {sub && <small>{sub}</small>}
+    </div>
+  )
+}
+function Btn({ children, kind = '', ...props }) {
+  return (
+    <button type="button" className={'btn ' + kind} {...props}>
+      {children}
+    </button>
+  )
+}
+function Field({ label, ...props }) {
+  return (
+    <label>
+      {label}
+      <input required {...props} />
+    </label>
+  )
+}
+function Section({ title, link, children }) {
+  return (
+    <section>
+      <div className="heading">
+        <h2>{title}</h2>
+        {link && (
+          <button className="muted flex" onClick={() => go(link)}>
+            전체보기
+            <I n="ChevronRight" s={15} />
+          </button>
+        )}
+      </div>
+      {children}
+    </section>
+  )
+}
+async function request(body) {
+  if (window.ericaWeb) return window.ericaWeb.request(body)
+  const r = await fetch(
+    '/api',
+    body
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+      : {},
+  )
+  const data = await r.json()
+  if (!r.ok) throw Object.assign(Error(data.error), { status: r.status })
+  return data
+}
+function App() {
+  const [d, set] = use(null),
+    [route, setRoute] = use(location.hash.slice(1) || 'home'),
+    [offline, off] = use(false),
+    [toast, msg] = use(''),
+    [sheet, show] = use(null)
+  const [page, pid, room] = route.split('/'),
+    timer = ref(),
+    busy = ref(false),
+    seq = ref(0)
+  const say = (t) => {
+    msg(t)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => msg(''), 3200)
+  }
+  async function refresh() {
+    if (busy.current) return
+    const i = ++seq.current
+    try {
+      const data = await request()
+      if (i === seq.current) {
+        set(data)
+        off(false)
+      }
+    } catch (error) {
+      if (i === seq.current) off(error.status ? error.message : '서버에 연결할 수 없어요')
+    }
+  }
+  effect(() => {
+    const positions = {}
+    let last = location.hash
+    function change() {
+      positions[last] = scrollY
+      last = location.hash
+      if (history.state === null) history.replaceState({ depth: true }, '')
+      show(null)
+      setRoute(last.slice(1) || 'home')
+      if (window.ericaWeb) refresh()
+      requestAnimationFrame(() => requestAnimationFrame(() => scrollTo(0, positions[last] || 0)))
+    }
+    history.scrollRestoration = 'manual'
+    addEventListener('hashchange', change)
+    addEventListener('firebase-data', refresh)
+    refresh()
+    const t = setInterval(() => {
+      if (!document.hidden) refresh()
+    }, 4000)
+    return () => {
+      clearInterval(t)
+      removeEventListener('hashchange', change)
+      removeEventListener('firebase-data', refresh)
+    }
+  }, [])
+  async function act(action, b = {}, message) {
+    if (busy.current) return
+    busy.current = true
+    seq.current++
+    try {
+      const next = await request({ action, ...b })
+      if (action !== 'code') {
+        set(next)
+        show(null)
+        msg('')
+      }
+      off(false)
+      if (message) say(message)
+      return next
+    } catch (e) {
+      say(e.status ? e.message : '연결을 확인하고 다시 시도해 주세요.')
+      if (e.status === 401) go('login')
+      if (e.status === 409) setTimeout(refresh, 0)
+    } finally {
+      busy.current = false
+    }
+  }
+  if (!d)
+    return (
+      <div className="loading">
+        {offline ? (
+          <>
+            <Empty title={offline} />
+            <Btn onClick={refresh}>다시 시도</Btn>
+          </>
+        ) : (
+          '에리카쉐어를 불러오고 있어요…'
+        )}
+      </div>
+    )
+  const p = d.posts.find((x) => x.id === pid),
+    main = nav.some((x) => x[0] === page),
+    unread = d.alerts.some((a) => a.at > d.me?.seen)
+  const guard = (fn) =>
+    !d.me ? go('login') : !d.me.verified ? (say('ERICA 인증 후 이용할 수 있어요.'), go('profile')) : fn()
+  const run = (action, b = {}, m) => act(action, { pid, revision: p?.revision, ...b }, m)
+  const create = () => guard(() => (page === 'home' ? show('create') : go('new/' + page)))
+  const title =
+    titles[page] ||
+    (page === 'new' || page === 'edit'
+      ? page === 'edit'
+        ? '공고 수정'
+        : pid === 'food'
+          ? '반띵 파티 만들기'
+          : '물건 구하기'
+      : p?.kind === 'food'
+        ? '반띵 파티'
+        : '대여 요청')
+  const screens = {
+    home: <Home />,
+    food: <Browse />,
+    rent: <Browse />,
+    search: <Browse />,
+    likes: <Browse />,
+    activity: <Activity />,
+    detail: p && <Detail />,
+    chat: p && <Chat />,
+    new: <Editor />,
+    edit: p && <Editor />,
+    login: <Login />,
+    profile: <Profile />,
+    alerts: <Alerts />,
+    reports: <Reports />,
+    admin: <Reports />,
+  }
+  const need =
+    (!d.demo && !d.me) ||
+    (['new', 'edit', 'profile', 'alerts', 'chat', 'activity', 'likes', 'admin', 'reports'].includes(
+      page,
+    ) &&
+      !d.me)
+  if (need && window.ericaWeb)
+    return (
+      <ctx.Provider value={{ ...d, act, say }}>
+        <main className="access">
+          <div className="brand">
+            <img src="./mark.svg" alt="" />
+            에리카쉐어
+          </div>
+          <div className="access-art">
+            <img src="./pals.svg" alt="" />
+          </div>
+          <Login />
+          {toast && (
+            <div className="toast" role="status">
+              {toast}
+            </div>
+          )}
+        </main>
+      </ctx.Provider>
+    )
+  return (
+    <ctx.Provider value={{ ...d, p, page, pid, room, guard, run, act, say, show, toast }}>
+      <header>
+        <div className="bar">
+          {page === 'home' ? (
+            <button className="brand" onClick={() => scrollTo(0, 0)}>
+              <img src="./mark.svg" />
+              에리카쉐어
+            </button>
+          ) : (
+            <div className="flex">
+              {!main && <Icon n="ChevronLeft" label="뒤로" onClick={back} />}
+              <h1>{title}</h1>
+            </div>
+          )}
+          <nav className={main ? '' : 'secondary'}>
+            {nav.map(([key, n, label]) => (
+              <button
+                key={key}
+                className={page === key ? 'active' : ''}
+                onClick={() => (page === key ? scrollTo(0, 0) : go(key))}
+              >
+                <I n={n} s={23} fill={page === key ? '#dbe5ff' : 'none'} />
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="flex">
+            {main && (
+              <>
+                <Icon n="Search" label="검색" onClick={() => go('search')} />
+                <span className={unread ? 'dot' : ''}>
+                  <Icon n="Bell" label="알림" onClick={() => go('alerts')} />
+                </span>
+              </>
+            )}
+            {page === 'activity' && (
+              <Icon n="Settings" label="프로필 설정" onClick={() => go('profile')} />
+            )}
+            {page === 'detail' && p && (
+              <>
+                <Like x={p} />
+                <Icon
+                  n="Share2"
+                  label="공유"
+                  onClick={async () => {
+                    try {
+                      if (navigator.share) await navigator.share({ title: p.title, url: location.href })
+                      else {
+                        await navigator.clipboard.writeText(location.href)
+                        say('링크를 복사했어요.')
+                      }
+                    } catch (e) {
+                      if (e.name !== 'AbortError') say('링크를 복사할 수 없어요.')
+                    }
+                  }}
+                />
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+      {offline && (
+        <button className="warning" onClick={refresh}>
+          연결이 끊겼어요. 다시 시도
+        </button>
+      )}
+      <main key={route + (d.u || '')}>
+        {need ? (
+          <Login />
+        ) : !d.demo && !d.me?.verified ? (
+          <Profile />
+        ) : (
+          screens[page] || <Empty title="글을 찾을 수 없어요" />
+        )}
+      </main>
+      {d.me?.verified && ['home', 'food', 'rent'].includes(page) && (
+        <button className="fab" aria-label="글쓰기" onClick={create}>
+          <I n="Plus" s={27} />
+          <span>글쓰기</span>
+        </button>
+      )}
+      {sheet && <Sheet type={sheet} />}
+      {toast && !sheet && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </ctx.Provider>
+  )
+}
+function Like({ x }) {
+  const { me, guard, act } = useApp(),
+    liked = me?.likes.includes(x.id)
+  return (
+    <button
+      className={'icon like ' + (liked ? 'liked' : '')}
+      aria-label={liked ? '찜 취소' : '찜하기'}
+      aria-pressed={!!liked}
+      onClick={() =>
+        guard(() =>
+          act('like', { pid: x.id }, liked ? '찜을 해제했어요.' : '내 활동의 찜한 글에 저장했어요.'),
+        )
+      }
+    >
+      <I n="Heart" s={21} fill={liked ? 'currentColor' : 'none'} />
+    </button>
+  )
+}

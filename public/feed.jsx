@@ -1,0 +1,237 @@
+function Home() {
+  const { posts, me, u } = useApp(),
+    [slide, swap] = use(0),
+    start = ref(0)
+  const open = posts.filter((p) => p.stage === 'open' && left(p) > 0 && !me?.blocked.includes(p.host))
+  const foods = open.filter((p) => p.kind === 'food').sort((a, b) => a.at - b.at),
+    rent = open.filter((p) => p.kind === 'rent')
+  const active = posts.filter((p) => p.members.includes(u) && !ended(p))
+  return (
+    <>
+      <div
+        className={'banners slide' + slide}
+        onTouchStart={(e) => (start.current = e.touches[0].clientX)}
+        onTouchEnd={(e) => {
+          if (Math.abs(start.current - e.changedTouches[0].clientX) > 48) swap(1 - slide)
+        }}
+      >
+        {['food', 'rent'].map((kind, i) => (
+          <button key={kind} className={'banner b' + i} onClick={() => go(kind)}>
+            <img src={i ? './gear.svg' : './pals.svg'} />
+            <strong>
+              {i ? (
+                <>
+                  잠깐 쓸 물건,
+                  <br />
+                  학교에서 빌려요
+                </>
+              ) : (
+                <>
+                  오늘 배달비,
+                  <br />
+                  같이 아껴요!
+                </>
+              )}
+            </strong>
+            <span className="flex">
+              {i ? '대여 요청 보기' : '반띵 파티 찾기'}
+              <I n="ArrowRight" s={16} />
+            </span>
+          </button>
+        ))}
+        <button className="pager" aria-label="다음 배너" onClick={() => swap(1 - slide)}>
+          {slide + 1} / 2
+        </button>
+      </div>
+      {active.length > 0 && (
+        <button className="strip" onClick={() => go('activity')}>
+          <I n="Clock3" s={18} />
+          진행 중인 거래 {active.length}건<span>{status(active[0])}</span>
+          <I n="ChevronRight" s={16} />
+        </button>
+      )}
+      <Section title="곧 마감되는 반띵" link="food">
+        <div className="rail">
+          {foods.slice(0, 6).map((x) => (
+            <Food key={x.id} x={x} />
+          ))}
+        </div>
+        {!foods.length && (
+          <Empty title="지금 모집 중인 파티가 없어요" sub="첫 번째 파티를 만들어 보세요." />
+        )}
+      </Section>
+      <Section title="이런 물건 구해요" link="rent">
+        <div className="rows">
+          {rent.slice(0, 4).map((x) => (
+            <Row key={x.id} x={x} />
+          ))}
+        </div>
+        {!rent.length && <Empty />}
+      </Section>
+    </>
+  )
+}
+function Picture({ x }) {
+  return /^[a-z]+$/.test(x.photo) ? (
+    <img className="pic" src={'./photos/' + x.photo + '.jpg'} alt="" />
+  ) : (
+    <div className={'tile ' + x.photo}>
+      <I n={x.photo} s={32} />
+    </div>
+  )
+}
+function Food({ x }) {
+  return (
+    <article className="food">
+      <button onClick={() => go('detail/' + x.id)}>
+        <div className="shot">
+          <Picture x={x} />
+          <span className="clock">
+            <I n="Clock3" s={13} />
+            {remain(x)}
+          </span>
+        </div>
+        <h3>{x.title}</h3>
+        <div className="meta">
+          <I n="MapPin" s={14} />
+          {x.place}
+        </div>
+        <div className="price">
+          {money(x.price)}
+          <small>/인</small>
+          <span className="count">
+            <I n="UsersRound" s={14} />
+            {x.members.length}/{x.cap}
+          </span>
+        </div>
+      </button>
+      <Like x={x} />
+    </article>
+  )
+}
+function Row({ x, hint }) {
+  const food = x.kind === 'food'
+  return (
+    <article className="row">
+      <button onClick={() => go('detail/' + x.id)}>
+        <Picture x={x} />
+        <div className="grow">
+          <div className="meta">
+            {hint || (
+              <>
+                {x.place} · {date(x.at)}
+              </>
+            )}
+          </div>
+          <h3>{x.title}</h3>
+          <div className="price">
+            {food ? '' : <small>대여료</small>}
+            {money(x.price)}
+            {food && <small>/인</small>}
+            <span className="count">{hint ? status(x) : food ? remain(x) : x.category}</span>
+          </div>
+        </div>
+      </button>
+      <Like x={x} />
+    </article>
+  )
+}
+function Browse() {
+  const { page, posts, me } = useApp(),
+    [q, setQ] = use(''),
+    [cat, setC] = use('전체'),
+    [sort, setS] = use('new'),
+    [only, toggle] = use(page !== 'likes'),
+    [kind, setK] = use(['food', 'rent'].includes(page) ? page : 'all')
+  const list = posts.filter(
+    (p) =>
+      (page !== 'likes' || me.likes.includes(p.id)) &&
+      (!only || (p.stage === 'open' && left(p) > 0)) &&
+      !p.deleted &&
+      !me?.blocked.includes(p.host) &&
+      (kind === 'all' || p.kind === kind) &&
+      (cat === '전체' || p.category === cat) &&
+      [p.title, p.place, p.items, p.body, p.category]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
+  )
+  list.sort((a, b) =>
+    sort === 'new' ? b.created - a.created : sort === 'time' ? a.at - b.at : a.price - b.price,
+  )
+  return (
+    <>
+      <div className="search">
+        <I n="Search" s={20} />
+        <input
+          placeholder="음식, 물건, 장소 검색"
+          type="search"
+          autoFocus={page === 'search'}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      </div>
+      {['search', 'likes'].includes(page) && (
+        <Tabs
+          choices={{ all: '전체', food: '반띵', rent: '대여' }}
+          value={kind}
+          set={(k) => {
+            setK(k)
+            setC('전체')
+          }}
+        />
+      )}
+      {cats[kind] && (
+        <Tabs
+          choices={Object.fromEntries(['전체', ...cats[kind]].map((c) => [c, c]))}
+          set={setC}
+          value={cat}
+        />
+      )}
+      <div className="heading filters">
+        <label className="flex">
+          <input type="checkbox" checked={only} onChange={() => toggle(!only)} />
+          모집 중만
+        </label>
+        <select aria-label="정렬" value={sort} onChange={(e) => setS(e.target.value)}>
+          <option value="new">최신순</option>
+          <option value="time">마감순</option>
+          <option value="price">낮은 가격순</option>
+        </select>
+      </div>
+      <div className="rows">
+        {list.map((x) => (
+          <Row
+            key={x.id}
+            x={x}
+            hint={x.stage !== 'open' || left(x) < 1 ? x.place + ' · ' + date(x.at) : null}
+          />
+        ))}
+      </div>
+      {!list.length && (
+        <Empty
+          icon="Search"
+          title={page === 'likes' ? '찜한 글이 없어요' : '검색 결과가 없어요'}
+          sub="검색어나 필터를 바꿔 보세요."
+        />
+      )}
+    </>
+  )
+}
+function Tabs({ choices, value, set }) {
+  return (
+    <div className="tabs">
+      {Object.entries(choices).map(([k, v]) => (
+        <button
+          key={k}
+          type="button"
+          aria-pressed={value === k}
+          className={value === k ? 'selected' : ''}
+          onClick={() => set(k)}
+        >
+          {v}
+        </button>
+      ))}
+    </div>
+  )
+}

@@ -1,0 +1,207 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function uid(){return request.auth.uid;}
+  function school(){
+   return request.auth != null && request.auth.token.email_verified == true
+     && request.auth.token.email.matches('^[a-z0-9._+-]+@hanyang[.]ac[.]kr$');
+  }
+  function staff(){
+   return school() && exists(/databases/$(database)/documents/settings/roles)
+     && get(/databases/$(database)/documents/settings/roles).data.adminEmail==request.auth.token.email;
+  }
+  function member(){
+   return school() && get(/databases/$(database)/documents/profiles/$(uid())).data.verified==true;
+  }
+  function allowed(other){
+   return !(uid() in get(/databases/$(database)/documents/people/$(other)).data.blocked)
+     && !(other in get(/databases/$(database)/documents/people/$(uid())).data.blocked);
+  }
+  function text(x,n){return x is string && x.size()>0 && x.size()<=n;}
+  function changed(keys){return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);}
+  function post(pid){return get(/databases/$(database)/documents/posts/$(pid)).data;}
+  function next(pid){return getAfter(/databases/$(database)/documents/posts/$(pid)).data;}
+  function payment(pid){return get(/databases/$(database)/documents/posts/$(pid)/private/data).data;}
+  function settled(pid){return getAfter(/databases/$(database)/documents/posts/$(pid)/private/data).data;}
+  match /settings/roles {
+   allow get: if school();
+  }
+  match /profiles/{id} {
+   function valid(){return request.resource.data.keys().hasOnly(['verified','name'])
+     && request.resource.data.verified is bool && text(request.resource.data.name,12);}
+   allow get: if school() && (uid()==id || member());
+   allow list: if member();
+   allow create: if school() && uid()==id && valid() && (!request.resource.data.verified || staff());
+   allow update: if school() && valid() && ((uid()==id && changed(['name'])) || (staff() && changed(['verified'])));
+  }
+  match /people/{id} {
+   allow read: if school() && (uid()==id || staff());
+   allow create, update: if school() && uid()==id && request.resource.data.email==request.auth.token.email
+     && request.resource.data.keys().hasOnly(['email','likes','blocked','seen'])
+     && request.resource.data.likes is list && request.resource.data.blocked is list && request.resource.data.seen is int;
+  }
+  match /reports/{id} {
+   allow read: if member() && (staff() || resource.data.from==uid());
+   allow create: if member() && request.resource.data.from==uid() && request.resource.data.id==id
+     && text(request.resource.data.reason,400) && request.resource.data.at is int
+     && request.resource.data.keys().hasOnly(['from','pid','id','reason','at']);
+   allow update: if staff() && changed(['result']) && text(request.resource.data.result,300);
+  }
+  match /alerts/{id} {
+   function related(d){
+    let p=next(d.pid);
+    return (uid() in p.members || uid() in p.offers || uid() in post(d.pid).members)
+      && (d.to in p.members || d.to in p.offers);
+   }
+   allow read: if member() && resource.data.to==uid();
+   allow create: if member() && request.resource.data.from==uid()
+     && request.resource.data.id==id && request.resource.data.at is int
+     && text(request.resource.data.text,500) && (staff() || related(request.resource.data));
+  }
+  match /posts/{pid} {
+   function isFood(p){return p.kind=='food';}
+   function open(p){return p.stage=='open' && p.at>request.time.toMillis() && !p.get('deleted',false);}
+   function valid(p){
+    return text(p.title,45) && text(p.place,45) && text(p.items,250) && text(p.category,14)
+      && p.body is string && p.body.size()<=700 && p.at is int && p.at>request.time.toMillis()
+      && p.price is int && p.price>=0 && p.cap is int && p.cap>=2 && p.cap<=8
+      && (isFood(p)
+        ? p.subtotal is int && p.delivery is int && p.discount is int && p.subtotal>0 && p.delivery>=0 && p.discount>=0
+          && p.subtotal+p.delivery>p.discount && p.price*p.cap<=p.subtotal+p.delivery-p.discount && (p.price+1)*p.cap>p.subtotal+p.delivery-p.discount
+        : p.kind=='rent' && p.cap==2 && p.deposit is int && p.deposit>=0 && p.end is int && p.end>p.at);
+   }
+   function only(fields){
+    return changed(fields.concat(['action','actor','target','revision']));
+   }
+   function addOne(old,now,item){return now==old.concat([item]) && !(item in old);}
+   function join(p,n){
+    return open(p) && !(uid() in p.members) && allowed(p.host) && p.members.size()<p.cap
+      && (isFood(p)
+       ? only(['members','stage']) && addOne(p.members,n.members,uid()) && n.stage==(n.members.size()==p.cap?'pay':'open')
+       : only(['offers']) && addOne(p.offers,n.offers,uid()));
+   }
+   function pay(p,n){
+    let old=payment(pid).paid;
+    let updated=settled(pid).paid;
+    let recipient=isFood(p)?p.host:p.members[1];
+    let key=n.action=='sent'?uid():n.target;
+    let complete=updated.size()==p.members.size()-1 && updated.values().hasOnly(['ok']);
+    return p.stage=='pay' && only(['stage']) && key in p.members && key!=recipient
+      && updated.diff(old).affectedKeys().hasOnly([key])
+      && (n.action=='sent'
+       ? !(key in old) && updated[key]=='sent' && n.stage=='pay'
+       : uid()==recipient && old[key]=='sent' && (n.action=='reject'
+         ? !(key in updated) && n.stage=='pay'
+         : n.action=='received' && updated[key]=='ok' && n.stage==(complete?(isFood(p)?'order':'handoff'):'pay')));
+   }
+   function advance(p,n){
+    let all=p.checks.size()+1==p.members.size();
+    let stage=p.stage=='pickup'?'done':(p.stage=='handoff'?'using':(p.deposit>0?'deposit':'done'));
+    return p.stage in ['pickup','handoff','return'] && only(['checks','stage']) && !(uid() in p.checks)
+      && n.checks==(all?[]:p.checks.concat([uid()])) && n.stage==(all?stage:p.stage);
+   }
+   function review(p,n){
+    let r=n.reviews[n.reviews.size()-1];
+    return p.stage=='done' && only(['reviews','reviewKeys']) && r.from==uid()
+     && r.to in p.members && r.to!=uid() && r.stars is int && r.stars>=1 && r.stars<=5 && text(r.text,160)
+     && addOne(p.reviews,n.reviews,r) && addOne(p.get('reviewKeys',[]),n.reviewKeys,uid()+':'+r.to);
+   }
+   function cancel(p,n){
+    let money=payment(pid).paid;
+    return only(['stage','checks']) && (uid()==p.host || !isFood(p))
+     && p.stage in ['open','pay','order','delivery','terms','agree','handoff'] && p.checks==[] && n.checks==[]
+     && text(settled(pid).reason,200) && n.stage==(money.size()==0?'cancel':'refund');
+   }
+   function refund(p,n){
+    let money=payment(pid).paid;
+    let who=isFood(p)?p.host:p.members[1];
+    return p.stage=='refund' && only(['checks','stage']) && addOne(p.checks,n.checks,uid())
+     && (uid()==who || uid() in money) && n.stage==(n.checks.size()==money.size()+1?'cancel':'refund');
+   }
+   function rental(p,n){
+    return !isFood(p) && (
+      n.action=='choose' ? open(p) && uid()==p.host && only(['members','stage']) && n.target in p.offers && allowed(n.target)
+        && n.members==[uid(),n.target] && n.stage=='terms'
+      : n.action=='terms' ? p.stage in ['terms','agree','pay'] && payment(pid).paid=={} && valid(n)
+        && only(['stage','checks','terms','price','items','place','at','end','deposit'])
+        && n.terms==uid() && n.checks==[uid()] && n.stage=='agree'
+      : n.action=='agree' ? p.stage=='agree' && p.at>request.time.toMillis() && !(uid() in p.checks)
+        && text(payment(pid).account,70) && only(['stage','checks']) && n.checks==[]
+        && n.stage==(p.price+p.deposit==0?'handoff':'pay')
+      : only(['stage']) && (
+        (n.action=='return' && uid()==p.host && p.stage=='using' && n.stage=='return')
+        || (n.action=='deposit' && uid()!=p.host && p.stage=='deposit' && n.stage=='returned')
+        || (n.action=='returned' && uid()==p.host && p.stage=='returned' && n.stage=='done')
+      ));
+   }
+   function food(p,n){
+    return isFood(p) && (
+      n.action=='leave' ? uid()!=p.host && p.stage in ['open','pay'] && payment(pid).paid=={} && only(['stage','members'])
+        && n.members==p.members.removeAll([uid()]) && n.stage=='open'
+      : n.action=='order' ? uid()==p.host && p.stage=='order' && n.stage=='delivery' && only(['proof','stage'])
+        && n.proof==true && existsAfter(/databases/$(database)/documents/posts/$(pid)/proofs/0)
+      : n.action=='pickup' && uid()==p.host && p.stage=='delivery' && n.stage=='pickup' && only(['stage'])
+        && text(settled(pid).notice,240));
+   }
+   function edit(p,n){
+    return uid()==p.host && p.stage=='open' && p.members.size()==1
+     && (n.action=='delete' ? !isFood(p) && only(['deleted']) && n.deleted==true
+      : valid(n) && only(['title','place','body','at','items','category','cap','subtotal','delivery','discount','end','price','deposit','photo']));
+   }
+   function transition(p,n){
+    return n.action=='join'?join(p,n)
+     : uid() in p.members && (
+      n.action in ['edit','delete']?edit(p,n)
+      : n.action in ['sent','received','reject']?pay(p,n)
+      : n.action=='confirm'?advance(p,n)
+      : n.action=='review'?review(p,n)
+      : n.action=='cancel'?cancel(p,n)
+      : n.action=='refund'?refund(p,n)
+      : isFood(p)?food(p,n):rental(p,n));
+   }
+   function create(p){
+    return p.id==pid && p.host==uid() && p.actor==uid() && p.members==[uid()] && p.offers==[]
+     && p.reviews==[] && p.checks==[] && p.created is int && p.stage=='open' && p.revision==0 && p.action=='create'
+     && p.keys().hasOnly(['id','key','title','body','place','category','cap','price','kind','items','created','at','end','photo','delivery','subtotal','discount','deposit','host','members','offers','checks','reviews','stage','revision','action','actor','target'])
+     && valid(p) && settled(pid).paid=={} && (!isFood(p)||text(settled(pid).account,70));
+   }
+   allow read: if member();
+   allow create: if member() && create(request.resource.data);
+   allow update: if member() && !resource.data.get('deleted',false) && request.resource.data.actor==uid()
+     && request.resource.data.revision==resource.data.revision+1 && transition(resource.data,request.resource.data);
+
+   match /private/data {
+    function updateSecret(p,n){
+     return n.actor==uid() && n.revision==p.revision+1 && uid() in p.members && (
+       (n.action in ['sent','received','reject'] && changed(['paid']))
+       || (n.action=='edit' && isFood(p) && uid()==p.host && changed(['account']) && text(request.resource.data.account,70))
+       || (n.action=='terms' && uid()==p.members[1] && changed(['account']) && text(request.resource.data.account,70))
+       || (n.action=='pickup' && changed(['notice']))
+       || (n.action=='cancel' && changed(['reason'])));
+    }
+    allow get: if member() && uid() in post(pid).members;
+    allow create: if member() && next(pid).host==uid() && next(pid).revision==0
+      && request.resource.data.keys().hasOnly(['account','paid']) && request.resource.data.paid=={};
+    allow update: if member() && updateSecret(post(pid),next(pid));
+   }
+   match /proofs/{chunk} {
+    allow read: if member() && uid() in post(pid).members;
+    allow create: if member() && post(pid).host==uid() && post(pid).stage=='order' && next(pid).stage=='delivery'
+      && chunk in ['0','1','2'] && request.resource.data.bytes is bytes && request.resource.data.bytes.size()<=500000
+      && request.resource.data.count in [1,2,3];
+   }
+   match /rooms/{room}/messages/{mid} {
+    function canChat(p){
+     return isFood(p)?room=='party' && uid() in p.members:room in p.offers && (uid()==p.host || uid()==room);
+    }
+    function send(p,m){
+     return canChat(p) && !p.get('deleted',false) && m.pid==pid && m.from==uid() && m.host==p.host
+      && m.room==(isFood(p)?'':room) && text(m.text,600) && m.at is int
+      && (isFood(p)?allowed(p.host):allowed(uid()==p.host?room:p.host));
+    }
+    allow read: if member() && canChat(post(pid));
+    allow create: if member() && send(post(pid),request.resource.data);
+   }
+  }
+ }
+}

@@ -1,0 +1,43 @@
+# 에리카쉐어
+
+한양대 ERICA 학생들이 음식을 함께 주문하고 물건을 빌리는 모바일 웹 앱입니다. 기본 실행 방식은 Firebase Web SDK입니다. 브라우저에서 Firebase Authentication과 Cloud Firestore로 직접 연결됩니다. 로컬 서버는 public 폴더의 정적 파일만 제공합니다.
+
+## 실행과 Firebase 콘솔 설정
+
+Node.js 24 환경에서 `node server.mjs`를 실행하고 [앱](http://127.0.0.1:4175/)을 엽니다. 현재 PC에서는 프로젝트에 포함한 라이브러리만으로 실행할 수 있습니다. 서비스 계정, Admin SDK 설정, 별도 Storage 버킷이 필요하지 않습니다. 프로젝트 설정은 public/firebase-config.js에 있습니다.
+
+1. [Authentication](https://console.firebase.google.com/project/mobileapp-5651a/authentication/providers)에서 이메일/비밀번호와 이메일 링크(비밀번호가 필요 없는 로그인)를 모두 활성화합니다.
+2. [승인된 도메인](https://console.firebase.google.com/project/mobileapp-5651a/authentication/settings)에서 127.0.0.1을 추가합니다. localhost 또는 실제 배포 도메인으로 접속하면 그 호스트도 등록합니다. 포트 번호와 프로토콜은 입력하지 않습니다.
+3. [Firestore Database](https://console.firebase.google.com/project/mobileapp-5651a/firestore)에서 기본 데이터베이스 (default)가 없다면 Standard 버전, 프로덕션 모드로 생성합니다. 전용 프로젝트에서 규칙 탭에 firestore.rules 전체를 붙여넣고 게시합니다. 공유 프로젝트는 기존 규칙을 보존하면서 해당 경로의 허용 범위를 검토해야 합니다.
+4. 데이터 탭에서 settings 컬렉션의 roles 문서에 adminEmail 문자열 필드를 만듭니다. 실제 운영자가 사용할 한양대 이메일 전체를 소문자로 저장합니다.
+5. 운영자가 해당 메일로 로그인하면 내 활동 → 프로필 설정 → 운영 관리에서 학생의 소속 확인 후 승인할 수 있습니다. 학생 계정은 승인 후 거래가 열립니다. 기존 데모 거래와 사용자는 자동 업로드하지 않습니다.
+
+Firebase 이메일 링크는 요청한 브라우저에서 열면 바로 인증됩니다. 다른 브라우저에서는 주소를 다시 입력합니다. 로컬 개발 중에는 같은 PC에서 메일을 열어야 합니다. 6자리 이메일 코드는 기존 서버 방식에서만 사용합니다.
+
+## 구현
+
+- React 18.3.1과 브라우저의 Babel Standalone 7.28.5가 JSX 화면을 구성합니다. public/boot.js가 JSX를 불러와 변환합니다. sdk-entry.js의 빌드는 Firebase 라이브러리만 갱신하며 앱 화면은 사전 컴파일하지 않습니다.
+- public/firebase-web.js가 인증과 Firestore 실시간 구독을 담당합니다. 프로필과 인증 상태는 profiles, 개인 이메일·찜·차단은 people, 공고·후기·거래 단계는 posts에 저장합니다. 계좌·송금 상태는 posts 아래 private/data, 주문 사진은 proofs, 대화는 rooms 아래 messages에 저장합니다. alerts는 앱 내 알림, reports는 신고입니다.
+- public/domain.js가 거래 단계를 검사합니다. Firestore 규칙에서도 사용자 자격, 참여 여부, 변경 가능한 필드, 거래 버전을 확인합니다. 클라이언트는 송금과 환불 여부를 표시하며 실제 계좌 이체는 외부에서 진행합니다. 주문 전 OCR은 기기에서 수행하며 주문 후 증빙만 업로드합니다.
+- 최초 연결에는 공고가 없습니다. 계정 두 개를 일반 창과 시크릿 창에서 사용해 거래를 시연할 수 있습니다. 상용 배포 전 규칙 검토, 요금 및 데이터 보관 정책, 수동 소속 확인과 분쟁 처리 절차가 필요합니다.
+- 로컬 테스트는 npm ci 후 node --test tests.mjs를 사용합니다. 이 PC의 ./emulator.ps1 -Test는 전용 Firebase 에뮬레이터와 Chrome으로 API 및 직접 연결 테스트를 실행합니다. 이미 로컬 에뮬레이터를 실행했다면 node web-test.cjs로 직접 연결 테스트만 수행할 수 있습니다. 4276 포트는 에뮬레이터 전용입니다.
+- 기존 SQLite 시연은 PowerShell에서 `$env:BACKEND='sqlite'; node server.mjs`로 실행합니다. 이 모드는 4173 포트와 local.sqlite를 사용합니다. 새 PowerShell 세션에서는 다시 Web SDK가 기본입니다.
+
+## 기존 SQLite 데모 시나리오
+### 반띵 시연
+
+1. 윤서로 페퍼로니 피자에 참여합니다. 인원이 차면 계좌와 1인 부담액이 보입니다.
+2. 윤서가 8,500원 송금 완료를 표시합니다. 하늘로 전환해 내 활동에서 해당 파티를 열고 입금을 확인합니다.
+3. 하늘이 주문 내역 예시 이미지를 첨부하고 예상 총액 17,000원을 확인합니다. 수령 위치를 안내한 뒤 두 계정이 각각 수령을 확인하면 후기를 쓸 수 있습니다.
+4. 직접 글을 쓸 때는 홈의 +를 이용합니다. 주문 전 캡처는 브라우저의 Tesseract.js가 읽습니다. 이미지 원본은 보내지 않습니다. 인식된 메뉴, 비용, 할인과 총액을 확인하고 잘못 읽은 항목은 수정합니다. 나눗셈의 원 단위 잔액은 파티장이 부담합니다.
+
+### 대여 시연
+
+1. 윤서가 HDMI 젠더 요청에 대여 의사를 보내고 채팅합니다. 민준이 해당 글에서 윤서를 거래 상대로 선택합니다.
+2. 윤서가 계좌, 구성품, 일정과 금액을 제안합니다. 상대가 수정하면 다시 동의해야 합니다.
+3. 민준이 대여료와 보증금 합계 12,000원 송금을 표시하고 윤서가 입금 확인을 합니다.
+4. 양쪽이 전달을 확인합니다. 민준이 반납 확인을 요청한 뒤 양쪽이 구성품을 확인하고, 윤서가 보증금 10,000원 반환을 표시합니다. 민준이 수령을 확인하면 완료됩니다.
+
+## 리소스
+
+React, React DOM, Babel Standalone, Lucide, Pretendard, Tesseract.js 라이선스는 public/vendor에 있습니다. 한글과 영어 인식 데이터는 @tesseract.js-data의 kor, eng 모델입니다. 마크와 배너는 프로젝트 전용 SVG입니다. 샘플 사진은 Unsplash의 [피자](https://images.unsplash.com/photo-1604382354936-07c5d9983bd3), [치킨](https://images.unsplash.com/photo-1562967914-608f82629710), [버거](https://images.unsplash.com/photo-1568901346375-23c9450c58cd), [초밥](https://images.unsplash.com/photo-1579871494447-9811cf80d66c), [파스타](https://images.unsplash.com/photo-1473093295043-cdd812d0e601), [샐러드](https://images.unsplash.com/photo-1512621776951-a57141f2eefd)입니다.

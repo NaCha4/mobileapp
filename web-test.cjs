@@ -1,0 +1,325 @@
+const { chromium } = require('playwright-core')
+const { spawn } = require('node:child_process')
+const assert = require('node:assert/strict')
+const server = spawn(process.execPath, ['server.mjs'], {
+  env: { ...process.env, BACKEND: 'web', PORT: '4276' },
+  stdio: ['ignore', 'pipe', 'inherit'],
+})
+const origin = 'http://127.0.0.1:4276',
+  project = 'demo-erica-share'
+const seed = Date.now()
+const adminEmail = 'chief' + seed + '@hanyang.ac.kr'
+;(async () => {
+  await require('node:events').once(server.stdout, 'data')
+  const patch = await fetch(
+    'http://127.0.0.1:8080/v1/projects/' + project + '/databases/(default)/documents/settings/roles',
+    {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { adminEmail: { stringValue: adminEmail } } }),
+    },
+  )
+  assert.ok(patch.ok)
+  const browser = await chromium.launch({ headless: true, channel: 'chrome' })
+  try {
+    async function login(email) {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+      page.setDefaultTimeout(8000)
+      page.on('pageerror', (e) => {
+        console.log('page failed', e.message)
+        process.exitCode = 1
+      })
+      page.on('console', (m) => {
+        if (['warning', 'error'].includes(m.type())) console.log(m.text().slice(0, 210))
+      })
+      page.on('request', (r) => {
+        if (r.url() === origin + '/api') throw Error('legacy API called')
+      })
+      await page.goto(origin)
+      await page.getByPlaceholder('id@hanyang.ac.kr').fill(email)
+      await page.getByRole('button', { name: '로그인 링크 받기' }).click()
+      await page.getByText('메일함을 확인해 주세요').waitFor()
+      const codes = await (
+        await fetch('http://127.0.0.1:9099/emulator/v1/projects/' + project + '/oobCodes')
+      ).json()
+      const code = codes.oobCodes.find((x) => x.email === email)
+      const link = new URL(code.oobLink)
+      link.host = '127.0.0.1:4276'
+      link.pathname = '/'
+      await page.goto(link.href)
+      await page.waitForSelector('.panel, input[maxlength="12"]')
+      const request = async (body) => page.evaluate((b) => window.ericaWeb.request(b), body)
+      const state = await request()
+      console.log('signed in', state.admin, state.me?.verified)
+      return { page, request, u: state.u }
+    }
+    const a = await login(adminEmail),
+      b = await login('guest' + seed + '@hanyang.ac.kr')
+    assert.ok((await a.request()).admin)
+    assert.equal((await b.request()).me.verified, false)
+    await a.request({ action: 'verifyCampus', target: b.u, allow: true })
+    await b.page.waitForFunction(async () => (await window.ericaWeb.request()).me?.verified)
+    const base = {
+      title: '시험용 음식',
+      body: '시연',
+      category: '피자',
+      place: '학교',
+      at: Date.now() + 3600000,
+      end: Date.now() + 7200000,
+      items: '한 판',
+      cap: 2,
+      subtotal: 15000,
+      delivery: 2000,
+      discount: 1000,
+      total: 16000,
+      account: '테스트',
+      price: 1000,
+      deposit: 5000,
+    }
+    async function make(kind, overrides = {}) {
+      const out = await a.request({
+        ...base,
+        ...overrides,
+        action: 'create',
+        kind,
+        key: crypto.randomUUID(),
+      })
+      const pid = out.created
+      for (const { page } of [a, b]) {
+        await page.evaluate((id) => (location.hash = 'detail/' + id), pid)
+        await page.waitForFunction(
+          async (id) => (await window.ericaWeb.request()).posts.some((p) => p.id === id),
+          pid,
+        )
+      }
+      async function step(user, action, fields = {}) {
+        console.log(kind, action)
+        const read = async () => (await user.request()).posts.find((x) => x.id === pid)
+        const before = await read()
+        const data = await user.request({ action, pid, revision: before.revision, ...fields })
+        const next = data.posts.find((x) => x.id === pid)
+        if (!['chat', 'like', 'report'].includes(action))
+          await (user === a ? b : a).page.waitForFunction(
+            async ([id, rev]) =>
+              (await window.ericaWeb.request()).posts.find((x) => x.id === id)?.revision > rev,
+            [pid, before.revision],
+          )
+        return next
+      }
+      step.pid = pid
+      return step
+    }
+    const tag = '검증' + seed
+    const f = await make('food', { title: tag + ' 피자' })
+    await a.request({
+      ...base,
+      action: 'create',
+      kind: 'food',
+      key: crypto.randomUUID(),
+      title: tag + ' 치킨',
+      category: '치킨',
+      subtotal: 9000,
+      total: 10000,
+      at: base.at + 900000,
+    })
+    await b.page.goto(origin + '/#food')
+    const search = b.page.getByRole('searchbox')
+    await search.fill(tag)
+    await b.page.waitForFunction(() => document.querySelectorAll('.row').length === 2)
+    const first = b.page.locator('.row h3').first()
+    await b.page.getByLabel('정렬').selectOption('price')
+    assert.equal(await first.innerText(), tag + ' 치킨')
+    await b.page.getByLabel('정렬').selectOption('time')
+    assert.equal(await first.innerText(), tag + ' 피자')
+    await b.page.getByRole('button', { name: '피자', exact: true }).click()
+    assert.equal(await b.page.locator('.row').count(), 1)
+    await search.fill('없는 메뉴 ' + seed)
+    await b.page.getByText('검색 결과가 없어요').waitFor()
+    await search.fill(tag)
+    await first.click()
+    await b.page.getByRole('button', { name: '파티 참여하기' }).waitFor()
+    console.log('검색, 가격·마감 정렬, 필터, 빈 결과 OK')
+    await b.page.evaluate(async (id) => {
+      const { getFirestore, getDoc, doc, setDoc } = await import('/vendor/firebase.js')
+      const db = getFirestore()
+      for (const op of [
+        () => getDoc(doc(db, 'posts', id, 'private', 'data')),
+        () => setDoc(doc(db, 'settings', 'roles'), { adminEmail: 'bad' }),
+      ]) {
+        try {
+          await op()
+          throw Error('unexpected access')
+        } catch (e) {
+          if (e.code !== 'permission-denied') throw e
+        }
+      }
+    }, f.pid)
+    await f(b, 'like')
+    assert.ok((await b.request()).me.likes.includes(f.pid))
+    await f(b, 'join')
+    await a.page.goto(origin + '/#chat/' + f.pid + '/')
+    await f(b, 'chat', { text: '안녕하세요' })
+    await a.page.locator('.bubble p').filter({ hasText: '안녕하세요' }).first().waitFor()
+    assert.ok((await a.request()).alerts.some((x) => x.pid === f.pid && x.text.includes('메시지')))
+    await a.page.goto(origin + '/#detail/' + f.pid)
+    await assert.rejects(() => f(b, 'sent', { amount: 1 }), /금액/)
+    await assert.rejects(() => f(a, 'order', { actual: 16000 }), /지금은/)
+    await f(b, 'sent', { amount: 8000 })
+    await f(a, 'received', { target: b.u })
+    const image =
+      'data:image/jpeg;base64,' +
+      require('fs').readFileSync('public/photos/pizza.jpg').toString('base64')
+    await f(a, 'order', { actual: 16000, image })
+    await b.page.locator('img.proof').waitFor({ state: 'attached' })
+    await b.page.waitForFunction(() => document.querySelector('img.proof')?.naturalWidth > 0)
+    await f(a, 'pickup', { notice: '수령해주세요' })
+    await f(b, 'confirm')
+    await f(a, 'confirm')
+    await f(a, 'review', { target: b.u, stars: 5, text: '좋아요' })
+    assert.equal((await b.request()).users[b.u].score, '5.0')
+    await b.page.goto(origin + '/#activity')
+    await b.page.getByRole('button', { name: '종료', exact: true }).click()
+    await b.page.getByText(tag + ' 피자', { exact: true }).waitFor()
+    const r = await make('rent')
+    await r(b, 'join')
+    await r(b, 'chat', { room: b.u, text: '안녕하세요' })
+    await r(a, 'choose', { target: b.u })
+    await r(b, 'terms', { account: '테스트' })
+    await r(a, 'terms', { price: 1200 })
+    await assert.rejects(() => r(a, 'agree'), /이미 확인/)
+    await r(b, 'terms', { price: 1000, account: '테스트' })
+    await r(a, 'agree')
+    await r(a, 'sent', { amount: 6000 })
+    await r(b, 'received', { target: a.u })
+    await r(a, 'confirm')
+    await r(b, 'confirm')
+    await r(a, 'return')
+    await r(b, 'confirm')
+    await r(a, 'confirm')
+    await r(b, 'deposit', { amount: 5000 })
+    assert.equal((await r(a, 'returned')).stage, 'done')
+    await r(b, 'report', { reason: '검토요청' })
+    await a.page.waitForFunction(
+      async (id) => (await window.ericaWeb.request()).reports.some((r) => r.pid === id),
+      r.pid,
+    )
+    const rid = (await a.request()).reports.find((x) => x.pid === r.pid).id
+    await a.request({ action: 'resolve', rid, result: '확인' })
+    const cancel = await make('food')
+    await cancel(a, 'edit', { ...base, kind: 'food', account: '변경한 계좌' })
+    await cancel(b, 'join')
+    await cancel(b, 'leave')
+    await cancel(b, 'join')
+    await cancel(b, 'sent', { amount: 8000 })
+    await cancel(a, 'reject', { target: b.u })
+    await cancel(b, 'sent', { amount: 8000 })
+    await cancel(a, 'cancel', { reason: '매장 휴무' })
+    await cancel(a, 'refund', { amount: 8000 })
+    assert.equal((await cancel(b, 'refund', { amount: 8000 })).stage, 'cancel')
+    const del = await make('rent')
+    await del(a, 'delete')
+    const c = await login('third' + seed + '@hanyang.ac.kr')
+    await a.page.waitForFunction(async (id) => !!(await window.ericaWeb.request()).users[id], c.u)
+    await a.request({ action: 'verifyCampus', target: c.u, allow: true })
+    await c.page.waitForFunction(async () => (await window.ericaWeb.request()).me?.verified)
+    const race = await make('food')
+    await c.page.waitForFunction(
+      async (pid) => (await window.ericaWeb.request()).posts.some((x) => x.id === pid),
+      race.pid,
+    )
+    const results = await Promise.allSettled(
+      [b, c].map((x) => x.request({ action: 'join', pid: race.pid, revision: 0 })),
+    )
+    assert.equal(results.filter((x) => x.status === 'fulfilled').length, 1)
+    await a.page.waitForFunction(
+      async (id) => (await window.ericaWeb.request()).posts.find((x) => x.id === id).stage === 'pay',
+      race.pid,
+    )
+    assert.equal((await a.request()).posts.find((x) => x.id === race.pid).members.length, 2)
+    console.log('동시 참여 최종 1명만 승인 OK')
+    const team = await make('food', { cap: 3, title: tag + ' 세 명', total: 18000, subtotal: 17000 })
+    await team(b, 'join')
+    await c.page.goto(origin + '/#detail/' + team.pid)
+    const sync = async (user, id, stage, revision = 0) =>
+      user.page.waitForFunction(
+        async ([pid, status, rev]) => {
+          const p = (await window.ericaWeb.request()).posts.find((x) => x.id === pid)
+          return p?.stage === status && p.revision >= rev
+        },
+        [id, stage, revision],
+      )
+    await sync(c, team.pid, 'open', 1)
+    const third = async (action, fields = {}) => {
+      const p = (await c.request()).posts.find((x) => x.id === team.pid)
+      return c.request({ action, pid: p.id, revision: p.revision, ...fields })
+    }
+    await third('join')
+    await sync(b, team.pid, 'pay')
+    await team(b, 'sent', { amount: 6000 })
+    assert.equal((await team(a, 'received', { target: b.u })).stage, 'pay')
+    await sync(c, team.pid, 'pay', 4)
+    await third('sent', { amount: 6000 })
+    await sync(a, team.pid, 'pay', 5)
+    assert.equal((await team(a, 'received', { target: c.u })).stage, 'order')
+    console.log('3인 파티 전원 입금 후에만 주문 가능 OK')
+    const inquiries = await make('rent', { title: tag + ' 문의' })
+    await inquiries(b, 'join')
+    await inquiries(b, 'chat', { room: b.u, text: '문의 A' })
+    await sync(c, inquiries.pid, 'open', 1)
+    await c.request({ action: 'join', pid: inquiries.pid, revision: 1 })
+    await c.page.goto(origin + '/#chat/' + inquiries.pid + '/' + c.u)
+    await c.request({ action: 'chat', pid: inquiries.pid, room: c.u, text: '문의 B' })
+    await c.page.getByText('문의 B', { exact: true }).waitFor()
+    assert.equal(
+      (await c.request()).messages.some((m) => m.text === '문의 A'),
+      false,
+    )
+    await a.page.goto(origin + '/#chat/' + inquiries.pid + '/' + b.u)
+    await a.page.getByText('문의 A', { exact: true }).waitFor()
+    assert.equal(
+      (await a.request()).messages.some((m) => m.text === '문의 B'),
+      false,
+    )
+    console.log('대여 다중 문의 채팅 분리 OK')
+    await c.page.goto(origin + '/#chat/' + r.pid + '/' + b.u)
+    await assert.rejects(
+      () => c.request({ action: 'chat', room: b.u, pid: r.pid, text: '비참여자' }),
+      /대화에 참여/,
+    )
+    assert.equal((await c.request()).messages.length, 0)
+    await b.request({ action: 'block', target: a.u })
+    await assert.rejects(() => b.request({ action: 'chat', pid: f.pid, text: '차단 확인' }), /차단/)
+    await b.request({ action: 'block', target: a.u })
+    await a.page.goto(origin + '/#new/food')
+    const title = a.page.getByPlaceholder('함께 주문할 음식은 무엇인가요?')
+    await title.fill(tag)
+    await a.page.reload()
+    await title.waitFor()
+    assert.equal(await title.inputValue(), tag)
+    await a.page
+      .locator('input[type=file]')
+      .setInputFiles({ name: 'test.txt', mimeType: 'text/plain', buffer: Buffer.from('test') })
+    await a.page.getByText(/8MB 이하만/).waitFor()
+    await assert.rejects(
+      () => a.request({ ...base, action: 'create', kind: 'food', key: crypto.randomUUID(), total: 4 }),
+      /합계/,
+    )
+    console.log('비참여자 채팅, 차단, 임시저장 복구, 파일 형식과 총액 검사 OK')
+    await b.request({ action: 'seen' })
+    await b.request({ action: 'name', name: '변경함' })
+    await b.page.goto(origin + '/#profile')
+    await b.page.reload({ waitUntil: 'load' })
+    await b.page.getByText('변경함님', { exact: true }).waitFor()
+    await b.page.getByRole('button', { name: '로그아웃' }).click()
+    await b.page.getByRole('button', { name: '로그인 링크 받기' }).waitFor()
+    assert.equal((await b.request()).u, null)
+    console.log('WEB SDK OK')
+  } finally {
+    await browser.close()
+  }
+})()
+  .catch((e) => {
+    console.error(e.stack)
+    process.exitCode = 1
+  })
+  .finally(() => server.kill())

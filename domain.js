@@ -1,0 +1,403 @@
+const minute = 60000
+function check(ok, message = '지금은 이 작업을 할 수 없어요.', status = 400) {
+  if (!ok) throw Object.assign(new Error(message), { status })
+}
+const str = (v, max = 80, required = true) => {
+  check(
+    typeof v === 'string' && (!required || v.trim()) && v.length <= max,
+    '입력 내용을 확인해 주세요.',
+  )
+  return v.trim()
+}
+const num = (v, min = 0, max = 10000000) => {
+  check(Number.isSafeInteger(v) && v >= min && v <= max, '금액이나 숫자의 범위를 확인해 주세요.')
+  return v
+}
+const done = (p) => ['done', 'cancel'].includes(p.stage)
+const audience = (p) => [...p.members, ...p.offers]
+export function transactionModel(
+  state,
+  { admin, demo = false, id = () => crypto.randomUUID(), storeProof },
+) {
+  function notify(ids, p, text, except) {
+    for (const to of new Set(ids))
+      if (to && to !== except) state.alerts.unshift({ to, id: id(), pid: p?.id, text, at: Date.now() })
+  }
+  const blocked = (a, b) => state.users[a]?.blocked.includes(b) || state.users[b]?.blocked.includes(a)
+  function view(u) {
+    const me = state.users[u],
+      users = {}
+    for (const [k, x] of Object.entries(state.users)) {
+      const reviews = state.posts.flatMap((p) => p.reviews.filter((r) => r.to === k))
+      users[k] = {
+        name: x.name,
+        email: admin(u) && !x.verified ? x.email : undefined,
+        verified: x.verified,
+        score: reviews.length
+          ? (reviews.reduce((a, r) => a + r.stars, 0) / reviews.length).toFixed(1)
+          : null,
+      }
+    }
+    if (!demo && !me?.verified)
+      return {
+        demo,
+        u,
+        me,
+        users: u ? { [u]: users[u] } : {},
+        posts: [],
+        messages: [],
+        alerts: [],
+        reports: [],
+      }
+    return {
+      demo,
+      u,
+      me,
+      users,
+      admin: admin(u),
+      now: Date.now(),
+      posts: state.posts
+        .filter((p) => !p.deleted || p.members.includes(u))
+        .map((p) => {
+          const inside = p.members.includes(u),
+            host = p.host === u
+          const { account, paid, offers, checks, terms, proof, key, ...pub } = p
+          return {
+            ...pub,
+            account: inside ? account : null,
+            paid: inside && (host || p.kind === 'rent') ? paid : inside ? { [u]: paid[u] } : {},
+            offers: host ? offers : offers.filter((x) => x === u),
+            checks: inside ? checks : [],
+            terms: inside ? terms : null,
+            proof: inside ? proof : null,
+          }
+        }),
+      messages: state.messages.filter((m) =>
+        m.room
+          ? m.room === u || m.host === u
+          : state.posts.some((p) => p.id === m.pid && p.members.includes(u)),
+      ),
+      alerts: state.alerts.filter((a) => a.to === u).slice(0, 100),
+      reports: state.reports.filter((r) => admin(u) || r.from === u),
+    }
+  }
+  function fields(b) {
+    const food = b.kind === 'food'
+    check(food || b.kind === 'rent')
+    const at = num(b.at, Date.now() + 1000, Date.now() + 366 * 86400000)
+    const f = {
+      kind: b.kind,
+      title: str(b.title, 45),
+      body: str(b.body, 700, false),
+      category: str(b.category, 14),
+      place: str(b.place, 45),
+      at,
+      items: str(b.items, 250),
+      cap: food ? num(b.cap, 2, 8) : 2,
+    }
+    if (food) {
+      const total = num(b.subtotal, 1) + num(b.delivery) - num(b.discount)
+      check(total > 0 && total === b.total, '합계가 맞지 않아요. 금액을 확인해 주세요.')
+      return {
+        ...f,
+        price: Math.floor(total / f.cap),
+        subtotal: b.subtotal,
+        discount: b.discount,
+        delivery: b.delivery,
+        account: str(b.account, 70),
+        photo:
+          {
+            피자: 'pizza',
+            치킨: 'chicken',
+            버거: 'burger',
+            일식: 'sushi',
+            양식: 'pasta',
+            샐러드: 'salad',
+          }[b.category] || 'Utensils',
+      }
+    }
+    return {
+      ...f,
+      price: num(b.price),
+      deposit: num(b.deposit),
+      end: num(b.end, at + minute, at + 90 * 86400000),
+      photo:
+        { 전자기기: 'Cable', 학습용품: 'Calculator', 생활용품: 'Umbrella' }[b.category] || 'Package',
+    }
+  }
+  function change(u, b) {
+    const { users, posts } = state,
+      me = users[u],
+      a = b.action
+    check(me, '로그인이 필요해요.', 401)
+    if (a === 'seen') {
+      me.seen = Date.now()
+      return
+    }
+    if (a === 'name') {
+      me.name = str(b.name, 12)
+      return
+    }
+    if (a === 'verifyCampus') {
+      check(admin(u) && users[b.target])
+      users[b.target].verified = !!b.allow
+      notify([b.target], null, b.allow ? 'ERICA 인증이 완료됐어요.' : 'ERICA 인증 상태가 변경됐어요.')
+      return
+    }
+    if (a === 'resolve') {
+      const r = state.reports.find((x) => x.id === b.rid)
+      check(admin(u) && r)
+      r.result = str(b.result, 300)
+      notify([r.from], null, '신고 검토 완료 · ' + r.result)
+      return
+    }
+    check(me.verified, 'ERICA 인증이 필요해요.', 403)
+    if (a === 'block') {
+      check(users[b.target] && u !== b.target)
+      me.blocked = me.blocked.includes(b.target)
+        ? me.blocked.filter((x) => x !== b.target)
+        : [...me.blocked, b.target]
+      return
+    }
+    if (a === 'create') {
+      check(!posts.some((p) => p.host === u && p.key === b.key), '이미 등록한 글이에요.')
+      const p = {
+        ...fields(b),
+        id: id(),
+        key: str(b.key),
+        host: u,
+        members: [u],
+        stage: 'open',
+        offers: [],
+        paid: {},
+        checks: [],
+        reviews: [],
+        created: Date.now(),
+        revision: 0,
+      }
+      posts.unshift(p)
+      return p.id
+    }
+    const p = posts.find((p) => p.id === b.pid)
+    check(p && !p.deleted, '삭제되었거나 찾을 수 없는 글이에요.', 404)
+    const host = p.host === u,
+      inside = p.members.includes(u),
+      food = p.kind === 'food',
+      owner = p.members[1],
+      payer = food ? !host : host
+    const is = (...stages) => stages.includes(p.stage)
+    const open = is('open') && p.at > Date.now()
+    const tell = (msg, ids = audience(p)) => notify(ids, p, p.title + ' · ' + msg, u)
+    if (a === 'like') {
+      me.likes = me.likes.includes(p.id) ? me.likes.filter((x) => x !== p.id) : [...me.likes, p.id]
+      return
+    }
+    if (a === 'report') {
+      const reason = str(b.reason, 400)
+      state.reports.unshift({ id: id(), from: u, pid: p.id, reason, at: Date.now() })
+      tell('신고가 접수됐어요.', Object.keys(users).filter(admin))
+      return
+    }
+    if (a === 'chat') {
+      const room = food ? '' : host ? b.room : u
+      check(food ? inside : p.offers.includes(room) && (host || room === u), '대화에 참여할 수 없어요.')
+      const ids = food ? p.members : [p.host, room]
+      check(!ids.some((x) => blocked(u, x)), '차단한 사용자와는 대화할 수 없어요.')
+      const text = str(b.text, 600)
+      state.messages.push({ id: id(), from: u, host: p.host, room, pid: p.id, text, at: Date.now() })
+      tell(me.name + '님의 새 메시지', ids)
+      return
+    }
+    check(b.revision === p.revision, '거래 상태가 바뀌었어요. 최신 내용을 확인해 주세요.', 409)
+    if (a === 'edit' || a === 'delete') {
+      check(host && is('open') && p.members.length === 1, '참여자가 있으면 변경할 수 없어요.')
+      if (a === 'delete') {
+        check(!food)
+        tell('대여 요청이 삭제됐어요.')
+        p.deleted = true
+      } else {
+        check(b.kind === p.kind)
+        Object.assign(p, fields(b))
+        tell('모집 조건이 변경됐어요.')
+      }
+    } else if (a === 'join') {
+      check(
+        open && !inside && !blocked(u, p.host) && p.members.length < p.cap && !p.offers.includes(u),
+        '마감됐거나 이미 참여한 모집이에요.',
+      )
+      if (food) {
+        p.members.push(u)
+        if (p.members.length === p.cap) p.stage = 'pay'
+      } else p.offers.push(u)
+      tell(me.name + (food ? '님이 참여했어요.' : '님이 대여를 제안했어요.'), p.members)
+    } else if (a === 'choose') {
+      check(!food && host && open && p.offers.includes(b.target) && !blocked(u, b.target))
+      p.members.push(b.target)
+      p.stage = 'terms'
+      tell('거래 상대가 결정됐어요.')
+    } else {
+      check(inside, '참여자만 이용할 수 있어요.', 403)
+      const amount = food ? p.price : p.price + p.deposit
+      const pair = (next) => {
+        check(!p.checks.includes(u), '이미 확인했어요.')
+        p.checks.push(u)
+        if (p.checks.length === p.members.length) {
+          p.stage = next
+          p.checks = []
+        }
+      }
+      switch (a) {
+        case 'leave':
+          check(food && !host && is('open', 'pay') && !Object.keys(p.paid).length)
+          p.members = p.members.filter((x) => x !== u)
+          p.stage = 'open'
+          tell('참여자가 나갔어요.')
+          break
+        case 'terms': {
+          check(!food && is('terms', 'agree', 'pay') && !Object.keys(p.paid).length)
+          const f = fields({
+            ...p,
+            ...b,
+            kind: 'rent',
+            title: p.title,
+            category: p.category,
+            body: p.body,
+          })
+          if (!host) p.account = str(b.account, 70)
+          Object.assign(p, f)
+          p.terms = u
+          p.checks = [u]
+          p.stage = 'agree'
+          tell('새 조건을 확인해 주세요.')
+          break
+        }
+        case 'agree':
+          check(
+            !food && is('agree') && p.account && p.at > Date.now(),
+            '소유자의 입금 계좌와 일정을 확인해 주세요.',
+          )
+          check(
+            !posts.some(
+              (x) =>
+                x !== p &&
+                x.kind === 'rent' &&
+                !done(x) &&
+                x.members[1] === owner &&
+                x.items.trim() === p.items.trim() &&
+                x.at < p.end &&
+                p.at < x.end,
+            ),
+            '같은 물품의 대여 일정이 겹쳐요.',
+          )
+          pair('pay')
+          if (!amount) p.stage = 'handoff'
+          tell('조건 합의가 완료됐어요.')
+          break
+        case 'sent':
+          check(
+            is('pay') && payer && !p.paid[u] && amount === b.amount,
+            '송금 금액이나 상태를 확인해 주세요.',
+          )
+          p.paid[u] = 'sent'
+          tell('송금 내역을 확인해 주세요.', [food ? p.host : owner])
+          break
+        case 'received':
+        case 'reject':
+          check(is('pay') && !payer && p.members.includes(b.target) && p.paid[b.target] === 'sent')
+          if (a === 'reject') {
+            delete p.paid[b.target]
+            tell('입금이 확인되지 않았어요. 채팅으로 확인해 주세요.', [b.target])
+          } else {
+            p.paid[b.target] = 'ok'
+            if (food ? p.members.slice(1).every((x) => p.paid[x] === 'ok') : p.paid[p.host] === 'ok')
+              p.stage = food ? 'order' : 'handoff'
+            tell('입금이 확인됐어요.')
+          }
+          break
+        case 'order': {
+          check(food && host && is('order'))
+          check(
+            b.actual === p.subtotal + p.delivery - p.discount,
+            '예상 금액과 달라요. 채팅으로 조율하고 필요하면 취소·환불해 주세요.',
+          )
+          check(
+            typeof b.image === 'string' && b.image.startsWith('data:image/jpeg;base64,'),
+            '주문 증빙을 첨부해 주세요.',
+          )
+          const data = Uint8Array.from(atob(b.image.split(',')[1]), (c) => c.charCodeAt(0))
+          check(
+            data.length < 1500000 && data[0] === 255 && data[1] === 216,
+            '주문 이미지를 확인해 주세요.',
+          )
+          storeProof(p.id, data)
+          p.proof = true
+          p.stage = 'delivery'
+          tell('주문이 인증됐어요.')
+          break
+        }
+        case 'pickup':
+          check(host && is('delivery'))
+          p.notice = str(b.notice, 240)
+          p.stage = 'pickup'
+          tell(p.notice)
+          break
+        case 'confirm':
+          check(is('pickup', 'handoff', 'return'))
+          pair({ pickup: 'done', handoff: 'using', return: p.deposit ? 'deposit' : 'done' }[p.stage])
+          tell(p.stage === 'done' ? '거래가 완료됐어요.' : '상대가 확인했어요.')
+          break
+        case 'return':
+          check(host && is('using'))
+          p.stage = 'return'
+          tell('반납을 확인해 주세요.')
+          break
+        case 'deposit':
+          check(!host && is('deposit') && b.amount === p.deposit)
+          p.stage = 'returned'
+          tell('보증금 수령을 확인해 주세요.')
+          break
+        case 'returned':
+          check(host && is('returned'))
+          p.stage = 'done'
+          tell('거래가 완료됐어요.')
+          break
+        case 'cancel':
+          check(
+            (host || !food) &&
+              is('open', 'pay', 'order', 'delivery', 'terms', 'agree', 'handoff') &&
+              !p.checks.length,
+          )
+          p.stage = Object.keys(p.paid).length ? 'refund' : 'cancel'
+          p.reason = str(b.reason, 200)
+          p.checks = []
+          tell('취소 요청 · ' + p.reason)
+          break
+        case 'refund':
+          check(
+            is('refund') && !p.checks.includes(u) && b.amount === amount && (payer ? p.paid[u] : true),
+          )
+          p.checks.push(u)
+          p.checks = [...new Set(p.checks)]
+          if ([food ? p.host : owner, ...Object.keys(p.paid)].every((k) => p.checks.includes(k)))
+            p.stage = 'cancel'
+          tell('환불 확인 상태가 바뀌었어요.')
+          break
+        case 'review':
+          check(
+            is('done') &&
+              p.members.includes(b.target) &&
+              b.target !== u &&
+              !p.reviews.some((r) => r.from === u && r.to === b.target),
+          )
+          p.reviews.push({ from: u, to: b.target, stars: num(b.stars, 1, 5), text: str(b.text, 160) })
+          tell('새 후기가 도착했어요.', [b.target])
+          break
+        default:
+          check(false)
+      }
+    }
+    p.revision++
+  }
+
+  return { view, change }
+}

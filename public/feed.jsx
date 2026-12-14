@@ -1,5 +1,5 @@
 const promotions = [
-  { kind: 'food', image: './photos/share-pizza.jpg', title: '배달비도', subtitle: '반띵할래요?', link: '반띵 파티 찾기' },
+  { kind: 'food', image: './photos/share-pizza.jpg?v=2', title: '배달비도', subtitle: '반띵할래요?', link: '반띵 파티 찾기' },
   { kind: 'rent', image: './photos/campus-rental.jpg', title: '잠깐 쓸 땐', subtitle: '빌려 써요!', link: '대여 요청 보기' },
 ]
 function HomeBanners() {

@@ -157,7 +157,7 @@ function Sheet({ type: t }) {
                         </button>
                       )}
                     </div>
-                    <small>프로필 사진과 닉네임은 ERICA 인증 회원에게 보여요.</small>
+                    <small>프로필 사진과 닉네임은 한양대 이메일을 인증한 회원에게 보여요.</small>
                   </div>
                 )}
                 <Field label="닉네임" name="name" maxLength={12} defaultValue={me.name} />

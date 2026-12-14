@@ -494,8 +494,7 @@ function App() {
     }
   }
   const launched = useLaunch()
-  const view = useViewFiles(!d || (!d.demo && !d.me) ? null
-    : !d.demo && !d.me.verified ? 'settings' : page)
+  const view = useViewFiles(!d || (!d.demo && !d.me) ? null : page)
   const visible = view.ready && d && (!d.viewRoute || d.viewRoute === route)
   React.useLayoutEffect(() => {
     if (!launched || !visible) return
@@ -524,13 +523,11 @@ function App() {
   const chat = chats.find((c) => c.pid === pid && c.room === (room || ''))
   const unreadChats = chats.reduce((total, c) => total + c.unread, 0)
   const p = d.posts.find((x) => x.id === pid),
-    pendingApproval = !d.demo && d.me && !d.me.verified,
     accountPage = ['profile', 'reviews', 'listings', 'settings', 'account', 'banks', 'blocked', 'reports', 'admin'].includes(page),
     activeTab = nav.findIndex(([key]) => key === (accountPage ? 'activity' : page)),
     main = activeTab >= 0 && !accountPage && !(page === 'chats' && pid),
     unread = d.alerts.some((a) => a.at > d.me?.seen) && badgeEnabled(d.u)
-  const guard = (fn) =>
-    !d.me ? go('login') : !d.me.verified ? (say('ERICA 인증 후 이용할 수 있어요.'), go('profile')) : fn()
+  const guard = (fn) => d.me?.verified ? fn() : go('login')
   const run = (action, b = {}, m) => act(action, { pid, revision: p?.revision, ...b }, m)
   const create = () => guard(() => (page === 'home' ? show('create') : go('new/' + page)))
   const title =
@@ -587,9 +584,7 @@ function App() {
     <ctx.Provider value={{ ...d, session, route, chats, p, page, pid, room, guard, run, act, say, show, toast }}>
       <header>
         <div className="bar">
-          {pendingApproval ? (
-            <h1>소속 확인 대기</h1>
-          ) : page === 'home' ? (
+          {page === 'home' ? (
             <button className="brand" onClick={() => scrollTo(0, 0)}>
               <img src="./mark.svg?v=fast1" alt="" />
               에리카쉐어
@@ -600,38 +595,36 @@ function App() {
               <h1>{title}</h1>
             </div>
           )}
-          {!pendingApproval && (
-            <nav
-              aria-label="주요 메뉴"
-              className={activeTab < 0 ? 'secondary' : ''}
-              style={{ '--tabs': nav.length, '--index': activeTab }}
-            >
-              {activeTab >= 0 && (
-                <span className="tab-indicator" aria-hidden="true">
-                  <span key={activeTab} />
-                </span>
-              )}
-              {nav.map(([key, n, label], index) => (
-                <button
-                  key={key}
-                  className={index === activeTab ? 'active' : ''}
-                  aria-label={label}
-                  aria-description={key === 'chats' && unreadChats && badgeEnabled(d.u)
-                    ? '읽지 않은 메시지 ' + unreadChats + '개' : undefined}
-                  aria-current={index === activeTab ? 'page' : undefined}
-                  onClick={() => (route === key ? scrollTo(0, 0) : go(key))}
-                >
-                  <I n={n} s={23} />
-                  {label}
-                  {key === 'chats' && unreadChats > 0 && badgeEnabled(d.u) && (
-                    <ChatBadge count={unreadChats} />
-                  )}
-                </button>
-              ))}
-            </nav>
-          )}
+          <nav
+            aria-label="주요 메뉴"
+            className={activeTab < 0 ? 'secondary' : ''}
+            style={{ '--tabs': nav.length, '--index': activeTab }}
+          >
+            {activeTab >= 0 && (
+              <span className="tab-indicator" aria-hidden="true">
+                <span key={activeTab} />
+              </span>
+            )}
+            {nav.map(([key, n, label], index) => (
+              <button
+                key={key}
+                className={index === activeTab ? 'active' : ''}
+                aria-label={label}
+                aria-description={key === 'chats' && unreadChats && badgeEnabled(d.u)
+                  ? '읽지 않은 메시지 ' + unreadChats + '개' : undefined}
+                aria-current={index === activeTab ? 'page' : undefined}
+                onClick={() => (route === key ? scrollTo(0, 0) : go(key))}
+              >
+                <I n={n} s={23} />
+                {label}
+                {key === 'chats' && unreadChats > 0 && badgeEnabled(d.u) && (
+                  <ChatBadge count={unreadChats} />
+                )}
+              </button>
+            ))}
+          </nav>
           <div className="flex">
-            {main && !pendingApproval && (
+            {main && (
               <>
                 {page !== 'chats' && <Icon n="Search" label="검색" onClick={() => go('search')} />}
                 {page !== 'activity' && (
@@ -641,15 +634,15 @@ function App() {
                 )}
               </>
             )}
-            {!pendingApproval && page === 'activity' && (
+            {page === 'activity' && (
               <Icon n="Settings" label="설정" onClick={() => go('settings')} />
             )}
-            {!need && !pendingApproval && page === 'profile' && (!pid || pid === d.u) && (
+            {!need && page === 'profile' && (!pid || pid === d.u) && (
               <button className="edit-profile accent" onClick={() => show({ action: 'name', title: '프로필 편집' })}>
                 편집
               </button>
             )}
-            {!pendingApproval && page === 'detail' && p && (
+            {page === 'detail' && p && (
               <>
                 <Like x={p} />
                 <Icon
@@ -685,8 +678,6 @@ function App() {
       {!visible ? <ListSkeleton /> : <main key={route + (d.u || '')}>
         {need ? (
           <Login />
-        ) : pendingApproval ? (
-          <Settings />
         ) : (
           Object.hasOwn(screens, page) && screens[page]() || <Empty title="글을 찾을 수 없어요" />
         )}

@@ -234,7 +234,7 @@ function Editor() {
       location.replace('#detail/' + (result.created || pid))
     }
   }
-  if (!me.verified) return <Empty title="ERICA 인증 후 작성할 수 있어요" />
+  if (!me.verified) return <Empty title="한양대 이메일 인증 후 작성할 수 있어요" />
   return (
     <form className="stack narrow trade-form" onSubmit={submit}>
       {preview ? (

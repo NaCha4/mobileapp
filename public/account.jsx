@@ -16,7 +16,7 @@ function Activity() {
         <div>
           <h3>{me.name}</h3>
           <small>
-            {me.verified ? 'ERICA 인증 완료' : 'ERICA 확인 대기'} · 매너 {users[u].score || '평가 전'}
+            한양대 이메일 인증 완료 · 매너 {users[u].score || '평가 전'}
           </small>
         </div>
         <I n="ChevronRight" />
@@ -109,7 +109,7 @@ function Profile() {
       <div className="account-hero">
         <Avatar user={user} />
         <h2>{user.name}님</h2>
-        <span className="flex"><I n="BadgeCheck" s={17} />ERICA 인증 완료</span>
+        <span className="flex"><I n="BadgeCheck" s={17} />한양대 이메일 인증 완료</span>
       </div>
       {!postsDenied && (
         <>
@@ -132,7 +132,7 @@ function AccountInfo() {
   const { me } = useApp()
   return (
     <div className="narrow panel">
-      <Details data={{ 닉네임: me.name, '학교 이메일': me.email, '소속 인증': me.verified ? 'ERICA 인증 완료' : '확인 대기' }} />
+      <Details data={{ 닉네임: me.name, '학교 이메일': me.email, '이메일 인증': '인증 완료' }} />
     </div>
   )
 }
@@ -153,7 +153,7 @@ function Blocked() {
   )
 }
 function Settings() {
-  const { me, u, users, act, show, demo, admin, backend, say } = useApp()
+  const { u, users, act, demo, admin, backend, say } = useApp()
   const [badge, setBadge] = use(() => badgeEnabled(u))
   function toggleBadge() {
     try {
@@ -167,41 +167,22 @@ function Settings() {
   const nextTheme = dark ? '라이트 모드' : '다크 모드'
   return (
     <div className="narrow stack account">
-      {!me.verified && (
-        <div className="account-hero">
-          <Avatar user={me} />
-          <h2>{me.name}님</h2>
-          <span className="flex"><I n="Clock" s={17} />운영자 소속 확인 대기</span>
-          <small>{me.email}</small>
-          <p className="muted">이메일 인증이 끝났어요. 운영자가 ERICA 소속을 확인하면 서비스를 이용할 수 있어요.</p>
-        </div>
-      )}
       <section aria-label="내 계정">
         <h3>내 계정</h3>
-        {me.verified ? (
-          <>
-            <ProfileItem icon="UserRound" onClick={() => go('account')}>계정 정보</ProfileItem>
-            <BankMenuItem />
-            <ProfileItem icon="Ban" onClick={() => go('blocked')}>차단 사용자 관리</ProfileItem>
-            <ProfileItem icon="Flag" onClick={() => go('reports')}>내 신고 내역</ProfileItem>
-          </>
-        ) : (
-          <ProfileItem icon="Pencil" onClick={() => show({ action: 'name', title: '닉네임 변경' })}>
-            닉네임 변경
-          </ProfileItem>
-        )}
+        <ProfileItem icon="UserRound" onClick={() => go('account')}>계정 정보</ProfileItem>
+        <BankMenuItem />
+        <ProfileItem icon="Ban" onClick={() => go('blocked')}>차단 사용자 관리</ProfileItem>
+        <ProfileItem icon="Flag" onClick={() => go('reports')}>내 신고 내역</ProfileItem>
       </section>
-      {me.verified && (
-        <section aria-label="앱 설정">
-          <h3>앱 설정</h3>
-          <button className="account-item" role="switch" aria-checked={badge} onClick={toggleBadge}>
-            <span><I n="Bell" s={18} /></span>
-            새 알림 배지
-            <i className="switch-track end" aria-hidden="true" />
-          </button>
-          <small className="badge-help">이 기기에서 새 알림과 읽지 않은 채팅 수를 표시해요.</small>
-        </section>
-      )}
+      <section aria-label="앱 설정">
+        <h3>앱 설정</h3>
+        <button className="account-item" role="switch" aria-checked={badge} onClick={toggleBadge}>
+          <span><I n="Bell" s={18} /></span>
+          새 알림 배지
+          <i className="switch-track end" aria-hidden="true" />
+        </button>
+        <small className="badge-help">이 기기에서 새 알림과 읽지 않은 채팅 수를 표시해요.</small>
+      </section>
       {admin && (
         <section aria-label="운영">
           <h3>운영</h3>
@@ -271,27 +252,11 @@ function Alerts() {
   )
 }
 function Reports() {
-  const { reports, page, admin, users, act, show, posts, u } = useApp()
+  const { reports, page, admin, show, posts, u } = useApp()
   const staff = admin && page === 'admin'
   return (
     <div className="narrow stack">
-      {staff && (
-        <>
-          <h3>ERICA 소속 확인 대기</h3>
-          {Object.entries(users)
-            .filter(([, v]) => !v.verified)
-            .map(([k, v]) => (
-              <button
-                className="line"
-                key={k}
-                onClick={() => act('verifyCampus', { target: k, allow: true })}
-              >
-                {v.name} {v.email} · 확인 후 승인
-              </button>
-            ))}
-          <h3>접수된 신고</h3>
-        </>
-      )}
+      {staff && <h3>접수된 신고</h3>}
       {!reports.length && <Empty title="신고 내역이 없어요" />}
       {reports
         .filter((r) => staff || r.from === u)

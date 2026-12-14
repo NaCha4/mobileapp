@@ -1,6 +1,6 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
-import { transactionModel, roomId, roomKeys } from './domain.js'
+import { transactionModel, roomId, roomKeys } from './domain.js?v=email1'
 import {
   initializeApp,
   getAuth,
@@ -89,8 +89,7 @@ function watch(key, target) {
       target,
       ...(key === 'self' ? [{ includeMetadataChanges: true }] : []),
       (snapshot) => {
-        // A rejected local profile edit can briefly look like campus approval.
-        // Wait for acknowledgement before starting member-only subscriptions.
+        // Do not start member subscriptions from an uncommitted profile.
         if (key === 'self' && snapshot.metadata.hasPendingWrites) return
         w.data = snapshot.docs ? snapshot.docs.map((d) => ({ ...d.data(), id: d.id })) : snapshot.data()
         resolve()
@@ -190,16 +189,15 @@ async function initialize(user) {
   await Promise.all([watch('roles', adminRef), watch('self', profile), watch('prefs', prefs)])
   if (current !== u) return false
   staff = value('roles')?.adminEmail === email
-  // Existing members already have a live profile. Only transact for creation
-  // or the original staff verification path, rechecking on the server.
-  if (value('self') && (!staff || value('self').verified)) return false
+  if (value('self')?.verified) return false
+  // Existing waiting accounts keep their name, photo and private settings.
   const registered = await runTransaction(db, async (t) => {
     const p = await t.get(profile)
     if (!p.exists()) {
-      t.set(profile, { name: '한양인' + u.slice(0, 4), verified: staff })
+      t.set(profile, { name: '한양인' + u.slice(0, 4), verified: true })
       t.set(prefs, { email, likes: [], blocked: [], seen: 0 })
       return true
-    } else if (staff && !p.data().verified) t.update(profile, { verified: true })
+    } else if (!p.data().verified) t.update(profile, { verified: true })
     return false
   })
   if (current !== u) return false
@@ -231,12 +229,7 @@ async function read(action) {
   const state = { registered, viewRoute, users: { [u]: me }, posts: [], messages: [], reports: [], alerts: [] }
   if (!me.verified) {
     for (const k of watched.keys()) if (!['self', 'roles', 'prefs'].includes(k)) unwatch(k)
-    if (value('roles')?.adminEmail === user.email) {
-      const batch = writeBatch(db)
-      batch.update(path('profiles', u), { verified: true })
-      await batch.commit()
-    }
-    return state
+    throw err('학교 이메일 인증 상태를 확인할 수 없어요. 다시 로그인해 주세요.', 403)
   }
   staff = value('roles')?.adminEmail === user.email
   const posts = group('posts')
@@ -255,8 +248,6 @@ async function read(action) {
   const admin = staff && screen === 'admin'
   if (banks) required.push(watch('banks', bankBook(u)))
   else unwatch('banks')
-  if (admin) required.push(watch('emails', group('people')))
-  else unwatch('emails')
   const reportKey = staff && (admin || action === 'resolve') ? 'staffReports' : 'reports'
   for (const k of ['reports', 'staffReports']) if (!reports || k !== reportKey) unwatch(k)
   if (reports) required.push(watch(reportKey, reportKey === 'staffReports'
@@ -279,7 +270,6 @@ async function read(action) {
   }
   if (watched.get('banks')?.denied) me.banksUnavailable = true
   else me.bankBook = value('banks')
-  const emails = new Map((value('emails') || []).map(person => [person.id, person.email]))
   for (const p of value('profiles') || []) {
     if (p.id !== u)
       state.users[p.id] = {
@@ -287,7 +277,6 @@ async function read(action) {
         avatar: p.avatar || '',
         verified: p.verified,
         blocked: [],
-        email: admin ? emails.get(p.id) : undefined,
       }
   }
   const listings = new Map()
@@ -401,8 +390,7 @@ async function apply(state, u, b) {
     const update = { name: state.users[u].name }
     if (b.avatar !== undefined) update.avatar = state.users[u].avatar
     toWrite.update(path('profiles', u), update)
-  } else if (a === 'verifyCampus') toWrite.update(path('profiles', b.target), { verified: b.allow })
-  else if (a === 'report') {
+  } else if (a === 'report') {
     const r = state.reports[0]
     toWrite.set(path('reports', r.id), r)
   } else if (a === 'resolve') {

@@ -41,14 +41,15 @@ service cloud.firestore {
    }
    allow get: if school() && (uid()==id || member());
    allow list: if member();
-   allow create: if school() && uid()==id && valid() && !('avatar' in request.resource.data)
-     && (!request.resource.data.verified || staff());
-   allow update: if school() && valid() && (
-     (uid()==id && (changed(['name']) || (resource.data.verified && changed(['name','avatar']))))
-     || (staff() && changed(['verified'])));
+   // The verified school email in the ID token is the membership credential.
+   allow create: if school() && uid()==id && valid() && request.resource.data.verified
+     && !('avatar' in request.resource.data);
+   allow update: if school() && uid()==id && valid() && request.resource.data.verified && (
+     (resource.data.verified && changed(['name','avatar'])) ||
+     (resource.data.verified==false && changed(['verified'])));
   }
   match /people/{id} {
-   allow read: if school() && (uid()==id || staff());
+   allow get: if school() && uid()==id;
    allow create, update: if school() && uid()==id && request.resource.data.email==request.auth.token.email
      && request.resource.data.keys().hasOnly(['email','likes','blocked','seen'])
      && request.resource.data.likes is list && request.resource.data.blocked is list && request.resource.data.seen is int;
@@ -67,7 +68,7 @@ service cloud.firestore {
       && request.resource.data.at>=resource.data.at;
    }
   }
-  // Owner only. The /people staff read permission does not extend to subcollections.
+  // Owner only.
   match /people/{owner}/private/bankAccounts {
    function validBank(row) {
     return row is map && row.keys().hasOnly(['bank','number','holder','memo'])

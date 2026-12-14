@@ -74,6 +74,29 @@ let otpServer, app
     },
   )
   assert.ok(patch.ok)
+  // Exercise the rules directly, including clients that bypass the login UI.
+  for (const [email, emailVerified] of [
+    ['unverified' + seed + '@hanyang.ac.kr', false],
+    ['external' + seed + '@example.org', true],
+  ]) {
+    const password = crypto.randomUUID()
+    const { uid } = await auth.createUser({ email, emailVerified, password })
+    const response = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, returnSecureToken: true }),
+    })
+    const { idToken } = await response.json()
+    assert.ok(idToken)
+    const headers = { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json' }
+    const docs = 'http://127.0.0.1:8080/v1/projects/' + project + '/databases/(default)/documents/'
+    const profile = await fetch(docs + 'profiles/' + uid, {
+      method: 'PATCH', headers,
+      body: JSON.stringify({ fields: { name: { stringValue: '테스트' }, verified: { booleanValue: true } } }),
+    })
+    assert.equal(profile.status, 403)
+    assert.equal((await fetch(docs + 'posts', { headers })).status, 403)
+  }
+  console.log('Unverified and non-school accounts denied OK')
   const browser = await chromium.launch({ headless: true, channel: 'chrome' })
   try {
     const registered = new Set()
@@ -167,7 +190,7 @@ let otpServer, app
         await page.getByPlaceholder('id@hanyang.ac.kr').fill(email)
         await page.getByRole('button', { name: '인증 완료' }).click()
       }
-      await page.waitForSelector('.banners, .account-hero')
+      await page.waitForSelector('.banners')
       const consent = page.getByRole('dialog', { name: '회원가입' })
       if (!registered.has(email)) {
         await consent.waitFor()
@@ -178,13 +201,10 @@ let otpServer, app
       assert.equal(await page.getByText(/글쓰기 이용약관|OpenAI/).count(), 0)
       const request = async (body) => page.evaluate((b) => window.ericaWeb.request(b), body)
       const state = await request()
-      if (state.me.verified) {
-        assert.equal(new URL(page.url()).hash, '#home', 'Verified users should land on home')
-        await page.locator('.banners').waitFor()
-      } else {
-        await page.getByText(/운영자 소속 확인 대기/).waitFor()
-        assert.equal(await page.locator('.banners').count(), 0)
-      }
+      assert.equal(state.me.verified, true)
+      assert.equal(new URL(page.url()).hash, '#home')
+      assert.equal(await page.getByText(/소속 확인 대기/).count(), 0)
+      if (!denyPosts) await page.getByRole('button', { name: '글쓰기' }).waitFor()
       console.log('signed in', state.admin, state.me?.verified)
       return { page, request, u: state.u }
     }
@@ -197,7 +217,10 @@ let otpServer, app
       b = await login('guest' + seed + '@hanyang.ac.kr')
     assert.equal(a.u, existing.u)
     assert.ok((await a.request()).admin)
-    assert.equal((await b.request()).me.verified, false)
+    assert.equal((await b.request()).admin, false)
+    assert.equal((await db.doc('profiles/' + b.u).get()).get('verified'), true)
+    assert.ok(!(await b.request()).postsDenied)
+    await assert.rejects(() => a.request({ action: 'verifyCampus', target: b.u, allow: false }))
     const home = await a.request()
     assert.deepEqual(Object.keys(home.users), [a.u])
     assert.equal(home.me.bankBook, undefined)
@@ -218,8 +241,9 @@ let otpServer, app
       }
     }, { id, data })
     const jpeg = 'data:image/jpeg;base64,/9j/AA=='
-    await denyProfileWrite(b, b.u, { avatar: jpeg })
-    await denyProfileWrite(b, b.u, { verified: true, avatar: jpeg })
+    await denyProfileWrite(b, b.u, { verified: false })
+    await denyProfileWrite(b, a.u, { verified: true, avatar: jpeg })
+    await denyProfileWrite(a, b.u, { verified: false })
     await denyProfileWrite(a, a.u, { avatar: 'https://example.org/photo.jpg' })
     await denyProfileWrite(a, a.u, { avatar: jpeg.slice(0, -2) + 'a'.repeat(16384) })
     await denyProfileWrite(a, a.u, { email: 'private@example.org' })
@@ -245,14 +269,13 @@ let otpServer, app
     await clickAccount('뒤로')
     await heading('설정')
     await clickAccount('운영 관리')
-    await heading('ERICA 소속 확인 대기')
-    await a.page.getByRole('button', { name: /확인 후 승인/ }).filter({
-      hasText: 'guest' + seed,
-    }).click()
-    await b.page.waitForFunction(async () => (await window.ericaWeb.request()).me?.verified)
-    await b.page.locator('.banners').waitFor()
-    const approved = await b.request()
-    assert.ok(!approved.postsDenied && !approved.me.banksUnavailable, 'Member data loads after approval')
+    await heading('접수된 신고')
+    assert.equal(await a.page.getByText(/소속 확인 대기|확인 후 승인/).count(), 0)
+    assert.equal(await a.page.evaluate(async uid => {
+      const { getFirestore, getDoc, doc } = await import('/vendor/firebase.js')
+      try { await getDoc(doc(getFirestore(), 'people', uid)) }
+      catch (error) { return error.code }
+    }, b.u), 'permission-denied')
     await clickAccount('뒤로')
     await heading('설정')
     await clickAccount('뒤로')
@@ -276,7 +299,7 @@ let otpServer, app
     await b.page.locator('.account-hero img').waitFor({ state: 'detached' })
     await clickAccount('뒤로')
     await a.page.locator('.banners').waitFor()
-    console.log('Home, profile, reports, admin, approval and back navigation OK')
+    console.log('Immediate access, profile, reports, admin privacy and back navigation OK')
     await b.page.goto(origin + '/#profile')
     await b.page.getByRole('button', { name: '입금 계좌 관리' }).click()
     await b.page.getByRole('heading', { name: '입금 계좌 관리' }).waitFor()
@@ -551,9 +574,7 @@ let otpServer, app
     const del = await make('rent')
     await del(a, 'delete')
     const c = await login('third' + seed + '@hanyang.ac.kr')
-    await a.page.waitForFunction(async (id) => !!(await window.ericaWeb.request()).users[id], c.u)
-    await a.request({ action: 'verifyCampus', target: c.u, allow: true })
-    await c.page.waitForFunction(async () => (await window.ericaWeb.request()).me?.verified)
+    assert.equal((await c.request()).me.verified, true)
     const race = await make('food')
     await c.page.waitForFunction(
       async (pid) => (await window.ericaWeb.request()).posts.some((x) => x.id === pid),
@@ -678,10 +699,15 @@ let otpServer, app
     await b.page.getByRole('button', { name: '로그아웃' }).click()
     await b.page.getByRole('button', { name: '인증 코드 받기' }).waitFor()
     assert.equal((await b.request()).u, null)
+    // Recreate a waiting account from an older release in the local emulator.
+    const prefs = await db.doc('people/' + b.u).get()
+    await db.doc('profiles/' + b.u).update({ verified: false })
     clock += 31000
     const returning = await login('guest' + seed + '@hanyang.ac.kr')
     assert.equal(returning.u, b.u)
     assert.equal((await returning.request()).me.name, '변경함')
+    assert.equal((await db.doc('profiles/' + b.u).get()).get('verified'), true)
+    assert.deepEqual((await db.doc('people/' + b.u).get()).data(), prefs.data())
     console.log('WEB SDK OK')
   } finally {
     await browser.close()

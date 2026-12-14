@@ -100,7 +100,6 @@ export function transactionModel(
       users[k] = {
         name: x.name,
         avatar: x.avatar || '',
-        email: admin(u) && !x.verified ? x.email : undefined,
         verified: x.verified,
         score: score ? (score.sum / score.count).toFixed(1) : null,
       }
@@ -211,12 +210,6 @@ export function transactionModel(
       me.name = name
       return
     }
-    if (a === 'verifyCampus') {
-      check(admin(u) && users[b.target])
-      users[b.target].verified = !!b.allow
-      notify([b.target], null, b.allow ? 'ERICA 인증이 완료됐어요.' : 'ERICA 인증 상태가 변경됐어요.')
-      return
-    }
     if (a === 'resolve') {
       const r = state.reports.find((x) => x.id === b.rid)
       check(admin(u) && r)
@@ -224,7 +217,7 @@ export function transactionModel(
       notify([r.from], null, '신고 검토 완료 · ' + r.result)
       return
     }
-    check(me.verified, 'ERICA 인증이 필요해요.', 403)
+    check(me.verified, '한양대 이메일 인증이 필요해요.', 403)
     if (a === 'bankBook') return updateBankBook(me, b)
     if (a === 'block') {
       check(users[b.target] && u !== b.target)

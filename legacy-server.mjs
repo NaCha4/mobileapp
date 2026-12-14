@@ -308,14 +308,13 @@ async function auth(b, req, res, token) {
   check(last.code === b.code, '인증 코드가 일치하지 않아요.')
   last.until = 0
   let u = Object.keys(state.users).find((x) => state.users[x].email === email)
-  if (!u) {
+  if (!u || !state.users[u].verified) {
     if (cloud) state = structuredClone(state)
-    u = id()
-    state.users[u] = person(
-      '한양인' + Object.keys(state.users).length,
-      email,
-      demo || env.ADMIN_EMAIL === email,
-    )
+    if (u) state.users[u].verified = true
+    else {
+      u = id()
+      state.users[u] = person('한양인' + Object.keys(state.users).length, email, true)
+    }
     await save()
   }
   return login(u)

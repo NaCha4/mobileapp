@@ -101,7 +101,7 @@ function Detail() {
             <span>
               <b>{role.name}</b>
               <span className="meta">
-                {role.verified ? 'ERICA 인증' : '미인증'} · {role.score ? '매너 ★ ' + role.score : '평가 전'}
+                {role.verified ? '한양대 이메일 인증' : '미인증'} · {role.score ? '매너 ★ ' + role.score : '평가 전'}
               </span>
             </span>
             <I n="ChevronRight" s={16} />

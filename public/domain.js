@@ -50,6 +50,7 @@ export function roomKeys(p, u) {
   return p.host === u ? p.offers : p.offers.filter((id) => id === u)
 }
 export const roomId = (pid, room) => pid + ':' + room
+const clearedAt = (user, id) => user?.chatClears?.[id] || 0
 const closed = (p, key) => done(p) || (p.kind === 'rent' && p.stage !== 'open' && p.members[1] !== key)
 
 function inbox(state, u) {
@@ -60,12 +61,13 @@ function inbox(state, u) {
       chats.set(id, {
         id, pid: p.id, room, closed: closed(p, room), at: p.created,
         seen: state.users[u].chatReads?.[id] || 0, unread: 0,
+        clearedAt: clearedAt(state.users[u], id),
       })
     }
   }
   for (const m of state.previews || state.messages) {
     const chat = chats.get(roomId(m.pid, m.room))
-    if (!chat) continue
+    if (!chat || m.at <= chat.clearedAt) continue
     if (!chat.last || m.at >= chat.at) {
       chat.last = m
       chat.at = m.at
@@ -141,6 +143,7 @@ export function transactionModel(
           }
         }),
       messages: state.messages.filter((m) =>
+        m.at > clearedAt(me, roomId(m.pid, m.room)) &&
         state.posts.some((p) => p.id === m.pid && roomKeys(p, u).includes(m.room)),
       ),
       alerts: state.alerts.filter((a) => a.to === u).slice(0, 100),
@@ -266,9 +269,18 @@ export function transactionModel(
       tell('신고가 접수됐어요.', Object.keys(users).filter(admin))
       return
     }
-    if (a === 'chat' || a === 'readChat') {
+    if (a === 'chat' || a === 'readChat' || a === 'clearChat') {
       const room = food ? '' : host ? b.room : u
       check(roomKeys(p, u).includes(room) && (b.room ?? room) === room, '대화에 참여할 수 없어요.')
+      if (a === 'clearChat') {
+        // Only clear through the message visible when the confirmation opened.
+        const id = roomId(p.id, room)
+        check(b.room === room && (b.at === p.created || state.messages.some(m =>
+          m.pid === p.id && m.room === room && m.at === b.at)), '대화가 변경됐어요. 다시 확인해 주세요.', 409)
+        me.chatClears ??= {}
+        me.chatClears[id] = Math.max(clearedAt(me, id), b.at)
+        return
+      }
       if (a === 'readChat') {
         const m = state.messages.find((x) => x.pid === p.id && x.room === room && x.id === b.mid)
         check(m, '메시지를 찾을 수 없어요.')

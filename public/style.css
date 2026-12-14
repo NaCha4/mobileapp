@@ -1425,6 +1425,15 @@ nav .chat-count {
 .chat-heading .icon {
   flex: none;
 }
+.clear-chat {
+  min-height: 44px;
+  padding: 0 10px;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sub);
+}
+.btn.delete-chat { background: #c32c43; }
 .chat-heading h1, .chat-row b, .preview, .chat-caption, .chat-deal b {
   display: block;
   overflow: hidden;

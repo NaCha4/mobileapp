@@ -1,7 +1,7 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
 import { mergeNpc, npcPayload } from './npc-web.js?v=npc2'
-import { transactionModel, roomId, roomKeys } from './domain.js?v=npc1'
+import { transactionModel, roomId, roomKeys } from './domain.js?v=clear1'
 import {
   initializeApp,
   getAuth,
@@ -259,6 +259,7 @@ async function read(action) {
     ? group('reports') : query(group('reports'), where('from', '==', u))))
   const badges = [
     watch('reads', group('people', u, 'chatReads')),
+    watch('clears', group('people', u, 'chatClears')),
     watch('alerts', query(group('alerts'), where('to', '==', u))),
   ]
   if (!home) required.push(...badges)
@@ -297,6 +298,7 @@ async function read(action) {
   )
   const active = new Set()
   me.chatReads = Object.fromEntries((value('reads') || []).map((r) => [r.id, r.at]))
+  me.chatClears = Object.fromEntries((value('clears') || []).map(r => [r.id, r.at]))
   state.previews = []
   state.chatUnavailable = []
   for (const p of state.posts) {
@@ -308,11 +310,11 @@ async function read(action) {
       await watch(ref, secret(pid))
       Object.assign(p, structuredClone(value(ref) || {}))
     }
-    for (const k of value('reads') ? roomKeys(p, u) : []) {
+    for (const k of value('reads') && value('clears') ? roomKeys(p, u) : []) {
       const id = roomId(p.id, k)
       const open = screen === 'chat' && p.id === pid && (key || '') === k
       // Inactive rooms only need the last read message and newer arrivals.
-      const since = open ? 0 : me.chatReads[id] || 0
+      const since = Math.max(open ? 0 : me.chatReads[id] || 0, me.chatClears[id] ? me.chatClears[id] + 1 : 0)
       const ref = 'room/' + id + '/' + since
       active.add(ref)
       const messages = room(p.id, k)
@@ -408,6 +410,10 @@ async function apply(state, u, b) {
     toWrite.set(path('reports', r.id), r)
   } else if (a === 'resolve') {
     toWrite.update(path('reports', b.rid), { result: state.reports.find((x) => x.id === b.rid).result })
+  } else if (a === 'clearChat') {
+    const { pid, room } = b
+    const id = roomId(pid, room)
+    toWrite.set(path('people', u, 'chatClears', id), { pid, room, at: state.users[u].chatClears[id] })
   } else if (a === 'readChat') {
     const { pid, room: key, mid } = b
     const id = roomId(pid, key)
@@ -454,7 +460,7 @@ async function perform(body) {
     u = current
   if (!state || !u) return blank()
   let created
-  if (body?.pid?.match(/^npc\d\d-/) && !['like','block','report'].includes(body.action)) {
+  if (body?.pid?.match(/^npc\d\d-/) && !['like','block','report','clearChat'].includes(body.action)) {
     try {
       const { deal } = await askAi(npcPayload(body))
       // The HTTP acknowledgement can arrive before the live snapshot.

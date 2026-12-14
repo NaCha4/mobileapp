@@ -21,6 +21,16 @@ function chatText(m, p, users) {
   }
 }
 
+function ClearChatButton({ chat }) {
+  const { show, chatUnavailable = [] } = useApp()
+  if (!chat.at || (chat.clearedAt && !chat.last) || chatUnavailable.includes(chat.id)) return null
+  return <button type="button" className="clear-chat" onClick={() => show({
+    action: 'clearChat', title: '대화를 삭제할까요?',
+    text: '내 채팅 목록에서 이 방을 지워요. 새 메시지가 오면 그때부터 다시 보여요. 서버의 대화 원본과 상대방의 기록, 거래 내역은 유지돼요.',
+    room: chat.room, at: chat.at,
+  })}>대화 삭제</button>
+}
+
 function ActivityChat({ post }) {
   const { chats } = useApp()
   const rooms = chats.filter((c) => c.pid === post.id)
@@ -42,6 +52,7 @@ function Inbox() {
   const [query, search] = useScreenValue('query',''), [kind, filter] = useScreenValue('kind','all'), [archive, toggle] = useScreenValue('archive',false)
   const byId = new Map(posts.map((p) => [p.id, p]))
   const matching = chats.filter((c) => {
+    if (c.clearedAt && !c.last) return false
     const p = byId.get(c.pid)
     if (!p || (pid && pid !== c.pid) || (kind !== 'all' && p.kind !== kind)) return false
     const names = c.room ? chatTitle(c, p, data) : p.members.map((id) => users[id]?.name).join(' ')
@@ -184,7 +195,8 @@ function Chat({ chat }) {
   return (
     <div className="narrow stack conversation">
       <ChatDeal chat={chat} sending={sending} />
-      {!list.length && !outgoing && !chat.closed && <Empty title="대화를 시작해 보세요" icon="MessageCircle" />}
+      {!list.length && !outgoing && (chat.clearedAt || !chat.closed) &&
+        <Empty title={chat.clearedAt ? '이전 대화를 삭제했어요' : '대화를 시작해 보세요'} icon="MessageCircle" />}
       {list.map((m) => m.event ? (
         <p className="chat-event" key={m.id}>{chatText(m, p, users)}</p>
       ) : (

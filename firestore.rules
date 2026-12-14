@@ -60,6 +60,25 @@ service cloud.firestore {
    allow create, update: if school() && uid()==id && request.resource.data.email==request.auth.token.email
      && request.resource.data.keys().hasOnly(['email','likes','blocked','seen'])
      && request.resource.data.likes is list && request.resource.data.blocked is list && request.resource.data.seen is int;
+   // A private display cutoff. Never modify a shared message or an NPC trade.
+   match /chatClears/{key} {
+    function ownTrade(d) {
+     let trade = d.pid + '_' + uid();
+     let t = get(/databases/$(database)/documents/npcTrades/$(trade)).data;
+     return t.owner == uid() && t.pid == d.pid && d.room == (t.post.kind == 'food' ? '' : uid());
+    }
+    function validClear(d) {
+     return d.keys().hasOnly(['pid','room','at']) && text(d.pid,128)
+       && d.pid.matches('[a-zA-Z0-9_-]+') && d.room is string && d.room.size() <= 128
+       && key == d.pid + ':' + d.room && d.at is int && d.at > 0 && d.at <= request.time.toMillis()+300000
+       && (d.pid.matches('npc[0-9][0-9]-.*') ? ownTrade(d)
+         : (post(d.pid).kind=='food') == (d.room=='') && canChat(post(d.pid),d.room==''?'party':d.room));
+    }
+    allow read: if uid()==id && member();
+    allow create: if uid()==id && member() && validClear(request.resource.data);
+    allow update: if uid()==id && member() && validClear(request.resource.data)
+      && request.resource.data.at >= resource.data.at;
+   }
    match /chatReads/{key} {
     function validRead(d){
      let r=d.room==''?'party':d.room;

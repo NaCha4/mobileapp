@@ -87,6 +87,17 @@ function Sheet({ type: t }) {
   async function submit(e) {
     e.preventDefault()
     if (submitting) return
+    if (t.action === 'clearChat') {
+      setSubmitting(true)
+      try {
+        const route = location.hash
+        const ok = await run('clearChat', { room: t.room, at: t.at }, '대화를 삭제했어요.')
+        if (ok && location.hash === route) location.replace('#chats')
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
     if (p && revision.current !== p.revision) {
       show(null)
       return say('거래가 변경됐어요. 조건을 다시 확인해 주세요.')
@@ -122,6 +133,7 @@ function Sheet({ type: t }) {
     <dialog
       ref={dialog}
       className={t.action === 'deadline' ? 'deadline-sheet' : undefined}
+      aria-label={t.action === 'clearChat' ? t.title : undefined}
       aria-labelledby={t.action === 'deadline' ? 'deadline-heading' : undefined}
       onCancel={e => submitting ? e.preventDefault() : show(null)}
       onClick={(e) => {
@@ -216,10 +228,15 @@ function Sheet({ type: t }) {
               </>
             )}
             {failed && <small role="alert">수락 여부를 확인하지 못했어요. 최신 거래 상태를 확인한 뒤 다시 시도해 주세요.</small>}
-            <Btn type="submit" disabled={readingPhoto || submitting} aria-busy={submitting} aria-live="polite">
+            {t.action === 'clearChat' ? <div className="flex">
+              <Btn kind="sub" disabled={submitting} onClick={() => show(null)}>취소</Btn>
+              <Btn type="submit" kind="delete-chat" disabled={submitting} aria-busy={submitting}>
+                {submitting ? '삭제 중…' : '삭제'}
+              </Btn>
+            </div> : <Btn type="submit" disabled={readingPhoto || submitting} aria-busy={submitting} aria-live="polite">
               {submitting ? (t.action === 'accept' ? '거래 확정 중…' : '채팅방 여는 중…')
                 : t.action === 'name' ? '저장' : t.action === 'accept' ? '거래 수락' : '확인'}
-            </Btn>
+            </Btn>}
           </form>
         )}
       </div>

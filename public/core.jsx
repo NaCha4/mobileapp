@@ -665,6 +665,7 @@ function App() {
             ))}
           </nav>
           <div className="flex">
+            {page === 'chat' && chat && <ClearChatButton chat={chat} />}
             {main && (
               <>
                 {page === 'food' || page === 'rent'

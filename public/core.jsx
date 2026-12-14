@@ -100,6 +100,11 @@ const date = (t) => {
   )
 }
 const ended = (p) => ['done', 'cancel'].includes(p.stage)
+// Only the viewer's open NPC room can have a pending offer. Keep the
+// listing's deadline and revision intact for expiration and server checks.
+const offered = p => !!(p.npc && p.stage === 'open' && p.suggestion)
+const currentTerms = p => offered(p) ? { ...p, ...p.suggestion } : p
+const priceLabel = p => p.kind === 'food' ? '1인' : offered(p) ? '협의가' : '대여료'
 const left = (p) => Math.ceil((p.at - Date.now()) / 60000)
 const remain = (p) =>
   left(p) < 1
@@ -110,7 +115,7 @@ const remain = (p) =>
         ? Math.floor(left(p) / 60) + '시간 남음'
         : Math.floor(left(p) / 1440) + '일 남음'
 const status = (p) => (p.lost || p.expired || p.stage === 'closed' || (p.stage === 'open' && left(p) < 1)
-  ? '모집 마감' : stages[p.stage])
+  ? '모집 마감' : p.npc && p.stage === 'open' && p.members.length > 1 ? '협의 중' : stages[p.stage])
 const go = (path) => {
   if (location.hash === '#' + path) return
   location.hash = path

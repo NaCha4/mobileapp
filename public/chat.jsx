@@ -101,7 +101,7 @@ function Inbox() {
   )
 }
 
-function ChatDeal({ chat }) {
+function ChatDeal({ chat, sending }) {
   const { p, users, u, show } = useApp()
   const [expanded, toggle] = use(false)
   const inquiry = chat.room && p.stage === 'open'
@@ -117,7 +117,7 @@ function ChatDeal({ chat }) {
           <Picture x={p} />
           <span className="grow">
             <b>{p.title}</b>
-            <small>{chatStatus(chat, p)} · {chat.room ? '대여료 ' : '1인 '}{money(p.price)}</small>
+            <small>{p.npc ? 'AI 모의 거래' : chatStatus(chat, p)} · {priceLabel(p)} {money(currentTerms(p).price)}</small>
           </span>
         </button>
         {choose && <button className="deal-toggle" onClick={() => show({
@@ -125,11 +125,10 @@ function ChatDeal({ chat }) {
           text: '다른 분과의 문의는 종료돼요.',
         })}>상대 선택</button>}
       </div>
-      {p.npc && <small className="npc-label">AI 모의 거래 · 실제 송금과 만남은 없어요</small>}
-      {p.npc && !chat.closed && <NpcProgress />}
+      {p.npc && !chat.closed && <NpcProgress key={p.id} sending={sending} />}
       {p.npc && p.stage === 'done' && !p.reviews.length &&
         <button className="deal-toggle" onClick={() => show({ action:'review', target:p.host, title:'거래 후기 남기기' })}>후기 남기기</button>}
-      {!inquiry && (!chat.room || p.members.includes(chat.room)) && (!p.npc || !['open','cancel'].includes(p.stage)) && <DealSteps post={p} />}
+      {!inquiry && (!chat.room || p.members.includes(chat.room)) && (!p.npc || p.stage === 'done') && <DealSteps post={p} />}
       {!p.npc && !chat.closed && !inquiry && (
         <button className={'step-button' + (step.mine ? ' next' : '')} aria-expanded={expanded}
           aria-label={expanded ? '접기' : '거래 진행'} aria-description={step.text} onClick={() => toggle(!expanded)}>
@@ -184,7 +183,7 @@ function Chat({ chat }) {
   if (chatUnavailable.includes(chat.id)) return <Empty title="대화를 불러올 수 없어요" icon="Lock" />
   return (
     <div className="narrow stack conversation">
-      <ChatDeal chat={chat} />
+      <ChatDeal chat={chat} sending={sending} />
       {!list.length && <Empty title="대화를 시작해 보세요" icon="MessageCircle" />}
       {list.map((m) => m.event ? (
         <p className="chat-event" key={m.id}>{chatText(m, p, users)}</p>

@@ -1357,6 +1357,19 @@ dialog::backdrop {
   right: 10px;
   top: 14px;
 }
+.sheet .btn[aria-busy="true"] { opacity: 1; cursor: progress; }
+@media (prefers-reduced-motion: no-preference) {
+  .sheet .btn[aria-busy="true"]::before {
+    content: "";
+    width: 14px;
+    height: 14px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: submit-spin .75s linear infinite;
+  }
+}
+@keyframes submit-spin { to { transform: rotate(360deg); } }
 .sheet h2 {
   padding-right: 28px;
   margin-bottom: 8px;
@@ -1528,12 +1541,19 @@ nav .chat-count {
   font-size: 14px;
   line-height: 1.5;
 }
-.npc-note b, .npc-label, .npc-typing { color: var(--accent); }
+.npc-note b, .npc-typing { color: var(--accent); }
 .npc-progress { margin-top: 8px; overflow-wrap: anywhere; }
+.npc-progress small { display: block; margin-top: 3px; }
+.npc-progress > .btn { margin-top: 10px; }
 .npc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .npc-actions:not(:empty) { margin-top: 6px; }
 .npc-actions .btn { flex: 1 1 auto; min-height: 44px; height: auto; padding: 9px 12px; font-size: 15px; }
-.chat-deal:has(.npc-label) { max-height: 46dvh; overflow-y: auto; }
+.chat-deal:has(.npc-chat) { padding: 7px 0; max-height: 46dvh; overflow-y: auto; }
+.npc-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 5px; }
+.npc-bar button.flex { min-height: 44px; color: var(--accent); font-size: 14px; font-weight: 650; gap: 3px; }
+.npc-bar .btn { width: auto; min-height: 44px; font-size: 14px; padding: 8px 14px; border-radius: 12px; }
+.npc-bar small { text-align: right; }
+.npc-bar svg { flex: none; }
 .chat-deal .npc-progress b { white-space: normal; }
 .bubble details { font-size: 14px; margin: 6px 0; }
 .chat-end { scroll-margin-bottom: 88px; }

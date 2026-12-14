@@ -131,7 +131,7 @@ function Food({ x }) {
         <h3>{x.npc && <span className="npc-tag">AI</span>}{x.title}</h3>
         <div className="meta">
           <I n="MapPin" s={14} />
-          {x.place}
+          {currentTerms(x).place}
         </div>
         <div className="price">
           {money(x.price)}
@@ -148,6 +148,7 @@ function Food({ x }) {
 }
 function Row({ x, hint }) {
   const food = x.kind === 'food'
+  const deal = currentTerms(x)
   return (
     <article className="row">
       <button onClick={() => go('detail/' + x.id)}>
@@ -156,14 +157,14 @@ function Row({ x, hint }) {
           <div className="meta">
             {hint || (
               <>
-                {x.place} · {date(x.at)}
+                {deal.place} · {date(deal.at)}
               </>
             )}
           </div>
           <h3>{x.npc && <span className="npc-tag">AI</span>}{x.title}</h3>
           <div className="price">
-            {food ? '' : <small>대여료</small>}
-            {money(x.price)}
+            {food ? '' : <small>{priceLabel(x)}</small>}
+            {money(deal.price)}
             {food && <small>/인</small>}
             <span className="count">{hint ? status(x) : food ? remain(x) : x.category}</span>
           </div>
@@ -199,10 +200,10 @@ function Browse() {
       !me?.blocked.includes(p.host) &&
       (kind === 'all' || p.kind === kind) &&
       (cat === '전체' || p.category === cat) &&
-      matchesQuery(q, [p.title, p.place, p.items, p.body, p.category, p.npc && 'AI ' + p.npcName].filter(Boolean)),
+      matchesQuery(q, [p.title, p.place, p.items, p.body, p.category, currentTerms(p).place, currentTerms(p).items, p.npc && 'AI ' + p.npcName].filter(Boolean)),
   )
   list.sort((a, b) =>
-    sort === 'new' ? b.created - a.created : sort === 'time' ? a.at - b.at : a.price - b.price,
+    sort === 'new' ? b.created - a.created : sort === 'time' ? a.at - b.at : currentTerms(a).price - currentTerms(b).price,
   )
   return (
     <>

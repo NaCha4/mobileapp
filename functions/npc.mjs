@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { FieldValue } from 'firebase-admin/firestore'
-import { nextSlot, npcIds, persona, closingLine } from './npc-catalog.mjs'
+import { nextSlot, npcIds, persona, greeting, closingLine } from './npc-catalog.mjs'
 
 const check = (ok, status = 400) => {
   if (!ok) throw Object.assign(new Error('Invalid NPC action'), { status })
@@ -16,13 +16,13 @@ function replaceSlot(tx, ref, now, previous) {
   tx.set(roomIndex(ref), { pid: next.post.id, owners: [] })
 }
 const messages = {
-  pay: '두 명이 모였어요. 거래 진행에서 모의 정산을 확인해 주세요.',
-  pickup: '모의 주문이 끝났어요. 수령 확인을 누르면 반띵이 완료돼요.',
-  handoff: '모의 정산이 끝났어요. 물품 전달을 확인해 주세요.',
-  using: '잘 쓸게요! 반납을 진행하려면 거래 진행에서 반납 요청을 눌러 주세요.',
-  return: '물건을 돌려드렸어요. 반납 상태를 확인해 주세요.',
-  deposit: '반납 확인 감사합니다. 모의 보증금 반환을 부탁드려요.',
-  done: '거래가 완료됐어요. 감사합니다!',
+  pay: '좋아요! 그럼 같이 시켜요 ㅎㅎ',
+  pickup: '주문했어요! 잘 받으시면 알려 주세요 :)',
+  handoff: '감사해요! 그럼 물건 받을게요',
+  using: '잘 쓸게요! 시간 맞춰서 돌려드릴게요',
+  return: '방금 반납했어요. 한번 확인해 주실래요?',
+  deposit: '감사해요! 보증금도 부탁드릴게요',
+  done: '고마워요! 좋은 하루 보내세요 :)',
   cancel: '거래가 취소됐어요. 실제로 오간 금액은 없어요.',
 }
 function message(pid, from, host, room, line, at, extra = {}) {
@@ -87,8 +87,8 @@ function move(deal, b, reply) {
         items: b.items, at: b.at, end: b.end }
       add(deal,owner,'대여 조건 제안 · ' + b.place + ' · 대여료 ' + b.price + '원 · 보증금 ' + b.deposit + '원')
       if (b.price > budget) {
-        add(deal, p.host, '예산이 조금 넘어요. 대여료 ' + budget.toLocaleString('ko-KR') + '원은 어떠세요?')
-      } else add(deal,p.host,'말씀하신 조건 좋아요! 위에서 확인하고 수락해 주세요.')
+        add(deal, p.host, '앗 예산이 조금 넘어요 ㅠㅠ ' + budget.toLocaleString('ko-KR') + '원에 될까요?')
+      } else add(deal,p.host,'네 그 조건이면 저도 좋아요!')
       break
     }
     case 'accept': {
@@ -101,8 +101,7 @@ function move(deal, b, reply) {
       else if (p.price + p.deposit) {
         p.stage = 'pay'
         p.paid[p.host] = 'sent'
-        add(deal, p.host, '제안에 동의했어요. 대여료와 보증금 합계 ' +
-          (p.price + p.deposit).toLocaleString('ko-KR') + '원을 모의 송금했어요. 거래 진행에서 확인해 주세요.')
+        add(deal, p.host, '보증금까지 ' + (p.price + p.deposit).toLocaleString('ko-KR') + '원 모의 송금했어요!')
       } else step('handoff')
       break
     }
@@ -205,9 +204,7 @@ export async function npcAction(db, uid, body, respond) {
       post.revision++
       if (post.kind === 'rent') post.offers.push(uid)
       const deal = { pid, owner: uid, post, history: [], seen: 0 }
-      if (host === 'npc03') add(deal,host,'Hi! Want to split this order with me?',{translation:'안녕하세요! 같이 주문하실래요?'})
-      else add(deal,host,post.kind === 'food' ? '안녕하세요! 같이 주문하실래요? 궁금한 점도 편하게 물어보세요.'
-        : '안녕하세요! 빌려주실 수 있나요? 시간이나 대여료는 조율할 수 있어요.')
+      add(deal,host,greeting(host),host === 'npc03' ? {translation:'안녕하세요! 같이 주문하실래요?'} : {})
       tx.create(ref,deal)
       tx.set(limit,{ recent: [...recent, now] })
       tx.update(slotRef,{ inquiries: (slot.inquiries || 0) + 1 })

@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core'
 import { createRequire } from 'node:module'
 import { aiHandler } from './functions/ai.mjs'
 import { npcAction } from './functions/npc.mjs'
-import { closingLine, npcIds } from './functions/npc-catalog.mjs'
+import { closingLine, greeting, nextSlot, npcIds } from './functions/npc-catalog.mjs'
 
 assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080')
 assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099')
@@ -29,6 +29,7 @@ const server = spawn(process.execPath,['server.mjs'],{
 })
 const origin = 'http://127.0.0.1:4276'
 const calls = [], errors = []
+let holdAcceptance
 const api = aiHandler({
   verify:async token => (await auth.verifyIdToken(token)).uid,
   npc:async(uid,b,reply)=>{
@@ -53,6 +54,7 @@ async function member(n) {
   page.on('pageerror',e=>errors.push(e.name))
   await page.route('**/npc',async route=>{
     const req = route.request(), headers = await req.allHeaders()
+    if (holdAcceptance && req.postDataJSON().action === 'accept') await holdAcceptance
     await api({method:'POST',body:req.postDataJSON(),is:()=>true,
       get:k=>k==='origin'?'https://ericashare.site':headers[k]}, {
       set(){},sendStatus:status=>route.fulfill({status,body:''}),
@@ -97,6 +99,18 @@ try {
   assert.equal(posts.filter(p=>p.kind==='food').length,10)
   assert.equal(new Set(npcIds.map(closingLine)).size,20)
   assert.ok(npcIds.every(id=>closingLine(id)?.length))
+  assert.equal(new Set(npcIds.map(greeting)).size,20)
+  const catalog = new Set()
+  for (const host of npcIds) {
+    let slot
+    for (let round=1;round<=3;round++) {
+      slot=nextSlot(host,Date.now(),slot)
+      catalog.add(slot.post.title)
+      assert.ok(slot.post.price>0 && slot.post.items && slot.post.photo)
+    }
+  }
+  assert.equal(catalog.size,60)
+  console.log('NPC greetings and 60 non-overlapping listings OK')
   const food=posts[0], rent=posts[10]
   browser=await chromium.launch({headless:true, channel:'chrome'})
   const [a,b] = await Promise.all([member(1),member(2)])
@@ -125,7 +139,16 @@ try {
   assert.ok(calls.every(c=>c.model==='gpt-6-luna' && c.store===false && !c.input.includes(ua) && !c.input.includes(ub)))
   assert.equal((await board())[0].id,food.id)
   console.log('NPC shared listings, owner-only rooms and no closure on inquiry OK')
-  await step(a,'거래 수락')
+  let release
+  holdAcceptance=new Promise(resolve=>{release=resolve})
+  await button(a,'거래 수락').click()
+  const confirm=a.getByRole('dialog')
+  await button(confirm,'거래 수락').click()
+  try {
+    await button(confirm,'거래 확정 중…').waitFor()
+    assert.ok(await button(confirm,'거래 확정 중…').isDisabled())
+  } finally {release();holdAcceptance=null}
+  await confirm.waitFor({state:'hidden'})
   await b.getByText(/방금 다른 분이랑 같이 주문/).waitFor()
   await b.getByText('모집이 마감됐어요.').waitFor()
   assert.equal(await b.getByLabel('메시지 입력').count(),0)
@@ -138,12 +161,29 @@ try {
   console.log('NPC private closing reply, single replacement and food completion OK')
   await join(a,rent.id)
   await chat(a)
+  const bar=a.locator('.chat-deal')
+  assert.ok((await bar.boundingBox()).height<140)
+  await button(a,'보증금 5,000원').click()
   await button(a,'조건 제안').click()
   const sheet=a.getByRole('dialog')
   assert.equal(await sheet.getByText(/계좌/).count(),0)
   await sheet.getByLabel('대여료',{exact:true}).fill('4000')
   await button(sheet,'조건 보내기').click()
   await a.getByText(/예산이 조금 넘어요/).waitFor()
+  await bar.getByText(/협의가 2,500원/).waitFor()
+  await bar.getByText(/기존 대여료 2,000원/).waitFor()
+  await button(a,'접기').click()
+  await a.setViewportSize({width:320,height:640})
+  assert.ok((await bar.boundingBox()).height<140)
+  assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth))
+  await a.goto(origin+'/#activity')
+  await a.locator('.row').filter({hasText:rent.title}).getByText('협의가').waitFor()
+  await a.goto(origin+'/#detail/'+rent.id)
+  await a.getByText('7,500원',{exact:true}).waitFor()
+  assert.equal(await button(a,'차단').count(),1)
+  await button(a,'AI와의 대화 보기').click()
+  await a.getByLabel('메시지 입력').waitFor()
+  console.log('NPC compact header, agreed price, single block button and busy state OK')
   // Simulate a production negotiation that predates the private index.
   await index(rent.host).delete()
   await step(a,'거래 수락')

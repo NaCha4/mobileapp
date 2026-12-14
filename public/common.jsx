@@ -75,6 +75,8 @@ function Sheet({ type: t }) {
   const { show, run, p, say, toast, me, act } = useApp(),
     revision = ref(p?.revision),
     dialog = ref(),
+    [submitting, setSubmitting] = use(false),
+    [failed, setFailed] = use(false),
     [image, set] = use(''),
     [avatar, setAvatar] = use(),
     [readingPhoto, setReadingPhoto] = use(false)
@@ -84,11 +86,23 @@ function Sheet({ type: t }) {
   }, [])
   async function submit(e) {
     e.preventDefault()
+    if (submitting) return
     if (p && revision.current !== p.revision) {
       show(null)
       return say('거래가 변경됐어요. 조건을 다시 확인해 주세요.')
     }
-    if (t.submit) return t.submit()
+    if (t.submit || t.action === 'accept') {
+      setSubmitting(true)
+      setFailed(false)
+      try {
+        if (t.submit) return await t.submit()
+        const result = await run('accept', {}, '거래가 확정됐어요.')
+        if (!result) setFailed(true)
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
     const data = Object.fromEntries(new FormData(e.target))
     if (t.action === 'name') {
       if (!readingPhoto) return act('name', { name: data.name, avatar }, '저장했어요.')
@@ -109,9 +123,9 @@ function Sheet({ type: t }) {
       ref={dialog}
       className={t.action === 'deadline' ? 'deadline-sheet' : undefined}
       aria-labelledby={t.action === 'deadline' ? 'deadline-heading' : undefined}
-      onCancel={() => show(null)}
+      onCancel={e => submitting ? e.preventDefault() : show(null)}
       onClick={(e) => {
-        if (e.target === dialog.current) show(null)
+        if (!submitting && e.target === dialog.current) show(null)
       }}
     >
       <div className="sheet">
@@ -120,7 +134,7 @@ function Sheet({ type: t }) {
             {toast}
           </div>
         )}
-        <Icon n="X" label="닫기" onClick={() => show(null)} />
+        {!submitting && <Icon n="X" label="닫기" onClick={() => show(null)} />}
         {t === 'create' ? (
           <>
             <h2>어떤 글을 쓸까요?</h2>
@@ -201,7 +215,11 @@ function Sheet({ type: t }) {
                 <Privacy />
               </>
             )}
-            <Btn type="submit" disabled={readingPhoto}>{t.action === 'name' ? '저장' : t.action === 'accept' ? '거래 수락' : '확인'}</Btn>
+            {failed && <small role="alert">수락 여부를 확인하지 못했어요. 최신 거래 상태를 확인한 뒤 다시 시도해 주세요.</small>}
+            <Btn type="submit" disabled={readingPhoto || submitting} aria-busy={submitting} aria-live="polite">
+              {submitting ? (t.action === 'accept' ? '거래 확정 중…' : '채팅방 여는 중…')
+                : t.action === 'name' ? '저장' : t.action === 'accept' ? '거래 수락' : '확인'}
+            </Btn>
           </form>
         )}
       </div>

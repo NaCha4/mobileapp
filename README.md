@@ -10,7 +10,7 @@ Node.js 24 환경에서 `node server.mjs`를 실행하고 [앱](http://127.0.0.1
 2. [승인된 도메인](https://console.firebase.google.com/project/mobileapp-5651a/authentication/settings)에서 127.0.0.1을 추가합니다. localhost 또는 실제 배포 도메인으로 접속하면 그 호스트도 등록합니다. 포트 번호와 프로토콜은 입력하지 않습니다.
 3. [Firestore Database](https://console.firebase.google.com/project/mobileapp-5651a/firestore)에서 기본 데이터베이스 (default)가 없다면 Standard 버전, 프로덕션 모드로 생성합니다. 전용 프로젝트에서 규칙 탭에 firestore.rules 전체를 붙여넣고 게시합니다. 공유 프로젝트는 기존 규칙을 보존하면서 해당 경로의 허용 범위를 검토해야 합니다.
 4. 데이터 탭에서 settings 컬렉션의 roles 문서에 adminEmail 문자열 필드를 만듭니다. 실제 운영자가 사용할 한양대 이메일 전체를 소문자로 저장합니다.
-5. 운영자가 해당 메일로 로그인하면 내 활동 → 프로필 설정 → 운영 관리에서 학생의 소속 확인 후 승인할 수 있습니다. 학생 계정은 승인 후 거래가 열립니다. 기존 데모 거래와 사용자는 자동 업로드하지 않습니다.
+5. 운영자가 해당 메일로 로그인하면 내 활동 → 설정 → 운영 관리에서 학생의 소속 확인 후 승인할 수 있습니다. 학생 계정은 승인 후 거래가 열립니다. 기존 데모 거래와 사용자는 자동 업로드하지 않습니다.
 
 ## 회원가입과 로그인
 

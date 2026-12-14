@@ -31,6 +31,7 @@ export function transactionModel(
       const reviews = state.posts.flatMap((p) => p.reviews.filter((r) => r.to === k))
       users[k] = {
         name: x.name,
+        avatar: x.avatar || '',
         email: admin(u) && !x.verified ? x.email : undefined,
         verified: x.verified,
         score: reviews.length
@@ -135,7 +136,14 @@ export function transactionModel(
       return
     }
     if (a === 'name') {
-      me.name = str(b.name, 12)
+      const name = str(b.name, 12)
+      if (b.avatar !== undefined) {
+        check(me.verified && typeof b.avatar === 'string' && b.avatar.length <= 16384 &&
+          (!b.avatar || /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(b.avatar)),
+          '프로필 사진을 확인해 주세요.')
+        me.avatar = b.avatar
+      }
+      me.name = name
       return
     }
     if (a === 'verifyCampus') {

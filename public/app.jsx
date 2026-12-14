@@ -81,13 +81,16 @@ function Detail() {
         </div>
       </div>
       <div className="flex">
-        <Avatar name={role.name} />
-        <div>
-          <b>{role.name}</b>
-          <div className="meta">
-            {role.verified ? 'ERICA 인증' : '미인증'} · {role.score ? '매너 ★ ' + role.score : '첫 거래'}
-          </div>
-        </div>
+        <button className="flex member-link" onClick={() => go('profile/' + p.host)}>
+          <Avatar user={role} />
+          <span>
+            <b>{role.name}</b>
+            <span className="meta">
+              {role.verified ? 'ERICA 인증' : '미인증'} · {role.score ? '매너 ★ ' + role.score : '평가 전'}
+            </span>
+          </span>
+          <I n="ChevronRight" s={16} />
+        </button>
         {!host && me && (
           <button className="end muted" onClick={() => run('block', { target: p.host })}>
             {me.blocked.includes(p.host) ? '차단 해제' : '차단'}
@@ -164,7 +167,7 @@ function Detail() {
             .filter((k) => k !== u)
             .map((k) => (
               <div className="line" key={k}>
-                {users[k].name}
+                <button onClick={() => go('profile/' + k)}>{users[k].name}</button>
                 <button className="muted" onClick={() => run('block', { target: k })}>
                   {me.blocked.includes(k) ? '차단 해제' : '차단'}
                 </button>
@@ -415,7 +418,9 @@ function Sheet({ type: t }) {
   const { show, run, p, say, toast, me, act } = useApp(),
     revision = ref(p?.revision),
     dialog = ref(),
-    [image, set] = use('')
+    [image, set] = use(''),
+    [avatar, setAvatar] = use(),
+    [readingPhoto, setReadingPhoto] = use(false)
   effect(() => {
     dialog.current.showModal()
     return () => dialog.current?.close()
@@ -428,7 +433,10 @@ function Sheet({ type: t }) {
     }
     if (t.submit) return t.submit()
     const data = Object.fromEntries(new FormData(e.target))
-    if (t.action === 'name') return act('name', { name: data.name }, '저장했어요.')
+    if (t.action === 'name') {
+      if (!readingPhoto) return act('name', { name: data.name, avatar }, '저장했어요.')
+      return
+    }
     for (const k of ['amount', 'actual', 'stars']) if (k in data) data[k] = +data[k]
     if (t.amount != null && data.amount !== t.amount)
       return say('금액이 일치하지 않아요. 다시 확인해 주세요.')
@@ -474,7 +482,23 @@ function Sheet({ type: t }) {
           <form className="stack" onSubmit={submit}>
             <h2>{t.title}</h2>
             {t.action === 'name' && (
-              <Field label="닉네임" name="name" maxLength={12} defaultValue={me.name} />
+              <>
+                {me.verified && (
+                  <div className="account-hero photo-editor">
+                    <Avatar user={{ ...me, avatar: avatar ?? me.avatar }} />
+                    <div className="flex">
+                      <Upload avatar onFile={setAvatar} onBusy={setReadingPhoto} />
+                      {(avatar ?? me.avatar) && (
+                        <button type="button" className="muted" disabled={readingPhoto} onClick={() => setAvatar('')}>
+                          사진 삭제
+                        </button>
+                      )}
+                    </div>
+                    <small>프로필 사진과 닉네임은 ERICA 인증 회원에게 보여요.</small>
+                  </div>
+                )}
+                <Field label="닉네임" name="name" maxLength={12} defaultValue={me.name} />
+              </>
             )}
             {t.text && <p>{t.text}</p>}
             {t.input && (
@@ -518,7 +542,7 @@ function Sheet({ type: t }) {
                 <Privacy />
               </>
             )}
-            <Btn type="submit">{t.action === 'name' ? '저장' : '확인'}</Btn>
+            <Btn type="submit" disabled={readingPhoto}>{t.action === 'name' ? '저장' : '확인'}</Btn>
           </form>
         )}
       </div>
@@ -534,7 +558,7 @@ function Privacy() {
     </label>
   )
 }
-function Upload({ onFile }) {
+function Upload({ onFile, avatar = false, onBusy }) {
   const { say } = useApp()
   async function load(e) {
     const f = e.target.files[0]
@@ -542,26 +566,37 @@ function Upload({ onFile }) {
     e.target.value = ''
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type) || f.size > 8000000)
       return say('JPG, PNG, WebP 형식의 8MB 이하만 가능해요.')
+    onBusy?.(true)
     try {
       const img = await createImageBitmap(f),
         c = document.createElement('canvas'),
         r = Math.min(1, 1700 / Math.max(img.width, img.height))
-      c.width = img.width * r
-      c.height = img.height * r
+      c.width = avatar ? 160 : img.width * r
+      c.height = avatar ? 160 : img.height * r
       const g = c.getContext('2d')
       g.fillStyle = 'white'
       g.fillRect(0, 0, c.width, c.height)
-      g.drawImage(img, 0, 0, c.width, c.height)
+      if (avatar) {
+        const size = Math.min(img.width, img.height)
+        g.drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, 160, 160)
+      } else g.drawImage(img, 0, 0, c.width, c.height)
       img.close()
-      onFile(c.toDataURL('image/jpeg', 0.87))
+      if (!avatar) return onFile(c.toDataURL('image/jpeg', 0.87))
+      for (const quality of [0.82, 0.65, 0.45, 0.25]) {
+        const jpeg = c.toDataURL('image/jpeg', quality)
+        if (jpeg.length <= 16384) return onFile(jpeg)
+      }
+      say('사진을 줄이지 못했어요. 다른 사진을 선택해 주세요.')
     } catch {
       say('이미지를 읽지 못했어요. 다른 파일을 선택하세요.')
+    } finally {
+      onBusy?.(false)
     }
   }
   return (
     <label className="upload">
       <I n="ImagePlus" />
-      주문 화면 첨부
+      {avatar ? '사진 변경' : '주문 화면 첨부'}
       <input type="file" accept="image/jpeg,image/png,image/webp" onChange={load} />
     </label>
   )
@@ -834,8 +869,12 @@ function Editor() {
     </form>
   )
 }
-function Avatar({ name }) {
-  return <span className="avatar">{name[0]}</span>
+function Avatar({ user }) {
+  return (
+    <span className="avatar" aria-hidden="true">
+      {user.avatar ? <img src={user.avatar} alt="" /> : Array.from(user.name)[0]}
+    </span>
+  )
 }
 function Activity() {
   const { me, u, posts, users } = useApp(),
@@ -851,7 +890,7 @@ function Activity() {
   return (
     <div className="narrow">
       <button className="profile" onClick={() => go('profile')}>
-        <Avatar name={me.name} />
+        <Avatar user={me} />
         <div>
           <h3>{me.name}</h3>
           <small>
@@ -1142,47 +1181,136 @@ function ProfileItem({ icon, children, onClick }) {
   )
 }
 function Profile() {
-  const { me, u, users, act, show, demo, admin, backend } = useApp()
+  const { u, pid, page, users, posts, postsDenied } = useApp()
+  const id = pid || u
+  const user = Object.hasOwn(users, id) && users[id]
+  if (!user || (id !== u && !user.verified)) return <Empty title="프로필을 찾을 수 없어요" />
+  const visible = posts.filter((p) => !p.deleted)
+  const completed = visible.filter((p) => p.stage === 'done' && p.members.includes(id))
+  const reviews = completed.flatMap((p) => p.reviews.filter((r) => r.to === id).map((r) => ({ p, r })))
+  const listings = visible.filter((p) => p.host === id)
+  if (postsDenied && page !== 'profile') return <Empty title="거래 기록을 불러올 수 없어요" />
+  if (page === 'listings') return (
+    <div className="narrow">
+      {listings.map((p) => <Row key={p.id} x={p} hint={p.kind === 'food' ? '반띵' : '대여'} />)}
+      {!listings.length && <Empty title="작성한 모집 글이 없어요" icon="FileText" />}
+    </div>
+  )
+  if (page === 'reviews') return (
+    <div className="narrow stack">
+      {reviews.map(({ p, r }) => (
+        <article className="review" key={p.id + ':' + r.from}>
+          <div className="flex">
+            <b>{users[r.from]?.name || '거래 상대'}</b>
+            <strong className="accent end">★ {r.stars}</strong>
+          </div>
+          <p>{r.text}</p>
+          <small>{p.title}</small>
+        </article>
+      ))}
+      {!reviews.length && <Empty title="아직 받은 후기가 없어요" icon="MessageSquare" />}
+    </div>
+  )
+  return (
+    <div className="narrow stack account">
+      <div className="account-hero">
+        <Avatar user={user} />
+        <h2>{user.name}님</h2>
+        <span className="flex"><I n="BadgeCheck" s={17} />ERICA 인증 완료</span>
+      </div>
+      {!postsDenied && (
+        <>
+          <dl className="profile-stats">
+            <div><dt>거래 완료</dt><dd>{completed.length}건</dd></div>
+            <div><dt>매너 점수</dt><dd className="accent">{user.score ? '★ ' + user.score : '평가 전'}</dd></div>
+            <div><dt>받은 후기</dt><dd>{reviews.length}개</dd></div>
+          </dl>
+          <section aria-label="거래 활동">
+            <ProfileItem icon="MessageSquare" onClick={() => go('reviews/' + id)}>받은 거래 후기</ProfileItem>
+            <ProfileItem icon="FileText" onClick={() => go('listings/' + id)}>작성한 모집 글</ProfileItem>
+          </section>
+        </>
+      )}
+    </div>
+  )
+}
+function AccountInfo() {
+  const { me } = useApp()
+  return (
+    <div className="narrow panel">
+      <Details data={{ 닉네임: me.name, '학교 이메일': me.email, '소속 인증': me.verified ? 'ERICA 인증 완료' : '확인 대기' }} />
+    </div>
+  )
+}
+function Blocked() {
+  const { me, users, act } = useApp()
+  return (
+    <div className="narrow">
+      {!me.blocked.length && <Empty title="차단한 사용자가 없어요" icon="UserRound" />}
+      {me.blocked.map((k) => (
+        <div className="line" key={k}>
+          {users[k]?.name || '알 수 없는 사용자'}
+          <button className="accent" onClick={() => act('block', { target: k }, '차단을 해제했어요.')}>
+            차단 해제
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+function Settings() {
+  const { me, u, users, act, show, demo, admin, backend, say } = useApp()
+  const [badge, setBadge] = use(() => badgeEnabled(u))
+  function toggleBadge() {
+    try {
+      localStorage.setItem('erica.badge.' + u, badge ? 'off' : 'on')
+      setBadge(!badge)
+    } catch {
+      say('이 기기에서 알림 설정을 저장할 수 없어요.')
+    }
+  }
   const dark = React.useSyncExternalStore(ericaTheme.subscribe, ericaTheme.current) === 'dark'
   const nextTheme = dark ? '라이트 모드' : '다크 모드'
   return (
     <div className="narrow stack account">
-      <div className="account-hero">
-        <span className="avatar" aria-hidden="true">{Array.from(me.name)[0] || <I n="UserRound" s={42} />}</span>
-        <h2>{me.name}님</h2>
-        <span className="flex">
-          <I n={me.verified ? 'BadgeCheck' : 'Clock'} s={17} />
-          {me.verified ? 'ERICA 인증 완료' : '운영자 소속 확인 대기'}
-        </span>
-        <small>{me.email}</small>
-        {!me.verified && (
+      {!me.verified && (
+        <div className="account-hero">
+          <Avatar user={me} />
+          <h2>{me.name}님</h2>
+          <span className="flex"><I n="Clock" s={17} />운영자 소속 확인 대기</span>
+          <small>{me.email}</small>
           <p className="muted">이메일 인증이 끝났어요. 운영자가 ERICA 소속을 확인하면 서비스를 이용할 수 있어요.</p>
-        )}
-      </div>
+        </div>
+      )}
       <section aria-label="내 계정">
         <h3>내 계정</h3>
-        <ProfileItem icon="Pencil" onClick={() => show({ action: 'name', title: '닉네임 변경' })}>
-          닉네임 변경
-        </ProfileItem>
-        {me.verified && (
-          <ProfileItem icon="Flag" onClick={() => go('reports')}>내 신고 내역</ProfileItem>
+        {me.verified ? (
+          <>
+            <ProfileItem icon="UserRound" onClick={() => go('account')}>계정 정보</ProfileItem>
+            <ProfileItem icon="Ban" onClick={() => go('blocked')}>차단 사용자 관리</ProfileItem>
+            <ProfileItem icon="Flag" onClick={() => go('reports')}>내 신고 내역</ProfileItem>
+          </>
+        ) : (
+          <ProfileItem icon="Pencil" onClick={() => show({ action: 'name', title: '닉네임 변경' })}>
+            닉네임 변경
+          </ProfileItem>
         )}
       </section>
+      {me.verified && (
+        <section aria-label="앱 설정">
+          <h3>앱 설정</h3>
+          <button className="account-item" role="switch" aria-checked={badge} onClick={toggleBadge}>
+            <span><I n="Bell" s={18} /></span>
+            새 알림 배지
+            <i className="switch-track end" aria-hidden="true" />
+          </button>
+          <small className="badge-help">이 기기에서 읽지 않은 알림을 종 아이콘에 표시해요.</small>
+        </section>
+      )}
       {admin && (
         <section aria-label="운영">
           <h3>운영</h3>
           <ProfileItem icon="ShieldCheck" onClick={() => go('admin')}>운영 관리</ProfileItem>
-        </section>
-      )}
-      {me.blocked.length > 0 && (
-        <section aria-label="차단 목록">
-          <h3>차단 목록</h3>
-          {me.blocked.map((k) => (
-            <button className="account-item" key={k} onClick={() => act('block', { target: k })}>
-              {users[k].name}
-              <small className="end accent">차단 해제</small>
-            </button>
-          ))}
         </section>
       )}
       {demo && (

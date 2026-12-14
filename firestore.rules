@@ -27,12 +27,20 @@ service cloud.firestore {
    allow get: if school();
   }
   match /profiles/{id} {
-   function valid(){return request.resource.data.keys().hasOnly(['verified','name'])
-     && request.resource.data.verified is bool && text(request.resource.data.name,12);}
+   function valid(){
+     let d=request.resource.data;
+     let avatar=d.get('avatar','');
+     return d.keys().hasOnly(['verified','name','avatar'])
+       && d.verified is bool && text(d.name,12)
+       && (avatar=='' || (text(avatar,16384) && avatar.matches('data:image/jpeg;base64,/9j/[A-Za-z0-9+/]+=*')));
+   }
    allow get: if school() && (uid()==id || member());
    allow list: if member();
-   allow create: if school() && uid()==id && valid() && (!request.resource.data.verified || staff());
-   allow update: if school() && valid() && ((uid()==id && changed(['name'])) || (staff() && changed(['verified'])));
+   allow create: if school() && uid()==id && valid() && !('avatar' in request.resource.data)
+     && (!request.resource.data.verified || staff());
+   allow update: if school() && valid() && (
+     (uid()==id && (changed(['name']) || (resource.data.verified && changed(['name','avatar']))))
+     || (staff() && changed(['verified'])));
   }
   match /people/{id} {
    allow read: if school() && (uid()==id || staff());

@@ -16,6 +16,11 @@ const titles = {
   alerts: '알림',
   likes: '찜한 글',
   profile: '내 프로필',
+  settings: '설정',
+  account: '계정 정보',
+  blocked: '차단 사용자 관리',
+  reviews: '받은 거래 후기',
+  listings: '작성한 모집 글',
   login: '학교 이메일 인증',
   admin: '운영 관리',
   reports: '신고 내역',
@@ -176,6 +181,13 @@ function useLaunch(ready) {
   }, [ready, played])
   return played
 }
+function badgeEnabled(u) {
+  try {
+    return localStorage.getItem('erica.badge.' + u) !== 'off'
+  } catch {
+    return true
+  }
+}
 function App() {
   const [d, set] = use(null),
     [route, setRoute] = use(location.hash.slice(1) || 'home'),
@@ -262,16 +274,16 @@ function App() {
     )
   const p = d.posts.find((x) => x.id === pid),
     pendingApproval = !d.demo && d.me && !d.me.verified,
-    accountPage = ['profile', 'reports', 'admin'].includes(page),
+    accountPage = ['profile', 'reviews', 'listings', 'settings', 'account', 'blocked', 'reports', 'admin'].includes(page),
     activeTab = nav.findIndex(([key]) => key === (accountPage ? 'activity' : page)),
     main = activeTab >= 0 && !accountPage,
-    unread = d.alerts.some((a) => a.at > d.me?.seen)
+    unread = d.alerts.some((a) => a.at > d.me?.seen) && badgeEnabled(d.u)
   const guard = (fn) =>
     !d.me ? go('login') : !d.me.verified ? (say('ERICA 인증 후 이용할 수 있어요.'), go('profile')) : fn()
   const run = (action, b = {}, m) => act(action, { pid, revision: p?.revision, ...b }, m)
   const create = () => guard(() => (page === 'home' ? show('create') : go('new/' + page)))
   const title =
-    titles[page] ||
+    (page === 'profile' && pid && pid !== d.u ? '프로필' : titles[page]) ||
     (page === 'new' || page === 'edit'
       ? page === 'edit'
         ? '공고 수정'
@@ -294,15 +306,18 @@ function App() {
     edit: p && <Editor />,
     login: <Login />,
     profile: <Profile />,
+    reviews: <Profile />,
+    listings: <Profile />,
+    settings: <Settings />,
+    account: <AccountInfo />,
+    blocked: <Blocked />,
     alerts: <Alerts />,
     reports: <Reports />,
     admin: <Reports />,
   }
   const need =
     (!d.demo && !d.me) ||
-    (['new', 'edit', 'profile', 'alerts', 'chat', 'activity', 'likes', 'admin', 'reports'].includes(
-      page,
-    ) &&
+    ((accountPage || ['new', 'edit', 'alerts', 'chat', 'activity', 'likes'].includes(page)) &&
       !d.me)
   if (need && window.ericaWeb)
     return (
@@ -365,7 +380,12 @@ function App() {
               </>
             )}
             {!pendingApproval && page === 'activity' && (
-              <Icon n="Settings" label="프로필 설정" onClick={() => go('profile')} />
+              <Icon n="Settings" label="설정" onClick={() => go('settings')} />
+            )}
+            {!need && !pendingApproval && page === 'profile' && (!pid || pid === d.u) && (
+              <button className="edit-profile accent" onClick={() => show({ action: 'name', title: '프로필 편집' })}>
+                편집
+              </button>
             )}
             {!pendingApproval && page === 'detail' && p && (
               <>
@@ -404,7 +424,7 @@ function App() {
         {need ? (
           <Login />
         ) : pendingApproval ? (
-          <Profile />
+          <Settings />
         ) : (
           screens[page] || <Empty title="글을 찾을 수 없어요" />
         )}

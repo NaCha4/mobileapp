@@ -221,6 +221,7 @@ async function read() {
     if (p.id !== u)
       state.users[p.id] = {
         name: p.name,
+        avatar: p.avatar || '',
         verified: p.verified,
         blocked: [],
         email: staff ? value('emails')?.find((x) => x.id === p.id)?.email : undefined,
@@ -312,8 +313,11 @@ async function apply(state, u, b) {
   if (['seen', 'like', 'block'].includes(a)) {
     const field = { seen: 'seen', like: 'likes', block: 'blocked' }[a]
     toWrite.update(path('people', u), { [field]: state.users[u][field] })
-  } else if (a === 'name') toWrite.update(path('profiles', u), { name: state.users[u].name })
-  else if (a === 'verifyCampus') toWrite.update(path('profiles', b.target), { verified: b.allow })
+  } else if (a === 'name') {
+    const update = { name: state.users[u].name }
+    if (b.avatar !== undefined) update.avatar = state.users[u].avatar
+    toWrite.update(path('profiles', u), update)
+  } else if (a === 'verifyCampus') toWrite.update(path('profiles', b.target), { verified: b.allow })
   else if (a === 'report') {
     const r = state.reports[0]
     toWrite.set(path('reports', r.id), r)

@@ -4,6 +4,11 @@
   font-display: swap;
 }
 :root {
+  color-scheme: light;
+  --surface: #fff;
+  --primary: var(--accent);
+  --tint: #eae2ff;
+  --control-line: #e2ddec;
   --accent: #6d38e5;
   --ink: #201933;
   --sub: #6a647a;
@@ -17,7 +22,20 @@
     16px Pretendard,
     sans-serif;
   color: var(--ink);
+  background: var(--surface);
   letter-spacing: -0.025em;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --surface: #12151c;
+  --primary: #7141df;
+  --accent: #bea2ff;
+  --ink: #f2f5fc;
+  --sub: #a6b1c5;
+  --bg: #1e2430;
+  --line: #303846;
+  --tint: #372958;
+  --control-line: #434e62;
 }
 * {
   box-sizing: border-box;
@@ -116,7 +134,7 @@ small,
 header {
   position: sticky;
   top: 0;
-  background: white;
+  background: var(--surface);
   z-index: 8;
 }
 main,
@@ -202,7 +220,7 @@ main,
   border-radius: 50%;
   width: 7px;
   height: 7px;
-  border: 1px solid white;
+  border: 1px solid var(--surface);
 }
 nav {
   --inset: 6px;
@@ -271,7 +289,7 @@ main {
   height: 54px;
   width: 54px;
   border-radius: 100%;
-  background: var(--accent);
+  background: var(--primary);
   color: white;
   box-shadow: 0 5px 16px #113dbb3d;
 }
@@ -594,7 +612,7 @@ section + section .heading {
 }
 .tabs button {
   flex: none;
-  border: 1px solid #e8e3f1;
+  border: 1px solid var(--control-line);
   border-radius: 24px;
   padding: 9px 16px;
   font-weight: 550;
@@ -602,8 +620,8 @@ section + section .heading {
 }
 .tabs .selected {
   color: white;
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 label {
   display: block;
@@ -618,11 +636,11 @@ select,
   display: block;
   font-size: 16px;
   padding: 13px;
-  border: 1px solid #e2ddec;
+  border: 1px solid var(--control-line);
   width: 100%;
   margin-top: 7px;
   border-radius: 12px;
-  background: white;
+  background: var(--surface);
   font-weight: 450;
 }
 input:focus,
@@ -673,7 +691,7 @@ textarea {
 .upload {
   gap: 7px;
   width: 100%;
-  background: var(--accent);
+  background: var(--primary);
   color: white;
   font-size: 16px;
   font-weight: 650;
@@ -687,7 +705,7 @@ textarea {
   background: #f1ebff;
 }
 .panel .sub {
-  background: white;
+  background: var(--surface);
 }
 .upload {
   position: relative;
@@ -747,6 +765,82 @@ textarea {
   text-align: left;
   padding: 14px 0;
 }
+.account {
+  gap: 24px;
+}
+.account-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 8px 0 10px;
+}
+.account-hero .avatar {
+  width: 96px;
+  height: 96px;
+  margin-bottom: 10px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 40px;
+}
+.account-hero h2 {
+  font-size: 24px;
+}
+.account-hero .flex {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 650;
+  gap: 4px;
+}
+.account-hero p {
+  margin-top: 8px;
+  word-break: keep-all;
+}
+.account section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.account h3 {
+  margin: 0 4px 8px;
+  font-size: 14px;
+  color: var(--sub);
+}
+.account-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 12px 16px;
+  text-align: left;
+  background: var(--bg);
+  font-weight: 600;
+}
+.account-item:first-of-type {
+  border-radius: 16px 16px 0 0;
+}
+.account-item:last-child {
+  border-bottom-left-radius: 16px;
+  border-bottom-right-radius: 16px;
+}
+.account-item + .account-item {
+  border-top: 1px solid var(--control-line);
+}
+.account-item span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--accent);
+  background: var(--tint);
+}
+.account-item > svg {
+  margin-left: auto;
+  color: var(--sub);
+}
 .line {
   width: 100%;
   text-align: left;
@@ -785,6 +879,7 @@ summary {
   cursor: pointer;
 }
 dialog {
+  background: var(--surface);
   width: min(100%, 500px);
   border: 0;
   border-radius: 24px 24px 0 0;
@@ -847,7 +942,7 @@ body:has(dialog[open]) {
 }
 .mine p {
   text-align: left;
-  background: var(--accent);
+  background: var(--primary);
   color: #fff;
   border-radius: 17px 4px 17px 17px;
 }
@@ -1123,7 +1218,7 @@ select {
   margin-left: 3px;
   vertical-align: -.12em;
   border-radius: 1px;
-  background: var(--accent);
+  background: var(--primary);
 }
 .login-caret.done {
   animation: login-blink .9s steps(1) 2, login-fade .25s ease 1.8s forwards;
@@ -1298,6 +1393,70 @@ select {
   .login-title { margin: 8px 0 4px; }
   .login-body:has(.login-error) .login-resend { display: none; }
   .login-actions { padding-top: 6px; padding-bottom: calc(env(safe-area-inset-bottom) + 10px); }
+}
+[data-theme='dark'] nav {
+  background: rgb(30 36 48 / 92%);
+  color: var(--sub);
+}
+[data-theme='dark'] .tab-indicator span {
+  background: var(--tint);
+}
+[data-theme='dark'] .empty b {
+  color: var(--ink);
+}
+[data-theme='dark'] .row .count {
+  color: var(--sub);
+}
+[data-theme='dark'] .strip,
+[data-theme='dark'] .btn.sub,
+[data-theme='dark'] .upload,
+[data-theme='dark'] .avatar,
+[data-theme='dark'] .tile {
+  background: var(--tint);
+  color: #d4c2ff;
+}
+[data-theme='dark'] .login-actions .btn:disabled {
+  background: var(--tint);
+  color: var(--accent);
+}
+[data-theme='dark'] .panel {
+  background: var(--bg);
+}
+[data-theme='dark'] .dock {
+  background: rgb(18 21 28 / 95%);
+}
+[data-theme='dark'] .toast {
+  background: #e6edfc;
+  color: #161c29;
+}
+[data-theme='dark'] .banner {
+  background: #322552;
+  color: #e2ebff;
+}
+[data-theme='dark'] .banner span {
+  color: #d4c2ff;
+}
+[data-theme='dark'] .b1,
+[data-theme='dark'] .Calculator,
+[data-theme='dark'] .Utensils,
+[data-theme='dark'] .warning {
+  background: #43331e;
+  color: #ffdfa5;
+}
+[data-theme='dark'] .b1 span {
+  color: #ffcd7d;
+}
+[data-theme='dark'] .BatteryCharging {
+  background: #183c32;
+  color: #84ddb9;
+}
+[data-theme='dark'] .Camera {
+  background: #33294f;
+  color: #c4b0ff;
+}
+[data-theme='dark'] .login-error {
+  background: #442630;
+  color: #ffb2bc;
 }
 @media (prefers-reduced-motion: reduce) {
   #launch *, .launch-mark::before, .launch-mark::after,

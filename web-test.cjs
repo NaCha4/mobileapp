@@ -129,7 +129,7 @@ let otpServer, app
         await page.getByPlaceholder('id@hanyang.ac.kr').fill(email)
         await page.getByRole('button', { name: '인증 완료' }).click()
       }
-      await page.waitForSelector('.banners, input[maxlength="12"]')
+      await page.waitForSelector('.banners, .account-hero')
       const request = async (body) => page.evaluate((b) => window.ericaWeb.request(b), body)
       const state = await request()
       if (state.me.verified) {
@@ -157,6 +157,7 @@ let otpServer, app
     await clickAccount('내 활동')
     await clickAccount('프로필 설정')
     await heading('내 프로필')
+    await clickAccount('닉네임 변경')
     await a.page.getByLabel('닉네임').fill('테스트운영자')
     await clickAccount('저장')
     await heading('테스트운영자님')

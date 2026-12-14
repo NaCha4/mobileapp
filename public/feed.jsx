@@ -69,15 +69,17 @@ function HomeBanners() {
   )
 }
 function Home() {
-  const { posts, me, u } = useApp()
+  const { posts, me, u, guard } = useApp()
   const open = posts.filter((p) => p.stage === 'open' && left(p) > 0 && !me?.blocked.includes(p.host))
   const foods = open.filter((p) => p.kind === 'food').sort((a, b) => a.at - b.at),
     rent = open.filter((p) => p.kind === 'rent')
   const active = posts.filter((p) => p.members.includes(u) && !ended(p))
+  const priority = priorityDeals(active, u)[0]
   return (
     <>
+      {priority && <ActionLink post={priority}/>}
       <HomeBanners />
-      {active.length > 0 && (
+      {!priority && active.length > 0 && (
         <button className="strip" onClick={() => go('activity')}>
           <I n="Clock3" s={18} />
           진행 중인 거래 {active.length}건<span>{status(active[0])}</span>
@@ -91,7 +93,7 @@ function Home() {
           ))}
         </div>
         {!foods.length && (
-          <Empty title="지금 모집 중인 파티가 없어요" sub="첫 번째 파티를 만들어 보세요." />
+          <Empty title="지금 모집 중인 파티가 없어요"><button className="accent reset-search" onClick={() => guard(() => go('new/food'))}>첫 파티 만들기</button></Empty>
         )}
       </Section>
       <Section title="이런 물건 구해요" link="rent">
@@ -100,7 +102,7 @@ function Home() {
             <Row key={x.id} x={x} />
           ))}
         </div>
-        {!rent.length && <Empty />}
+        {!rent.length && <Empty title="지금 올라온 대여 요청이 없어요"><button className="accent reset-search" onClick={() => guard(() => go('new/rent'))}>필요한 물건 구하기</button></Empty>}
       </Section>
     </>
   )
@@ -172,13 +174,13 @@ function Row({ x, hint }) {
   )
 }
 function Browse() {
-  const { page, posts, me } = useApp(),
+  const { page, posts, me, session } = useApp(),
     [matching, setMatching] = use(false),
-    [q, setQ] = use(''),
-    [cat, setC] = use('전체'),
-    [sort, setS] = use('new'),
-    [only, toggle] = use(page !== 'likes'),
-    [kind, setK] = use(['food', 'rent'].includes(page) ? page : 'all')
+    [q, setQ] = useScreenValue('query', ''),
+    [cat, setC] = useScreenValue('category', '전체'),
+    [sort, setS] = useScreenValue('sort', 'new'),
+    [only, toggle] = useScreenValue('open', page !== 'likes'),
+    [kind, setK] = useScreenValue('kind', ['food', 'rent'].includes(page) ? page : 'all')
   const canMatch = page === 'rent' && aiReady() && me?.verified
   if (canMatch && matching) return <PhotoMatch close={() => setMatching(false)} />
   const initialKind = ['food', 'rent'].includes(page) ? page : 'all'
@@ -188,6 +190,7 @@ function Browse() {
     setC('전체')
     setK(initialKind)
     toggle(page !== 'likes')
+    setS('new')
   }
   const list = posts.filter(
     (p) =>
@@ -211,12 +214,19 @@ function Browse() {
           aria-label="음식, 물건, 장소 검색"
           enterKeyHint="search"
           type="search"
-          autoFocus={page === 'search'}
+          autoFocus={page === 'search' && !q && !session.positions.has(page)}
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              rememberRecent(session.recent, q.trim())
+              e.currentTarget.blur()
+            }
+          }}
         />
         {canMatch && <Icon n="Camera" label="물품 사진 매칭" onClick={() => setMatching(true)} />}
       </div>
+      {page === 'search' && !filtered && <SearchHistory search={setQ}/>}
       {['search', 'likes'].includes(page) && (
         <Tabs
           choices={{ all: '전체', food: '반띵', rent: '대여' }}
@@ -238,7 +248,9 @@ function Browse() {
           options={[['new', '최신순'], ['time', '마감순'], ['price', '낮은 가격순']]}
         />
       </div>
-      <div className="rows">
+      <div className="rows" onClickCapture={e => {
+        if (e.target.closest('.row > button:first-child')) rememberRecent(session.recent, q.trim())
+      }}>
         {list.map((x) => (
           <Row
             key={x.id}
@@ -252,7 +264,8 @@ function Browse() {
           icon="Search"
           title={page === 'likes' && !filtered ? '찜한 글이 없어요' : '검색 결과가 없어요'}
           sub={filtered ? <button className="accent reset-search" onClick={resetSearch}>검색어와 필터 초기화</button>
-            : page !== 'likes' && only && <button className="accent reset-search" onClick={() => toggle(false)}>마감된 글도 보기</button>}
+            : page === 'likes' ? <button className="accent reset-search" onClick={() => go('home')}>글 둘러보기</button>
+              : only && <button className="accent reset-search" onClick={() => toggle(false)}>마감된 글도 보기</button>}
         />
       )}
     </>
@@ -269,13 +282,15 @@ function CategoryBar({ kind, value, set }) {
     row.scrollLeft = selected.offsetLeft - (row.clientWidth - selected.offsetWidth) / 2
   }, [expanded, value])
   return (
-    <div className="category-bar" ref={bar} role="group" aria-label="카테고리 필터" data-expanded={expanded}>
+    <div className="category-bar" ref={bar} role="group" aria-label="카테고리 필터">
       <Tabs choices={Object.fromEntries(['전체', ...cats[kind]].map(c => [c, c]))}
         value={value} set={name => { set(name); expand(false) }} />
-      <button type="button" className="category-toggle" aria-expanded={expanded}
-        aria-label={expanded ? '카테고리 접기' : '카테고리 모두 보기'} onClick={() => expand(!expanded)}>
-        <I n={expanded ? 'ChevronUp' : 'ChevronDown'} s={20} />
+      <button type="button" className="category-toggle" aria-expanded={expanded} aria-haspopup="dialog"
+        aria-label="카테고리 모두 보기" onClick={() => expand(true)}>
+        <I n="LayoutGrid" s={19} />
       </button>
+      {expanded && <CategoryPicker kind={kind} value={value} close={() => expand(false)}
+        choose={name => { set(name); expand(false) }} />}
     </div>
   )
 }

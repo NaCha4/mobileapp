@@ -40,7 +40,12 @@ function Proof({ pid }) {
   )
 }
 function Detail() {
-  const { p, u, users, guard, run, show, me, room } = useApp()
+  const { p, u, users, guard, run, show, me, session, room } = useApp()
+  const reviewers = ref()
+  effect(() => {
+    if (!p.deleted) rememberRecent(session.viewed, p.id)
+    if (room === 'review') reviewers.current?.scrollIntoView({ block:'center' })
+  }, [p.id, p.deleted, session, room])
   if (p.deleted) return <Empty title="삭제된 글이에요" />
   const host = p.host === u,
     inside = p.members.includes(u),
@@ -80,49 +85,47 @@ function Detail() {
           )}
         </div>
       </div>
-      <div className="flex">
-        <button className="flex member-link" onClick={() => go('profile/' + p.host)}>
-          <Avatar user={role} />
-          <span>
-            <b>{role.name}</b>
-            <span className="meta">
-              {role.verified ? 'ERICA 인증' : '미인증'} · {role.score ? '매너 ★ ' + role.score : '평가 전'}
-            </span>
-          </span>
-          <I n="ChevronRight" s={16} />
-        </button>
-        {!host && me && (
-          <button className="end muted" onClick={() => run('block', { target: p.host })}>
-            {me.blocked.includes(p.host) ? '차단 해제' : '차단'}
-          </button>
-        )}
-      </div>
       {inside && !ended(p) && <Progress />}
       {p.reason && <p>취소 사유 · {p.reason}</p>}
-      {p.body && <p>{p.body}</p>}
-      <Details
-        data={
-          food
-            ? {
-                ...foodSchedule(p.at),
-                '수령 장소': p.place,
-                '주문 메뉴': p.items,
-                '메뉴 합계': money(p.subtotal),
-                배달비: money(p.delivery),
-                할인: '−' + money(p.discount),
-                '예상 총액': money(p.subtotal + p.delivery - p.discount),
-              }
-            : {
-                '거래 장소': p.place,
-                '대여 시작': date(p.at),
-                '반납 예정': date(p.end),
-                구성품: p.items,
-                보증금: money(p.deposit),
-                '대여료와 보증금 합계': money(p.price + p.deposit),
-              }
-        }
-      />
-      {food && <small>메뉴 사진은 예시예요. 총액을 {p.cap}명이 나누고 잔액은 파티장이 부담해요.</small>}
+      <div className="deal-summary">
+        <div><I n="Clock3" s={18}/><span>{food ? '모집 마감' : '대여 시작'}</span><b>{deadlineText(p.at)}</b></div>
+        {!food && <div><I n="CalendarClock" s={18}/><span>반납 예정</span><b>{deadlineText(p.end)}</b></div>}
+        <div><I n="MapPin" s={18}/><span>{food ? '수령 장소' : '거래 장소'}</span><b>{p.place}</b></div>
+      </div>
+      <section className="deal-group">
+        <h3>{food ? '주문 내역' : '대여 조건'}</h3>
+        <Details data={food ? {
+          '주문 메뉴': p.items, '주문 예정': foodSchedule(p.at)['주문 예정'],
+          '메뉴 합계': money(p.subtotal), 배달비: money(p.delivery),
+          ...(p.discount > 0 && { 할인: '−' + money(p.discount) }),
+          '예상 총액': money(p.subtotal + p.delivery - p.discount),
+        } : {
+          구성품: p.items, 대여료: money(p.price), 보증금: money(p.deposit),
+          '대여료와 보증금 합계': money(p.price + p.deposit),
+        }} />
+        {food && <small>메뉴 사진은 예시예요. 총액을 {p.cap}명이 나누고 잔액은 파티장이 부담해요.</small>}
+      </section>
+      <section className="deal-group">
+        <h3>{food ? '파티장' : '대여 요청자'}</h3>
+        <div className="flex">
+          <button className="flex member-link" onClick={() => go('profile/' + p.host)}>
+            <Avatar user={role} />
+            <span>
+              <b>{role.name}</b>
+              <span className="meta">
+                {role.verified ? 'ERICA 인증' : '미인증'} · {role.score ? '매너 ★ ' + role.score : '평가 전'}
+              </span>
+            </span>
+            <I n="ChevronRight" s={16} />
+          </button>
+          {!host && me && (
+            <button className="end muted" onClick={() => run('block', { target: p.host })}>
+              {me.blocked.includes(p.host) ? '차단 해제' : '차단'}
+            </button>
+          )}
+        </div>
+        {p.body && <p>{p.body}</p>}
+      </section>
       {p.proof && (
         <details>
           <summary>주문 인증 보기</summary>
@@ -163,7 +166,7 @@ function Detail() {
         </div>
       )}
       {inside && (
-        <div className="stack">
+        <div className="stack" ref={reviewers}>
           {p.members
             .filter((k) => k !== u)
             .map((k) => (
@@ -314,7 +317,7 @@ function Progress() {
             <b>{p.account}</b>
             <button type="button" className="end accent copy-account" onClick={() => copyBank(p.account, say)}>계좌 복사</button>
           </div>
-          <p>{money(amount)} · 앱 밖에서 직접 송금해 주세요. 송금 표시만으로 돈이 이체되지 않아요.</p>
+          <p>{money(amount)} · {payer ? '앱 밖에서 직접 송금해 주세요. 송금 표시만으로 돈이 이체되지 않아요.' : '입금 내역을 실제 계좌에서 확인한 뒤 처리해 주세요.'}</p>
           {payer
             ? p.paid[u]
               ? p.paid[u] === 'ok'
@@ -382,18 +385,21 @@ function Progress() {
 }
 const local = (t) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 function Terms() {
-  const { p, u, run, me, page, say } = useApp(),
-    [account, choose] = use(() => p.account || primaryBank(me)),
+  const { p, u, run, me, page, say, show } = useApp(),
+    [chosen, choose] = use(null),
     [pending, wait] = use(false),
-    revision = ref(p.revision)
-  const { v, change, notice } = useTrade(() => ({
+    revision = ref(p.revision),
+    initialAccount = ref(p.account)
+  const account = chosen ?? (p.account || primaryBank(me))
+  const stale = revision.current !== p.revision || (chosen !== null && initialAccount.current !== p.account)
+  const { v, change, notice, comparison, sources } = useTrade(() => ({
     values: { at: local(p.at), end: local(p.end), place: p.place, items: p.items, price: p.price, deposit: p.deposit },
-    sources: { end: 'original' },
+    sources: { at: 'original', end: 'original', deposit: 'original' },
   }))
-  const input = tradeInput(v, change)
+  const input = tradeInput(v, change, sources)
   function propose(e) {
     e.preventDefault()
-    if (pending) return
+    if (pending || stale) return
     const issue = scheduleIssue(v, false)
     if (issue) {
       e.currentTarget.elements[issue.startsWith('반납') ? 'end' : 'at'].focus()
@@ -409,11 +415,15 @@ function Terms() {
       <h2>대여 조건 제안</h2>
       {aiReady() && page === 'chat' && <AiTerms apply={fields => change(fields, 'ai')} onBusy={wait} />}
       {notice}
+      {comparison}
       {input('place', '장소')}
       {input('items', '구성품', 'text', { maxLength: 250 })}
-      <RentalFields v={v} change={change} terms />
-      {p.host !== u && <BankPicker value={account} onChange={choose} />}
-      <Btn type="submit" disabled={pending}>제안하고 내 동의 확정</Btn>
+      <RentalFields v={v} change={change} sources={sources} terms />
+      {p.host !== u && <BankPicker key={p.account} value={account} onChange={choose} />}
+      {stale ? <>
+        <small className="trade-warning" role="alert">거래 조건이 바뀌었어요. 최신 내용을 확인하고 다시 제안해 주세요.</small>
+        <Btn onClick={() => show(null)}>닫고 거래 확인하기</Btn>
+      </> : <Btn type="submit" disabled={pending}>제안하고 내 동의 확정</Btn>}
     </form>
   )
 }
@@ -669,14 +679,14 @@ function deadlineText(at) {
 function foodSchedule(at) {
   return { '모집 마감': deadlineText(at), '주문 예정': '인원 모집 및 입금 확인 후' }
 }
-function FoodDeadline({ value, onChange }) {
+function FoodDeadline({ value, onChange, source }) {
   const { show } = useApp()
   const at = Date.parse(value)
   const now = Date.now()
   const valid = at > now + 1000
   return (
     <div className="deadline" role="group" aria-label="모집 마감">
-      <b>언제까지 모집할까요?</b>
+      <b>언제까지 모집할까요?{source && <span className="input-source">{source}</span>}</b>
       <div className="deadline-options">
         {deadlineSteps.map((minutes) => (
           <button key={minutes} type="button"
@@ -829,9 +839,11 @@ function Editor() {
   })
   const [reading, wait] = use(false),
     [writing, setWriting] = use(false),
+    [photo, selectPhoto] = use(null),
+    [readError, warnPhoto] = use(''),
     active = ref(true),
     [preview, previewSet] = use(false)
-  const input = tradeInput(v, change)
+  const input = tradeInput(v, change, sources)
   const bill = food && splitBill(v)
   const title = v.title?.trim() || v.items?.trim().slice(0, 45) || ''
   const category = sources.category === 'manual' ? v.category : suggestCategory(kind, title, v.items, v.category)
@@ -842,6 +854,8 @@ function Editor() {
     return () => { active.current = false }
   }, [])
   async function read(file) {
+    selectPhoto(null)
+    warnPhoto('')
     wait(true)
     try {
       let result
@@ -858,19 +872,19 @@ function Editor() {
       }
       if (!active.current) return
       const keys = ['items','subtotal','delivery','discount','total'].filter(k => result[k] != null)
-      if (!keys.length) return say('메뉴와 최종 금액이 보이도록 주문 화면을 잘라 다시 올려 주세요.')
+      if (!keys.length) return warnPhoto('메뉴와 최종 금액이 보이도록 주문 화면을 잘라 다시 올려 주세요.')
       const used = change(Object.fromEntries(keys.map(k => [k, result[k]])), 'photo')
       if (!used.length) return say('직접 입력한 값은 그대로 유지했어요.')
       say(fallback ? 'AI 인식에 실패해 기기에서 읽었어요. 금액을 확인해 주세요.' : '빈칸은 직접 입력해 주세요.')
     } catch {
-      if (active.current) say('사진 인식을 실행하지 못했어요. 새로고침 후 다시 시도해 주세요.')
+      if (active.current) warnPhoto('사진을 읽지 못했어요. 다른 사진을 선택하거나 아래에 직접 입력해 주세요.')
     } finally {
       wait(false)
     }
   }
   async function submit(e) {
     e.preventDefault()
-    if (reading || writing) return
+    if (reading || writing || photo) return
     function invalid(selector, message) {
       previewSet(false)
       requestAnimationFrame(() => document.querySelector('.trade-form ' + selector)?.focus())
@@ -928,9 +942,11 @@ function Editor() {
         <>
           <div className="trade-tools">
             {aiReady() && <AiWriter kind={kind} disabled={reading} onBusy={setWriting} apply={fields => change(fields, 'ai')} />}
-            {food && <Upload onReceipt={read} reading={reading} disabled={writing} />}
+            {food && <Upload onReceipt={selectPhoto} reading={reading} disabled={writing} />}
+            {photo && <ReceiptCrop file={photo} cancel={() => selectPhoto(null)} confirm={read} />}
+            {readError && <small className="trade-warning" role="alert">{readError}</small>}
             {food && aiReady() && <small id="receipt-notice">
-              선택한 사진을 OpenAI로 보내요. 주소·연락처·결제 정보는 먼저 가려 주세요.
+              미리보기에서 확인한 영역만 OpenAI로 보내요. 주소·연락처·결제 정보는 잘라내 주세요.
             </small>}
             {notice && <div className="trade-assist">
               {notice}
@@ -946,33 +962,43 @@ function Editor() {
             {input('items', food ? '메뉴와 수량' : '물품과 구성품', 'text', {
               maxLength: 250, placeholder: food ? '예) 페퍼로니 피자 L 한 판' : '예) 공학용 계산기 1개',
             })}
-            {input('title', '제목 (선택)', 'text', {
-              required: false, 'aria-label': '제목',
-              placeholder: v.items?.trim().slice(0, 45) || (food ? '함께 주문할 음식은 무엇인가요?' : '어떤 물건이 필요하세요?'),
-            })}
-            {!filled(v.title) && <small className="trade-hint">비워 두면 위 내용을 제목으로 사용해요.</small>}
-            <Dropdown label="카테고리" value={category} onChange={category => change({ category })}
-              options={cats[kind].map(c => [c, c])} />
           </div>
           {food ? (
             <>
-              <SplitFields v={v} change={change} bill={bill} />
-              <FoodDeadline value={v.at} onChange={at => change({ at })} />
+              <SplitFields v={v} change={change} bill={bill} sources={sources} />
+              <FoodDeadline value={v.at} source={sourceMark(sources,'at')} onChange={at => change({ at })} />
             </>
-          ) : <RentalFields v={v} change={change} />}
+          ) : <RentalFields v={v} change={change} sources={sources} />}
           <div className="trade-section">
             {input('place', food ? '수령 장소' : '거래 장소', 'text', { placeholder: '건물과 만날 지점을 적어 주세요' })}
             {!!places.length && <div className="trade-places" role="group" aria-label="최근 사용한 장소">
               {places.map(place => <button type="button" key={place} aria-pressed={v.place === place}
                 onClick={() => change({ place })}><I n="MapPin" s={14}/>{place}</button>)}
             </div>}
-            {food && <BankPicker value={v.account} onChange={account => change({ account })} food />}
-            <label>
-              상세 설명 (선택)
-              <textarea value={v.body || ''} maxLength="700" rows={2}
-                placeholder="함께 거래할 분에게 알려주세요."
-                onChange={(e) => change({ body: e.target.value })} />
-            </label>
+            {food && (me.bankBook?.entries?.length || edit ? (
+              <ExtraFields kind="bank-extra" reveal={!filled(v.account)}>
+                <summary>입금 계좌 <span>{filled(v.account) ? '선택됨 · 변경' : '입력 필요'}</span></summary>
+                <BankPicker value={v.account} onChange={account => change({ account })} food />
+              </ExtraFields>
+            ) : <BankPicker value={v.account} onChange={account => change({ account })} food />)}
+            <ExtraFields kind="post-extra" reveal={edit || !!v.body || !!v.title}>
+              <summary>제목·분류·설명 <span>{category}{sources.category !== 'manual' && ' · 추천'}</span></summary>
+              <div className="trade-section">
+                {input('title', '제목 (선택)', 'text', {
+                  required: false, 'aria-label': '제목',
+                  placeholder: v.items?.trim().slice(0, 45) || (food ? '함께 주문할 음식은 무엇인가요?' : '어떤 물건이 필요하세요?'),
+                })}
+                {!filled(v.title) && <small className="trade-hint">비워 두면 메뉴나 물품을 제목으로 사용해요.</small>}
+                <Dropdown label="카테고리" value={category} onChange={category => change({ category })}
+                  options={cats[kind].map(c => [c, c])} />
+                <label>상세 설명 (선택)
+                  {sources.body === 'ai' && <span className="input-source">AI</span>}
+                  <textarea value={v.body || ''} maxLength="700" rows={2}
+                    placeholder="함께 거래할 분에게 알려주세요."
+                    onChange={(e) => change({ body: e.target.value })} />
+                </label>
+              </div>
+            </ExtraFields>
           </div>
         </>
       )}
@@ -990,16 +1016,16 @@ function Avatar({ user }) {
   )
 }
 function Activity() {
-  const { me, u, posts, users } = useApp(),
-    [tab, set] = use('now')
-  const list = posts.filter(
-    (p) =>
-      !p.deleted &&
-      (p.members.includes(u) || p.offers.includes(u)) &&
-      (tab === 'done'
-        ? ended(p) || (p.offers.includes(u) && !p.members.includes(u) && p.stage !== 'open')
-        : !ended(p) && (p.members.includes(u) || p.stage === 'open')),
-  )
+  const { me, u, posts, users } = useApp()
+  const [selected, set] = useScreenValue('activity','now')
+  const related = posts.filter(p => !p.deleted && (p.members.includes(u) || p.offers.includes(u)))
+  const due = priorityDeals(related,u)
+  const reviews = related.filter(p => reviewDue(p,u))
+  const tab = (selected === 'review' && !reviews.length) || (selected === 'due' && !due.length) ? 'now' : selected
+  const group = p => p.stage === 'done' && p.members.includes(u) ? 'done'
+    : p.stage === 'cancel' || (!p.members.includes(u) && p.stage !== 'open') ? 'closed' : 'now'
+  const list = tab === 'review' ? reviews : tab === 'due' ? due : related.filter(p => group(p) === tab)
+  if (tab === 'now') list.sort((a,b) => Number(nextStep(b,u).mine) - Number(nextStep(a,u).mine))
   return (
     <div className="narrow">
       <button className="profile" onClick={() => go('profile')}>
@@ -1017,7 +1043,13 @@ function Activity() {
         찜한 글 {me.likes.length}
         <I n="ChevronRight" />
       </button>
-      <Tabs choices={{ now: '진행 중', done: '종료' }} value={tab} set={set} />
+      {due.length > 0 && <button className="task-summary" aria-pressed={tab === 'due'} onClick={() => set(tab === 'due' ? 'now' : 'due')}>
+        <I n="CircleCheck" s={19}/> 지금 확인할 거래 <b>{due.length}건</b><I n="ChevronRight" s={17}/>
+      </button>}
+      {reviews.length > 0 && <button className="task-summary" aria-pressed={tab === 'review'} onClick={() => set(tab === 'review' ? 'now' : 'review')}>
+        <I n="Star" s={19}/> 작성할 후기 <b>{reviews.reduce((n,p) => n + reviewDue(p,u),0)}건</b><I n="ChevronRight" s={17}/>
+      </button>}
+      <Tabs choices={{ now: '진행 중', done: '완료', closed: '취소·종료' }} value={tab} set={set} />
       {list.map((x) => (
         <div key={x.id}>
           <Row
@@ -1034,10 +1066,18 @@ function Activity() {
                     : '대여 문의'
             }
           />
+          {(tab === 'now' || tab === 'due') && <button className={'activity-next' + (nextStep(x,u).mine ? ' next' : '')}
+            onClick={() => go('detail/' + x.id)}>{nextStep(x,u).text}<I n="ChevronRight" s={16}/></button>}
+          {reviewDue(x,u) > 0 && <button className="activity-next next" onClick={() => go('detail/' + x.id + '/review')}>
+            후기 작성하기 · {reviewDue(x,u)}명<I n="ChevronRight" s={16}/></button>}
           <ActivityChat post={x} />
         </div>
       ))}
-      {!list.length && <Empty title="거래 내역이 없어요" sub="참여한 반띵과 대여가 여기에 모여요." />}
+      {!list.length && <Empty title={{now:'진행 중인 거래가 없어요', done:'완료한 거래가 없어요', closed:'취소하거나 종료한 거래가 없어요', review:'남은 후기가 없어요'}[tab]}>
+        <button className="accent reset-search" onClick={() => tab === 'now' ? go('home') : set('now')}>
+          {tab === 'now' ? '모집 중인 글 보기' : '진행 중인 거래 보기'}
+        </button>
+      </Empty>}
     </div>
   )
 }

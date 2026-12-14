@@ -43,7 +43,7 @@ function ActivityChat({ post }) {
 function Inbox() {
   const data = useApp()
   const { posts, pid, chats, users, u, chatUnavailable = [] } = data
-  const [query, search] = use(''), [kind, filter] = use('all'), [archive, toggle] = use(false)
+  const [query, search] = useScreenValue('query',''), [kind, filter] = useScreenValue('kind','all'), [archive, toggle] = useScreenValue('archive',false)
   const byId = new Map(posts.map((p) => [p.id, p]))
   const matching = chats.filter((c) => {
     const p = byId.get(c.pid)
@@ -109,6 +109,7 @@ function ChatDeal({ chat }) {
   const [expanded, toggle] = use(false)
   const inquiry = chat.room && p.stage === 'open'
   const choose = inquiry && u === p.host && left(p) > 0
+  const step = nextStep(p,u)
   return (
     <div className="chat-deal">
       <div className="flex">
@@ -123,12 +124,15 @@ function ChatDeal({ chat }) {
           action: 'choose', target: chat.room, title: users[chat.room].name + '님을 선택할까요?',
           text: '다른 분과의 문의는 종료돼요.',
         })}>상대 선택</button>}
-        {!chat.closed && !inquiry && (
-          <button className="deal-toggle flex" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
-            {expanded ? '접기' : '거래 진행'}<I n={expanded ? 'ChevronUp' : 'ChevronDown'} s={16} />
-          </button>
-        )}
       </div>
+      {!inquiry && (!chat.room || p.members.includes(chat.room)) && <DealSteps post={p} />}
+      {!chat.closed && !inquiry && (
+        <button className={'step-button' + (step.mine ? ' next' : '')} aria-expanded={expanded}
+          aria-label={expanded ? '접기' : '거래 진행'} aria-description={step.text} onClick={() => toggle(!expanded)}>
+          <b>{step.text}</b>
+          <span>{expanded ? '접기' : '거래 진행'}<I n={expanded ? 'ChevronUp' : 'ChevronDown'} s={16} /></span>
+        </button>
+      )}
       {expanded && !chat.closed && !inquiry && (
         <div className="chat-progress">
           <Progress />

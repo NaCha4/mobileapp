@@ -143,12 +143,13 @@ const Icon = ({ n, label, onClick }) => (
     <I n={n} />
   </button>
 )
-function Empty({ title = '아직 등록된 글이 없어요', sub, icon = 'Inbox' }) {
+function Empty({ title = '아직 등록된 글이 없어요', sub, icon = 'Inbox', children }) {
   return (
     <div className="empty">
       <I n={icon} s={34} />
       <b>{title}</b>
       {sub && <small>{sub}</small>}
+      {children}
     </div>
   )
 }
@@ -159,11 +160,30 @@ function Btn({ children, kind = '', ...props }) {
     </button>
   )
 }
-function Field({ label, ...props }) {
+function Field({ label, source, ...props }) {
+  const [issue, warn] = use('')
+  const id = React.useId()
+  const field = ref()
+  effect(() => {
+    if (issue && field.current?.validity.valid) warn('')
+  }, [props.value, issue])
+  function validate(e) {
+    const x = e.target, valid = x.validity
+    const parent = x.closest('details')
+    if (parent && !valid.valid) parent.open = true
+    warn(valid.valid ? '' : valid.valueMissing ? '필수 항목을 입력해 주세요.' :
+      valid.rangeUnderflow ? x.min + ' 이상 입력해 주세요.' :
+      valid.rangeOverflow ? x.max + ' 이하로 입력해 주세요.' :
+      valid.stepMismatch ? '정수로 입력해 주세요.' : x.title || '입력 형식을 확인해 주세요.')
+  }
   return (
     <label>
-      {label}
-      <input required {...props} />
+      {label}{source && <span className="input-source" aria-hidden="true">{source}</span>}
+      <input ref={field} required aria-label={label} aria-invalid={issue ? true : undefined}
+        aria-describedby={issue ? id : undefined} onInvalid={validate}
+        onBlur={e => { if (e.target.value || issue) validate(e) }}
+        onInput={e => { if (issue) validate(e) }} {...props} />
+      {issue && <small id={id} role="alert" className="trade-warning">{issue}</small>}
     </label>
   )
 }
@@ -295,7 +315,7 @@ async function request(body) {
 }
 // The splash starts before Babel loads. Wait only for its remaining animation,
 // in parallel with the initial request, then move the mark to its real position.
-function useLaunch(ready) {
+function useLaunch() {
   const [played, finish] = use(false)
   effect(() => {
     const name = document.querySelector('.launch-name')
@@ -304,7 +324,7 @@ function useLaunch(ready) {
   }, [])
   React.useLayoutEffect(() => {
     const splash = document.getElementById('launch')
-    if (!ready || !played || !splash) return
+    if (!played || !splash) return
     const from = splash.querySelector('img').getBoundingClientRect()
     splash.remove()
     const logo = document.querySelector('.login-body .brand img')
@@ -316,7 +336,7 @@ function useLaunch(ready) {
       { transform: `translate(${x}px, ${y}px) scale(${from.width / to.width})` },
       { transform: 'none' },
     ], { duration: 500, easing: 'cubic-bezier(.65,0,.2,1)' })
-  }, [ready, played])
+  }, [played])
   return played
 }
 function badgeEnabled(u) {
@@ -337,6 +357,9 @@ function App() {
     timer = ref(),
     busy = ref(false),
     seq = ref(0)
+  const session = React.useMemo(() => ({
+    screens: new Map(), positions: new Map(), recent: [], viewed: [],
+  }), [d?.u])
   const say = (t) => {
     msg(t)
     clearTimeout(timer.current)
@@ -356,15 +379,10 @@ function App() {
     }
   }
   effect(() => {
-    const positions = {}
-    let last = location.hash
     function change() {
-      positions[last] = scrollY
-      last = location.hash
       show(null)
-      setRoute(last.slice(1) || 'home')
+      setRoute(location.hash.slice(1) || 'home')
       if (window.ericaWeb) refresh()
-      requestAnimationFrame(() => requestAnimationFrame(() => scrollTo(0, positions[last] || 0)))
     }
     history.scrollRestoration = 'manual'
     addEventListener('hashchange', change)
@@ -401,8 +419,16 @@ function App() {
       busy.current = false
     }
   }
-  const launched = useLaunch(Boolean(d || offline))
-  if (!launched || (!d && !offline)) return null
+  const launched = useLaunch()
+  React.useLayoutEffect(() => {
+    if (!launched || !d) return
+    const remember = () => session.positions.set(route, window.scrollY)
+    if (page !== 'chat') scrollTo(0, session.positions.get(route) || 0)
+    addEventListener('scroll', remember, { passive: true })
+    return () => removeEventListener('scroll', remember)
+  }, [route, session, launched, !!d])
+  if (!launched) return null
+  if (!d && !offline) return <ListSkeleton />
   if (!d)
     return (
       <div className="loading">
@@ -475,7 +501,7 @@ function App() {
     )
   const offerTerms = d.justRegistered && d.me && dismissedTerms !== d.u
   return (
-    <ctx.Provider value={{ ...d, chats, p, page, pid, room, guard, run, act, say, show, toast }}>
+    <ctx.Provider value={{ ...d, session, route, chats, p, page, pid, room, guard, run, act, say, show, toast }}>
       <header>
         <div className="bar">
           {pendingApproval ? (
@@ -524,6 +550,8 @@ function App() {
           <div className="flex">
             {main && !pendingApproval && (
               <>
+                {d.me?.verified && !d.postsDenied && ['home','food','rent'].includes(page) &&
+                  <WriteButton create={create} />}
                 {page !== 'chats' && <Icon n="Search" label="검색" onClick={() => go('search')} />}
                 {page !== 'activity' && (
                   <span className={unread ? 'dot' : ''}>
@@ -582,12 +610,6 @@ function App() {
           screens[page] || <Empty title="글을 찾을 수 없어요" />
         )}
       </main>
-      {d.me?.verified && !d.postsDenied && ['home', 'food', 'rent'].includes(page) && (
-        <button className="fab" aria-label="글쓰기" onClick={create}>
-          <I n="Plus" s={27} />
-          <span>글쓰기</span>
-        </button>
-      )}
       {offerTerms
         ? <WritingIntro key={d.u} close={() => dismissTerms(d.u)} />
         : sheet && <Sheet type={sheet} />}

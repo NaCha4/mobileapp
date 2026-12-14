@@ -56,10 +56,13 @@ function AiWriter({ kind, apply, disabled, onBusy }) {
   const [open, toggle] = use(false), [text, write] = use(''), [note, inform] = use('')
   const { ask, pending, error } = useAi()
   const food = kind === 'food'
-  return <div className="ai-card">
-    <AiButton aria-expanded={open} disabled={pending} onClick={() => toggle(!open)}>AI로 초안 작성</AiButton>
+  return <div className="ai-card writer">
+    <AiButton aria-expanded={open} disabled={pending} aria-label="AI로 초안 작성" onClick={() => toggle(!open)}>
+      <span>AI로 초안 작성<small>{food ? '메뉴와 가격, 인원을 한 문장으로' : '물품과 시간, 대여료를 한 문장으로'}</small></span>
+      <I n={open ? 'ChevronUp' : 'ChevronDown'} s={18}/>
+    </AiButton>
     {open && <div className="ai-body">
-      <textarea rows={3} maxLength={600} value={text} aria-label="초안 요청" disabled={pending}
+      <textarea autoFocus rows={3} maxLength={600} value={text} aria-label="초안 요청" disabled={pending}
         onChange={(e) => { write(e.target.value); inform('') }}
         placeholder={food ? '피자 한 판 2명이서 나눠요. 30분 뒤 마감, 학생회관 앞, 총 18,000원'
           : '내일 오후 2시부터 5시까지 제1공학관에서 공학용 계산기를 3천 원에 빌리고 싶어요.'} />

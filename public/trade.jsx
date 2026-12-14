@@ -60,30 +60,53 @@ function useTrade(initial, save) {
     update({ values, sources, before, origin: automatic ? source : old.origin })
     return keys
   }
-  function undo() {
+  function undo(only) {
     const old = latest.current
     const values = { ...old.values }, sources = { ...old.sources }
+    const before = { ...old.before }
     for (const [key, [value, source]] of Object.entries(old.before)) {
+      if (only && key !== only) continue
       values[key] = value
       sources[key] = source
+      delete before[key]
     }
-    update({ values, sources })
+    update({ values, sources, before, origin: old.origin })
   }
   const changed = Object.keys(state.before || {})
   const notice = changed.length > 0 && (
     <div className="trade-notice">
       <small role="status">{state.origin === 'photo' ? '주문 사진' : 'AI'}에서 반영한 조건 · {changed.map(k => tradeLabels[k]).join(', ')}</small>
-      <button type="button" className="accent" onClick={undo}>되돌리기</button>
+      <button type="button" className="accent" onClick={() => undo()}>되돌리기</button>
     </div>
   )
-  return { v: state.values, sources: state.sources, change, notice }
+  const differences = changed.filter(k => String(state.before[k][0]) !== String(state.values[k]))
+  const comparison = differences.length > 0 && <div className="term-changes">
+    <b>변경 전후를 확인해 주세요</b>
+    {differences.map(k => <div key={k}>
+      <span>{tradeLabels[k]}</span>
+      <span><del>{termText(k,state.before[k][0])}</del><strong>{termText(k,state.values[k])}</strong></span>
+      <button type="button" onClick={() => undo(k)} aria-label={tradeLabels[k] + '만 되돌리기'}>복원</button>
+    </div>)}
+  </div>
+  return { v: state.values, sources: state.sources, change, notice, comparison }
 }
 
-function tradeInput(v, change) {
+function termText(k, value) {
+  if (!filled(value)) return '미입력'
+  if (k === 'price' || k === 'deposit') return money(value)
+  if (k === 'at' || k === 'end') return deadlineText(Date.parse(value))
+  return value
+}
+function sourceMark(sources, name) {
+  if (!sources) return null
+  return { ai: 'AI', photo: '사진', duration: '자동 계산' }[sources[name]] ||
+    (!sources[name] && ['at','end','cap','deposit','delivery','discount'].includes(name) ? '기본값' : null)
+}
+function tradeInput(v, change, sources) {
   return (name, label, type = 'text', props = {}) => {
     const number = type === 'number'
     const input = value => change({ [name]: value })
-    return <Field label={label} name={name} type={type} value={v[name] ?? ''}
+    return <Field label={label} name={name} type={type} value={v[name] ?? ''} source={sourceMark(sources, name)}
       onChange={e => input(e.target.value)}
       {...(type === 'text' && { maxLength: 45, pattern: '.*\\S.*', title: '공백 외의 내용도 입력해 주세요.' })}
       {...(number && {
@@ -108,10 +131,10 @@ function scheduleIssue(v, food) {
   if (!food && !validDuration(Date.parse(v.end) - at)) return '반납은 대여 시작 후 1분부터 90일 사이로 선택해 주세요.'
   return ''
 }
-function RentalFields({ v, change, terms = false }) {
+function RentalFields({ v, change, sources, terms = false }) {
   const { p, u } = useApp()
   const lender = terms && p.host !== u
-  const input = tradeInput(v, change)
+  const input = tradeInput(v, change, sources)
   const start = Date.parse(v.at)
   const duration = Date.parse(v.end) - start
   const issue = scheduleIssue(v, false)
@@ -162,15 +185,14 @@ function splitBill(v) {
   const share = valid && !mismatch && Number.isInteger(+v.cap) && +v.cap >= 2 && +v.cap <= 8 ? Math.floor(sum / v.cap) : null
   return { subtotal, total, inferred, sum, valid, mismatch, share, remainder: share == null ? 0 : sum % v.cap }
 }
-function SplitFields({ v, change, bill }) {
-  const input = tradeInput(v, change)
+function SplitFields({ v, change, bill, sources }) {
+  const input = tradeInput(v, change, sources)
   const { subtotal, total, inferred, sum, valid, mismatch, share, remainder } = bill
   return <div className="trade-section">
     <h3>주문 금액과 인원</h3>
     <div className="grid">
-      {input('subtotal', '메뉴 합계 (원)', 'number', { min: 1, value: subtotal ?? '', placeholder: '0' })}
-      {input('delivery', '배달비 (원)', 'number')}
-      {input('discount', '할인 (원)', 'number')}
+      {input('subtotal', '메뉴 합계 (원)', 'number', { min: 1, value: subtotal ?? '', placeholder: '0',
+        source: inferred ? '계산' : sourceMark(sources,'subtotal') })}
       <div className="party-count">
         {input('cap', '본인 포함 인원', 'number', { min: 2, max: 8 })}
         {[-1,1].map(step => <button type="button" key={step} aria-label={step < 0 ? '인원 줄이기' : '인원 늘리기'}
@@ -180,6 +202,13 @@ function SplitFields({ v, change, bill }) {
         </button>)}
       </div>
     </div>
+    <ExtraFields kind="fee-extra" reveal={!!(+v.delivery || +v.discount || mismatch || v.delivery === '' || v.discount === '')}>
+      <summary>배달비·할인 <span>{+v.delivery || +v.discount ? money(v.delivery) + ' / ' + (+v.discount ? '−' : '') + money(v.discount) : '없음'}</span></summary>
+      <div className="grid">
+        {input('delivery', '배달비 (원)', 'number')}
+        {input('discount', '할인 (원)', 'number')}
+      </div>
+    </ExtraFields>
     {inferred && <small>총액에서 배달비를 빼고 할인을 더해 메뉴 합계를 계산했어요.</small>}
     <div className="trade-total" aria-live="polite">
       <div>한 사람당 <strong>{share == null ? '—' : money(share)}</strong></div>

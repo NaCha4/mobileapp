@@ -1,0 +1,233 @@
+// These values live only in the current signed-in App, never in shared storage.
+function useScreenValue(key, fallback) {
+  const { session, route } = useApp()
+  const id = route + '/' + key
+  const [value, set] = use(() => session.screens.get(id) ?? fallback)
+  return [value, next => {
+    session.screens.set(id, next)
+    set(next)
+  }]
+}
+
+function ListSkeleton() {
+  return <main className="skeleton narrow" role="status" aria-label="화면을 불러오고 있어요">
+    <i /><i />
+    {[1,2,3].map(i => <div key={i}><i/><span><i/><i/></span></div>)}
+  </main>
+}
+
+function WriteButton({ create }) {
+  const [small, shrink] = use(false)
+  effect(() => {
+    let previous = scrollY
+    function onScroll() {
+      if (Math.abs(previous - scrollY) < 8 && scrollY > 12) return
+      shrink(scrollY > 48 && scrollY > previous)
+      previous = scrollY
+    }
+    addEventListener('scroll', onScroll, { passive: true })
+    return () => removeEventListener('scroll', onScroll)
+  }, [])
+  return <button className="write-button" type="button" aria-label="글쓰기" data-small={small} onClick={create}>
+    <I n="Plus" s={20}/><span>글쓰기</span>
+  </button>
+}
+
+function rememberRecent(list, item) {
+  if (!item) return
+  const old = list.indexOf(item)
+  if (old >= 0) list.splice(old, 1)
+  list.unshift(item)
+  if (list.length > 5) list.pop()
+}
+
+function SearchHistory({ search }) {
+  const { session, posts, me } = useApp()
+  const [, redraw] = use(0)
+  const items = session.viewed.map(id => posts.find(p => p.id === id))
+    .filter(p => p && !p.deleted && !me?.blocked.includes(p.host))
+  if (!items.length && !session.recent.length) return null
+  return <section className="search-history">
+    <div className="heading"><h3>최근 기록</h3>
+      <button className="muted" onClick={() => {
+        session.recent.length = session.viewed.length = 0
+        redraw(n => n + 1)
+      }}>기록 지우기</button></div>
+    {!!session.recent.length && <div className="history-chips">
+      {session.recent.map(q => <button key={q} onClick={() => search(q)}><I n="History" s={15}/>{q}</button>)}
+    </div>}
+    {!!items.length && <div className="history-chips" role="group" aria-label="최근 본 글">
+      {items.map(p => <button key={p.id} onClick={() => go('detail/' + p.id)}>
+        <I n={p.kind === 'food' ? 'Utensils' : 'Package'} s={15}/>{p.title}
+      </button>)}
+    </div>}
+  </section>
+}
+
+const categoryIcons = {
+  전체: 'LayoutGrid', 피자: 'Pizza', 치킨: 'Drumstick', 버거: 'Sandwich', 일식: 'Fish',
+  양식: 'Utensils', 샐러드: 'Salad', 전자기기: 'Cable', 학습용품: 'Calculator', 생활용품: 'Umbrella', 기타: 'Ellipsis',
+}
+function CategoryPicker({ kind, value, choose, close }) {
+  const dialog = ref()
+  React.useLayoutEffect(() => {
+    const node = dialog.current
+    node.showModal()
+    node.querySelector('[aria-pressed=true]')?.focus()
+    return () => node.close()
+  }, [])
+  return <dialog ref={dialog} className="category-sheet" aria-labelledby="category-title"
+    onCancel={close} onClick={e => { if (e.target === dialog.current) close() }}>
+    <div className="sheet">
+      <Icon n="X" label="닫기" onClick={close} />
+      <h2 id="category-title">카테고리 선택</h2>
+      <div className="category-grid">
+        {['전체', ...cats[kind]].map(name =>
+          <button type="button" key={name} aria-pressed={value === name} onClick={() => choose(name)}>
+            <I n={categoryCatalog[kind][name]?.icon || categoryIcons[name]} s={23} />
+            {name}
+          </button>)}
+      </div>
+    </div>
+  </dialog>
+}
+
+// One role-aware description is shared by the home, activity and chat screens.
+// Links open the existing action/confirmation flow. They never submit a transaction.
+function nextStep(p, u) {
+  const host = p.host === u
+  const food = p.kind === 'food'
+  const payer = food ? !host : host
+  const checked = p.checks?.includes(u)
+  const waiting = text => ({ text, mine: false })
+  const act = text => ({ text, mine: true })
+  if (!p.members.includes(u)) return waiting(p.stage === 'open' && left(p) > 0 ? '대여 문의 중' : '문의 종료')
+  switch (p.stage) {
+    case 'open':
+      if (left(p) < 1) return host ? act('지난 모집 일정 확인') : waiting('모집 마감')
+      if (!food && p.offers.length) return act('대여 문의 ' + p.offers.length + '건 확인')
+      return waiting(food ? (p.cap - p.members.length) + '명 더 모집 중' : '대여 문의 대기')
+    case 'terms': return act('대여 조건 제안')
+    case 'agree':
+      if (!p.account && !host) return act('입금 계좌 등록')
+      return checked || !p.account ? waiting('상대방 확인 대기') : act('대여 조건 확인')
+    case 'pay':
+      if (payer) return p.paid[u] ? waiting(p.paid[u] === 'ok' ? '나머지 입금 대기' : '입금 확인 대기')
+        : act(money(food ? p.price : p.price + p.deposit) + ' 송금 안내')
+      return Object.values(p.paid).includes('sent') ? act('입금 내역 확인') : waiting('송금 대기')
+    case 'order': return host ? act('주문 내역 인증') : waiting('주문 인증 대기')
+    case 'delivery': return host ? act('수령 안내 보내기') : waiting('수령 안내 대기')
+    case 'pickup': case 'handoff': case 'return':
+      return checked ? waiting('상대방 확인 대기') : act({ pickup: '음식 수령 확인', handoff: '물품 전달 확인', return: '반납 상태 확인' }[p.stage])
+    case 'using': return host ? act(date(p.end) + '까지 반납') : waiting(date(p.end) + ' 반납 예정')
+    case 'deposit': return host ? waiting('보증금 반환 대기') : act('보증금 반환하기')
+    case 'returned': return host ? act('보증금 수령 확인') : waiting('보증금 수령 대기')
+    case 'refund': return checked || (payer && !p.paid[u]) ? waiting('환불 처리 중') : act(payer ? '환불 수령 확인' : '환불 송금 확인')
+    default: return waiting(status(p))
+  }
+}
+
+function DealSteps({ post: p }) {
+  const food = p.kind === 'food'
+  if (['cancel','refund'].includes(p.stage)) return <div className="deal-exception">{status(p)}</div>
+  const labels = food ? ['모집','입금','주문','수령','완료'] : ['협의','입금','전달','대여','반납','완료']
+  const index = food ? {open:0,pay:1,order:2,delivery:2,pickup:3,done:4}[p.stage]
+    : {open:0,terms:0,agree:0,pay:1,handoff:2,using:3,return:4,deposit:4,returned:4,done:5}[p.stage]
+  return <ol className="deal-steps" aria-label="거래 단계">
+    {labels.map((label,i) => <li key={label} aria-current={index === i ? 'step' : undefined}
+      className={i < index ? 'past' : ''}><span/>{label}</li>)}
+  </ol>
+}
+
+function reviewDue(p, u) {
+  return p.stage === 'done' && p.members.includes(u)
+    ? p.members.filter(id => id !== u && !p.reviews.some(r => r.from === u && r.to === id)).length : 0
+}
+
+function ExtraFields({ kind, reveal, children }) {
+  const node = ref()
+  React.useLayoutEffect(() => {
+    if (reveal) node.current.open = true
+  }, [reveal])
+  return <details className={'extra-fields ' + kind} ref={node}>{children}</details>
+}
+
+function ReceiptCrop({ file, cancel, confirm }) {
+  const dialog = ref(), img = ref()
+  const [bounds, set] = use([0,0,100,100])
+  const [left,top,right,bottom] = bounds
+  const [ready, loaded] = use(false), [error, warn] = use(''), [working, wait] = use(false)
+  const active = ref(true)
+  effect(() => {
+    const url = URL.createObjectURL(file), node = dialog.current
+    active.current = true
+    img.current.src = url
+    node.showModal()
+    return () => {
+      active.current = false
+      node.close()
+      URL.revokeObjectURL(url)
+    }
+  }, [file])
+  async function submitCrop() {
+    if (!ready || working) return
+    if (!left && !top && right === 100 && bottom === 100) return confirm(file)
+    wait(true)
+    try {
+      const source = img.current
+      const x = Math.ceil(source.naturalWidth * left / 100)
+      const y = Math.ceil(source.naturalHeight * top / 100)
+      const w = Math.floor(source.naturalWidth * right / 100) - x
+      const h = Math.floor(source.naturalHeight * bottom / 100) - y
+      if (w < 1 || h < 1) throw Error()
+      const scale = Math.min(1, 2600 / Math.max(w,h))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(w * scale)
+      canvas.height = Math.round(h * scale)
+      canvas.getContext('2d').drawImage(source, x, y, w, h, 0, 0, canvas.width, canvas.height)
+      const image = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .95))
+      if (!image) throw Error()
+      if (active.current) confirm(image)
+    } catch {
+      warn('잘라낼 영역을 조금 더 넓게 잡아 주세요.')
+      wait(false)
+    }
+  }
+  return <dialog className="receipt-crop" ref={dialog} onCancel={cancel} aria-labelledby="crop-title"
+    onKeyDown={e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault() }}>
+    <div className="sheet stack">
+      <Icon n="X" label="닫기" onClick={cancel}/>
+      <h2 id="crop-title">주문 사진 확인</h2>
+      <small>{aiReady() ? '밝은 영역만 OpenAI로 보내요.' : '이 기기에서 밝은 영역만 읽어요.'} 주소·연락처·결제 정보가 보이지 않도록 조절해 주세요.</small>
+      <div className="crop-frame">
+        <img ref={img} alt="선택한 주문 화면" onLoad={() => loaded(true)}
+          onError={() => warn('사진을 열지 못했어요. 다른 파일을 선택해 주세요.')}/>
+        {ready && <i style={{left:left+'%',top:top+'%',right:100-right+'%',bottom:100-bottom+'%'}}/>}
+      </div>
+      <div className="grid crop-controls">
+        {['왼쪽','위','오른쪽','아래'].map((name,i) => (
+          <label key={i}>{name}
+            <input type="range" min={i<2 ? 0 : bounds[i-2]+5} max={i<2 ? bounds[i+2]-5 : 100}
+              value={bounds[i]} onChange={e => set(bounds.map((n,j) => i === j ? +e.target.value : n))}/>
+          </label>
+        ))}
+      </div>
+      {error && <small role="alert" className="trade-warning">{error}</small>}
+      <div className="flex">
+        <Btn kind="sub" onClick={() => set([0,0,100,100])}>원본으로</Btn>
+        <Btn disabled={!ready || working} onClick={submitCrop}>선택 영역 읽기</Btn>
+      </div>
+    </div>
+  </dialog>
+}
+function priorityDeals(posts, u) {
+  return posts.filter(p => !p.deleted && !ended(p) && p.members.includes(u) && nextStep(p,u).mine)
+    .sort((a,b) => (a.stage === 'using' ? a.end : a.at) - (b.stage === 'using' ? b.end : b.at))
+}
+function ActionLink({ post }) {
+  const { u } = useApp()
+  const step = nextStep(post,u)
+  return <button className="action-link" onClick={() => go('detail/' + post.id)}>
+    <span><b>{step.text}</b><small>{post.title}</small></span><I n="ChevronRight" s={19}/>
+  </button>
+}

@@ -87,7 +87,11 @@ function watch(key, target) {
   w.ready = new Promise((resolve, reject) => {
     w.stop = onSnapshot(
       target,
+      ...(key === 'self' ? [{ includeMetadataChanges: true }] : []),
       (snapshot) => {
+        // A rejected local profile edit can briefly look like campus approval.
+        // Wait for acknowledgement before starting member-only subscriptions.
+        if (key === 'self' && snapshot.metadata.hasPendingWrites) return
         w.data = snapshot.docs ? snapshot.docs.map((d) => ({ ...d.data(), id: d.id })) : snapshot.data()
         resolve()
         refresh()

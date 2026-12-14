@@ -3,7 +3,7 @@ async function boot() {
   // Pages caches static assets. Keep JSX and the Firebase adapter on the same release.
   const version = location.protocol === 'https:' ? new URL(document.currentScript.src).search : ''
   const sources = await Promise.all(
-    ['core', 'feed', 'chat', 'banks', 'ai', 'trade', 'app'].map(async (name) => {
+    ['core', 'feed', 'chat', 'banks', 'ai', 'trade', 'ux', 'app'].map(async (name) => {
       const r = await fetch('./' + name + '.jsx' + version, { cache: 'no-cache' })
       if (!r.ok) throw Error(name)
       return r.text()

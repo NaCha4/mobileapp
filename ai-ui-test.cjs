@@ -24,6 +24,8 @@ const origin = 'http://127.0.0.1:4497/'
           const r = await fetch('/api', data ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)} : {})
           if (!r.ok) throw Error('demo')
           const state = await r.json()
+          // Returning users may have disabled AI in an older version.
+          if (state.u) localStorage.setItem('erica.writing.v1.' + state.u, 'device')
           state.justRegistered = !sessionStorage.getItem('returning')
           return state
         },
@@ -36,7 +38,9 @@ const origin = 'http://127.0.0.1:4497/'
             case 'photo': return { keywords:['보조배터리'], summary:'보조배터리' }
             case 'translate': return { translation:'I can lend it.' }
             case 'terms': return { price:4000,deposit:13000,place:'학생회관' }
-            case 'receipt': return { items:'피자 1개',subtotal:15000,delivery:2000,discount:1000,total:16000 }
+            case 'receipt':
+              if (window.failReceipt) throw Error('offline')
+              return { items:'피자 1개',subtotal:15000,delivery:2000,discount:1000,total:16000 }
           }
         },
       }
@@ -47,16 +51,13 @@ const origin = 'http://127.0.0.1:4497/'
     await page.goto(origin)
     await page.locator('.banner.current').waitFor()
     const consent = page.getByRole('dialog',{name:'회원가입'})
-    const checkbox = consent.getByRole('checkbox')
     await consent.waitFor()
-    assert.equal(await checkbox.isChecked(),false)
-    await checkbox.check()
+    assert.equal(await consent.getByRole('checkbox').count(),0)
     const link = consent.getByRole('button',{name:'글쓰기 이용약관'})
     assert.equal(await link.evaluate(el => getComputedStyle(el).textDecorationLine),'underline')
     await link.click()
     await page.getByRole('dialog',{name:'글쓰기 이용약관'}).getByText('AI 초안 작성').waitFor()
     await page.keyboard.press('Escape')
-    assert.equal(await checkbox.isChecked(),true)
     await consent.getByRole('button',{name:'시작하기'}).click()
     await page.evaluate(() => sessionStorage.setItem('returning','1'))
     await page.reload()
@@ -140,7 +141,8 @@ const origin = 'http://127.0.0.1:4497/'
     await go('new/food')
     await click('AI로 초안 작성')
     assert.equal(await page.locator('main input[type=checkbox]').count(),0)
-    assert.equal(await page.locator('main').getByText(/임시 저장|OpenAI/).count(),0)
+    assert.equal(await page.locator('main').getByText(/임시 저장/).count(),0)
+    await page.locator('#receipt-notice').filter({hasText:'OpenAI'}).waitFor()
     await field('초안 요청').fill('피자 L 한 판 3명 총 18001원')
     await click('입력칸에 채우기')
     await page.getByText(/나머지 1원/).waitFor()
@@ -160,7 +162,8 @@ const origin = 'http://127.0.0.1:4497/'
     await page.getByRole('heading',{name:'피자 L 한 판'}).waitFor()
     await page.getByText('6,001원',{exact:true}).waitFor()
     await click('다시 수정')
-    await page.route('**/receipt.js',route => route.fulfill({
+    assert.equal(await page.evaluate(() => window.calls.some(c => c.task === 'receipt')),false)
+    await page.route('**/receipt.js*',route => route.fulfill({
       contentType:'text/javascript', body:'export async function recognizeReceipt() { return { items: "기기 인식" } }',
     }))
     await page.locator('input[type=file]').setInputFiles('public/photos/pizza.jpg')
@@ -189,14 +192,15 @@ const origin = 'http://127.0.0.1:4497/'
     await go('activity')
     await click('설정')
     const receiptSwitch = page.getByRole('switch',{name:'주문 사진 AI 인식'})
-    await receiptSwitch.waitFor()
+    await page.getByRole('switch',{name:'새 알림 배지'}).waitFor()
     assert.equal(await page.getByText(/글쓰기 이용약관|OpenAI/).count(),0)
-    assert.equal(await receiptSwitch.isChecked(),true)
-    await receiptSwitch.click()
+    assert.equal(await receiptSwitch.count(),0)
+    await page.evaluate(() => { window.failReceipt = true })
     await go('new/food')
     await page.locator('input[type=file]').waitFor({ state:'attached' })
     await page.locator('input[type=file]').setInputFiles('public/photos/pizza.jpg')
     await page.waitForFunction(() => [...document.querySelectorAll('input')].some(el => el.value === '기기 인식'))
+    await page.getByText(/AI 인식에 실패해 기기에서 읽었어요/).waitFor()
     await go('settings')
     await click('민준')
     await page.locator('.row h3').filter({hasText:'젠더'}).click()
@@ -222,7 +226,7 @@ const origin = 'http://127.0.0.1:4497/'
     assert.deepEqual(Object.keys(translation).sort(), ['language','mid','pid','room','task'])
     assert.ok(translation.mid && translation.room && translation.pid)
     assert.deepEqual(terms, { task:'terms', pid:translation.pid, room:translation.room })
-    assert.deepEqual(actions,['draft','draft','receipt','translate','terms'])
+    assert.deepEqual(actions,['draft','draft','receipt','translate','receipt','terms'])
     assert.ok(await page.evaluate(() => window.calls.every(c =>
       !c.account && !c.text?.includes('010-0000') && (!c.image || c.image.startsWith('data:image/jpeg;base64,')))))
     assert.deepEqual(errors,[])

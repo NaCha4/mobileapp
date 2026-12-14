@@ -11,12 +11,41 @@ function field(label) {
   if (/^(?:총|합계|총금액)$/.test(label)) return 'total'
 }
 
+// Cart screens show each configured item's price on its own line and repeat
+// the payable amount beside the order button. Benefits may already be applied.
+function parseCart(lines) {
+  const divider = lines.findIndex(line => /^\+?\s*메뉴\s*추가$/.test(line))
+  if (divider < 1 || !lines.some(line => /장바구니/.test(line))) return
+  const checkout = lines.findIndex((line, i) => i > divider && /주문하기/.test(line))
+  if (checkout < 0) return
+  const amounts = lines.slice(divider + 1, checkout + 1)
+    .map(line => line.match(/^(\d{1,3}(?:[,.]\d{3})+|\d{3,8})\s*원(?:\s|$)/))
+    .filter(Boolean)
+  if (!amounts.length) return
+  const total = Number(amounts.at(-1)[1].replace(/[,.]/g, ''))
+  const items = []
+  let subtotal = 0
+  for (let i = 0; i < divider; i++) {
+    const amount = lines[i].match(/^(\d{1,3}(?:[,.]\d{3})+|\d{3,8})\s*원$/)
+    if (amount) subtotal += Number(amount[1].replace(/[,.]/g, ''))
+    if (!i || !/^가격\s*:/.test(lines[i])) continue
+    const title = lines[i - 1].split(/\s{3,}/)[0]
+    if (/[가-힣a-z]/i.test(title) && !privateLine.test(title.replace(/\s/g, '')))
+      items.push(title)
+  }
+  if (subtotal === total && total > 0 && total <= 10000000)
+    return { ...(items.length && { items: items.join(', ').slice(0, 250) }), subtotal, total }
+}
+
 export function parseReceipt(text) {
   const result = {}, items = []
   let sum = 0, discounts = 0, discountTotal, unpriced = false
-  const lines = text.normalize('NFKC').split(/\r?\n/).map((line) =>
-    line.trim().replace(/\s+/g, ' ').replace(/(\d)\s*([,.])\s*(?=\d)/g, '$1$2'),
+  const rows = text.normalize('NFKC').split(/\r?\n/).map((line) =>
+    line.trim().replace(/(\d)\s*([,.])\s*(?=\d)/g, '$1$2'),
   ).filter(Boolean)
+  const cart = parseCart(rows)
+  if (cart) return cart
+  const lines = rows.map(line => line.replace(/\s+/g, ' '))
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i]
     const compact = line.replace(/\s/g, '')
@@ -114,7 +143,7 @@ export async function recognizeReceipt(file) {
   })
   try {
     // Read each row as a unit so right-aligned prices stay with their labels.
-    await worker.setParameters({ tessedit_pageseg_mode: '6', user_defined_dpi: '300' })
+    await worker.setParameters({ tessedit_pageseg_mode: '6', user_defined_dpi: '300', preserve_interword_spaces: '1' })
     const { data } = await worker.recognize(image)
     return parseReceipt(data.text)
   } finally {

@@ -138,7 +138,7 @@ let otpServer, app
       const consent = page.getByRole('dialog', { name: '회원가입' })
       if (!registered.has(email)) {
         await consent.waitFor()
-        assert.equal(await consent.getByRole('checkbox').isChecked(), false)
+        assert.equal(await consent.getByRole('checkbox').count(), 0)
         await consent.getByRole('button', { name: '시작하기' }).click()
         registered.add(email)
       }

@@ -33,3 +33,32 @@ test('불완전한 인식 결과는 확인한 값만 남긴다', () => {
   assert.deepEqual(parseReceipt('주문번호 123456\n주소 1001\n카드 1234\n합계 10,000원'), { total: 10000 })
   assert.deepEqual(parseReceipt('메뉴 합계 15,000원\n배달비 0원'), { subtotal: 15000, delivery: 0 })
 })
+
+test('장바구니 옵션과 혜택, 취소선 가격을 결제 예정액에 중복 반영하지 않는다', () => {
+  const cart = `장바구니
+세트B (식사2 + 탕수육)                  oO
+가격 : 기본 (28,000원)
+세트B : 짜장 곱배기 (1,500원)
+29,500원
++ 메뉴 추가
+배민클럽으로 총 6,500원 혜택을 받았어요
+총 할인 금액 2,700원 할인
+29,500원 32,200원 알뜰배달 주문하기`
+  const expected = { items: '세트B (식사2 + 탕수육)', subtotal: 29500, total: 29500 }
+  assert.deepEqual(parseReceipt(cart), expected)
+  assert.deepEqual(parseReceipt(cart.replace('32,200원 ', '_\n')), expected)
+  assert.deepEqual(parseReceipt(cart.replace('29,500원 32,200원', '26,800원')), {})
+})
+
+test('장바구니의 메뉴별 금액을 합하고 개인정보는 메뉴에서 제외한다', () => {
+  assert.deepEqual(parseReceipt(`장바구니
+주소 101호
+가격 : 기본
+15,000원
+콜라
+가격 : 기본
+2,000원
+메뉴 추가
+17,000원
+주문하기`), { items: '콜라', subtotal: 17000, total: 17000 })
+})

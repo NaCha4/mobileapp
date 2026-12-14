@@ -473,7 +473,7 @@ function App() {
         </main>
       </ctx.Provider>
     )
-  const offerTerms = d.justRegistered && d.me && dismissedTerms !== d.u && !writingChoice(d.u)
+  const offerTerms = d.justRegistered && d.me && dismissedTerms !== d.u
   return (
     <ctx.Provider value={{ ...d, chats, p, page, pid, room, guard, run, act, say, show, toast }}>
       <header>
@@ -589,7 +589,7 @@ function App() {
         </button>
       )}
       {offerTerms
-        ? <WritingConsent key={d.u} close={() => dismissTerms(d.u)} />
+        ? <WritingIntro key={d.u} close={() => dismissTerms(d.u)} />
         : sheet && <Sheet type={sheet} />}
       {toast && !sheet && (
         <div className="toast" role="status">

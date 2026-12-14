@@ -648,8 +648,9 @@ function Upload({ onFile, avatar = false, onBusy, onReceipt, reading = false, di
   return (
     <label className="upload">
       <I n="ImagePlus" />
-      {avatar ? '사진 변경' : reading ? '주문 내역을 읽고 있어요…' : onReceipt ? '주문 사진으로 채우기' : '주문 화면 첨부'}
-      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={reading || disabled} onChange={load} />
+      {avatar ? '사진 변경' : reading ? '주문 내역을 읽고 있어요…' : onReceipt ? (aiReady() ? '주문 사진으로 AI 자동 입력' : '주문 사진으로 채우기') : '주문 화면 첨부'}
+      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={reading || disabled} onChange={load}
+        aria-describedby={onReceipt && aiReady() ? 'receipt-notice' : undefined} />
     </label>
   )
 }
@@ -828,7 +829,6 @@ function Editor() {
   })
   const [reading, wait] = use(false),
     [writing, setWriting] = use(false),
-    cloudReceipt = aiReady() && writingChoice(u) === 'cloud',
     active = ref(true),
     [preview, previewSet] = use(false)
   const input = tradeInput(v, change)
@@ -844,24 +844,26 @@ function Editor() {
   async function read(file) {
     wait(true)
     try {
-      const { recognizeReceipt } = await import('./receipt.js')
       let result
-      if (cloudReceipt && writingChoice(u) === 'cloud') {
+      if (aiReady()) {
         try {
           const data = await window.ericaWeb.askAi({ task: 'receipt', image: await aiImage(file) })
           if (data.items || data.subtotal || data.total) result = data
         } catch { /* Keep on-device recognition available on a network or quota failure. */ }
       }
-      const fallback = cloudReceipt && !result
-      if (!result) result = await recognizeReceipt(file)
+      const fallback = aiReady() && !result
+      if (!result) {
+        const { recognizeReceipt } = await import('./receipt.js?v=cart1')
+        result = await recognizeReceipt(file)
+      }
       if (!active.current) return
       const keys = ['items','subtotal','delivery','discount','total'].filter(k => result[k] != null)
-      if (!keys.length) return say('주문 내역을 읽지 못했어요. 직접 입력해 주세요.')
+      if (!keys.length) return say('메뉴와 최종 금액이 보이도록 주문 화면을 잘라 다시 올려 주세요.')
       const used = change(Object.fromEntries(keys.map(k => [k, result[k]])), 'photo')
       if (!used.length) return say('직접 입력한 값은 그대로 유지했어요.')
-      say(fallback ? '기기에서 읽었어요. 빈칸은 직접 입력해 주세요.' : '빈칸은 직접 입력해 주세요.')
+      say(fallback ? 'AI 인식에 실패해 기기에서 읽었어요. 금액을 확인해 주세요.' : '빈칸은 직접 입력해 주세요.')
     } catch {
-      if (active.current) say('주문 내역을 읽지 못했어요. 직접 입력해 주세요.')
+      if (active.current) say('사진 인식을 실행하지 못했어요. 새로고침 후 다시 시도해 주세요.')
     } finally {
       wait(false)
     }
@@ -927,6 +929,9 @@ function Editor() {
           <div className="trade-tools">
             {aiReady() && <AiWriter kind={kind} disabled={reading} onBusy={setWriting} apply={fields => change(fields, 'ai')} />}
             {food && <Upload onReceipt={read} reading={reading} disabled={writing} />}
+            {food && aiReady() && <small id="receipt-notice">
+              선택한 사진을 OpenAI로 보내요. 주소·연락처·결제 정보는 먼저 가려 주세요.
+            </small>}
             {notice && <div className="trade-assist">
               {notice}
               <button type="submit" className="accent" disabled={reading || writing}>
@@ -1071,17 +1076,6 @@ function LoginTitle({ text, delay }) {
   )
 }
 
-const writingKey = u => 'erica.writing.v1.' + u
-function saveWritingChoice(u, allowed) {
-  localStorage.setItem(writingKey(u), allowed ? 'cloud' : 'device')
-}
-function writingChoice(u) {
-  try {
-    const choice = localStorage.getItem(writingKey(u))
-    if (choice === 'device' || choice === 'cloud') return choice
-  } catch { /* Storage unavailable: never send order photos. */ }
-}
-
 function WritingPolicyLink() {
   const dialog = ref()
   return <>
@@ -1105,36 +1099,23 @@ function WritingPolicyLink() {
           <p>채팅에서 거래 조건을 채우면 최근 대화 최대 12개를 OpenAI에 보내요. 상대방의 동의를 먼저 받고, 제안 전에 내용을 확인해 주세요.</p>
         </div>
         <div>
-          <h3>주문 사진 AI 인식 (선택)</h3>
-          <p>동의하면 반띵 글에 첨부하는 주문 사진을 OpenAI에 보내 메뉴와 금액을 읽어요. 주소, 연락처, 결제 정보는 미리 가려 주세요.</p>
-          <p>동의하지 않으면 사진을 기기에서만 읽고, 가입과 글쓰기는 그대로 이용할 수 있어요. AI 인식에 실패하면 기기에서 다시 읽어요.</p>
+          <h3>주문 사진 AI 인식</h3>
+          <p>반띵 글에서 주문 사진을 선택하면 OpenAI로 보내 메뉴와 금액을 읽어요. 주소, 연락처, 결제 정보는 미리 가려 주세요.</p>
+          <p>AI 인식에 실패하면 기기에서 다시 읽어요. 사진을 보내지 않고 직접 입력해도 돼요.</p>
         </div>
-        <small>이 브라우저에서 ‘설정 → 주문 사진 AI 인식’을 켜거나 끌 수 있어요.</small>
         <Btn onClick={() => dialog.current.close()}>닫기</Btn>
       </div>
     </dialog>
   </>
 }
 
-function WritingConsent({ close }) {
-  const { u } = useApp()
+function WritingIntro({ close }) {
   const dialog = ref()
-  const [allowed, allow] = use(false)
-  const [error, fail] = use(false)
   effect(() => {
     const el = dialog.current
     el.showModal()
     return () => el.close()
   }, [])
-  function save() {
-    try {
-      saveWritingChoice(u, allowed)
-    } catch {
-      fail(true)
-      return
-    }
-    close()
-  }
   return (
     <dialog ref={dialog} aria-label="회원가입" onCancel={close}>
       <div className="sheet stack writing-policy">
@@ -1144,13 +1125,7 @@ function WritingConsent({ close }) {
           <WritingPolicyLink />
           <p>초안 작성, 사진 인식, 번역과 거래 조건 정리에 사용하는 정보를 확인할 수 있어요.</p>
         </div>
-        <label className="flex">
-          <input type="checkbox" checked={allowed} onChange={e => allow(e.target.checked)} />
-          (선택) 주문 사진을 OpenAI에 보내는 데 동의해요
-        </label>
-        <small>선택하지 않으면 주문 사진을 기기에서만 읽어요. 설정에서 언제든 변경할 수 있어요.</small>
-        {error && <small role="alert">선택을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.</small>}
-        <Btn onClick={save}>시작하기</Btn>
+        <Btn onClick={close}>시작하기</Btn>
       </div>
     </dialog>
   )
@@ -1419,15 +1394,6 @@ function Blocked() {
 function Settings() {
   const { me, u, users, act, show, demo, admin, backend, say } = useApp()
   const [badge, setBadge] = use(() => badgeEnabled(u))
-  const [cloud, setCloud] = use(() => writingChoice(u) === 'cloud')
-  function toggleReceipt() {
-    try {
-      saveWritingChoice(u, !cloud)
-      setCloud(!cloud)
-    } catch {
-      say('이 기기에 사진 인식 설정을 저장할 수 없어요.')
-    }
-  }
   function toggleBadge() {
     try {
       localStorage.setItem('erica.badge.' + u, badge ? 'off' : 'on')
@@ -1473,14 +1439,6 @@ function Settings() {
             <i className="switch-track end" aria-hidden="true" />
           </button>
           <small className="badge-help">이 기기에서 새 알림과 읽지 않은 채팅 수를 표시해요.</small>
-          {aiReady() && <>
-            <button className="account-item" role="switch" aria-checked={cloud} onClick={toggleReceipt}>
-              <span><I n="ScanLine" s={18} /></span>
-              주문 사진 AI 인식
-              <i className="switch-track end" aria-hidden="true" />
-            </button>
-            <small className="badge-help">끄면 주문 사진을 이 기기에서만 읽어요.</small>
-          </>}
         </section>
       )}
       {admin && (

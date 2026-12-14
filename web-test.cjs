@@ -91,11 +91,26 @@ let otpServer, app
         if (r.url() === origin + '/api') throw Error('legacy API called')
       })
       await page.goto(origin)
+      const submit = page.locator('button[type="submit"]')
+      await page.getByRole('heading', { name: '학교 이메일을 입력해 주세요' }).waitFor()
+      assert.ok(await submit.isDisabled())
       await page.getByPlaceholder('id@hanyang.ac.kr').fill(email)
       if (otp) {
         await page.getByRole('button', { name: '인증 코드 받기' }).click()
         const field = page.getByPlaceholder('숫자 6자리')
         await field.waitFor()
+        await page.getByRole('heading', { name: '인증번호를 입력해 주세요' }).waitFor()
+        assert.ok(await submit.isDisabled())
+        assert.equal(await field.getAttribute('autocomplete'), 'one-time-code')
+        if (email === adminEmail) {
+          await page.setViewportSize({ width: 320, height: 400 })
+          await page.waitForFunction(() => {
+            const box = document.querySelector('button[type=submit]').getBoundingClientRect()
+            return box.bottom <= innerHeight && box.bottom >= innerHeight - 30
+          })
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+          await page.setViewportSize({ width: 390, height: 844 })
+        }
         await field.fill(inbox.get(email))
         await page.getByRole('button', { name: '인증하기' }).click()
       } else {

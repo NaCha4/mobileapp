@@ -185,6 +185,24 @@ function extract(body, source, response) {
   return result
 }
 
+// The server owns pricing. Never send the private ceiling to the model.
+function rentalReply(data, p, offer, ready, budget, time) {
+  if (ready && data.price > budget && offer.price === budget)
+    return '앗 조금 비싸서요 ㅠㅠ 혹시 ' + budget.toLocaleString('ko-KR') + '원에 가능할까요?'
+  if (/한도|상한|최대\s*예산|허용\s*범위/.test(data.reply))
+    return ready ? '네 그 조건이면 좋아요! ㅎㅎ' : '혹시 대여료 조금만 조정할 수 있을까요?'
+  if (/(?:돌려\s*주|반납해?\s*주)(?:시|세|셔)|반납하(?:시|세|셔)|반납해\s*주세요/.test(data.reply)) {
+    const end = (ready && offer.end) || p.suggestion?.end || p.end
+    const [date, clock] = kst(end).split('T')
+    const [h, m] = clock.split(':').map(Number)
+    const day = date === kst(time).slice(0,10) ? '오늘' : date === kst(time+86400000).slice(0,10)
+      ? '내일' : Number(date.slice(5,7)) + '월 ' + Number(date.slice(8)) + '일'
+    return day + (h < 12 ? ' 오전 ' : ' 오후 ') + (h % 12 || 12) + '시' +
+      (m ? ' ' + m + '분' : '') + '까지 제가 돌려드릴게요!'
+  }
+  return data.reply.trim()
+}
+
 async function npcReply(p, personality, history, line, infer, time) {
   const latest = mask(line)
   if (!latest.replaceAll('[가림]', '').trim() || disallowed.test(latest) || unrelated.test(latest)) fail(422)
@@ -214,7 +232,8 @@ async function npcReply(p, personality, history, line, infer, time) {
       'reply가 짧아도 변경에 동의한 금액, 장소, 시간은 구조화된 필드에 빠짐없이 넣는다. 가격은 원 단위 숫자다.',
       '최종 확정은 화면의 거래 수락으로만 가능하다. 확정됐다고 말하지 않는다. open 이후에는 offer=false, 현재 단계만 안내한다.',
       '현재 한국 시각 ' + kst(time) + '. 조건 변경이 없으면 해당 값은 null. 대화에 나온 장소와 일정만 사용. 시간은 YYYY-MM-DDTHH:mm 한국 시각.',
-      meal ? '음식 1인분 가격과 메뉴는 고정. 수령 장소만 협의 가능.' : '대여료 한도 ' + budget + '원. 초과 시 한도로 역제안. 보증금과 대여료를 구분.',
+      meal ? '음식 1인분 가격과 메뉴는 고정. 수령 장소만 협의 가능.' :
+        '나는 빌리는 학생이고 상대가 물건 주인이다. 내가 대여료와 보증금을 내고, 내가 빌린 물건을 end까지 돌려드린다. 반납 시간 질문에는 “제가 ~까지 돌려드릴게요”라고 답한다. 상대에게 반납을 요구하지 않는다. 대여료와 보증금은 구분한다. 제시된 가격은 price에 적고 예산 한도나 내부 산식은 말하지 않는다.',
       p.host === 'npc03' ? 'reply는 영어로, translation은 한국어로.' : '한국어로 답하고 translation은 null.',
     ].join(' '),
     input:JSON.stringify(source),
@@ -241,9 +260,9 @@ async function npcReply(p, personality, history, line, infer, time) {
     if ((data.at || data.end) && at > time && at < time + 366*86400000 && end >= at+60000 && end <= at+90*86400000)
       Object.assign(offer,{at,end})
   }
-  return { text:data.reply.trim(), translation:data.translation, offer,
-    ready:(data.offer === true || latest === '이 조건으로 거래하고 싶어요.') && !data.declined,
-    declined:data.declined === true }
+  const ready = p.stage === 'open' && (data.offer === true || latest === '이 조건으로 거래하고 싶어요.') && !data.declined
+  return { text:meal ? data.reply.trim() : rentalReply(data,p,offer,ready,budget,time),
+    translation:p.host === 'npc03' ? data.translation : null, offer, ready, declined:data.declined === true }
 }
 
 // Per-instance backstop. Counters are bounded by the global hourly budget.

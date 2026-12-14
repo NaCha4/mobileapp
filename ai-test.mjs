@@ -12,10 +12,10 @@ const post = { id:'post1', kind:'rent', host:'host', offers:['lender','other'], 
 const message = { pid:'post1', room:'lender', id:'message1', from:'lender', host:'host', at:1000,
   text:'계산기 3천원에 빌려드려요. 010-0000-0000 demo@example.org' }
 
-function setup({ verify = async () => 'host', readChat = async () => [message],
+function setup({ verify = async () => 'host', readChat = async () => [message], npc,
   reply = { translation:'I can lend it.' }, now = () => 0, ok = true, complete = true } = {}) {
   const calls = []
-  const handle = aiHandler({ verify, readChat, now, getKey: () => '', send: async (url, options) => {
+  const handle = aiHandler({ verify, readChat, npc, now, getKey: () => '', send: async (url, options) => {
     assert.equal(url, 'https://api.openai.com/v1/responses')
     const data = JSON.parse(options.body)
     calls.push(data)
@@ -34,6 +34,31 @@ function setup({ verify = async () => 'host', readChat = async () => [message],
   }
   return { send, calls }
 }
+
+test('NPC borrows and returns the book, keeps its budget private and quotes the actual offer', async () => {
+  const at = Date.parse('2026-12-14T15:08:00+09:00')
+  const book = {kind:'rent',stage:'open',host:'npc11',title:'교재',items:'미적분학',place:'공학관',
+    at,end:at+86400000,price:2000,deposit:5000}
+  const ask = async (text,reply) => {
+    const api = setup({reply, now:()=>at-3600000, npc:(_,body,respond)=>respond(book,'대학생',[],body.text)})
+    const {status,result} = await api.send({task:'npc',action:'chat',text})
+    assert.equal(status,200)
+    assert.equal(api.calls.length,1)
+    assert.doesNotMatch(api.calls[0].instructions,/2500|2,500|1\.25/)
+    return result
+  }
+  const time = await ask('몇 시까지 돌려주실 수 있어요?',{reply:'내일 오후 3시 8분까지 돌려주시면 돼요!',offer:false})
+  assert.equal(time.text,'내일 오후 3시 8분까지 제가 돌려드릴게요!')
+  assert.equal(time.ready,false)
+  const agreed = await ask('학생회관 정문에서 2200원에 어때요?',{reply:'한도인 2,500원 안이에요 ㅎㅎ',
+    price:2200,deposit:4000,place:'학생회관 정문',offer:true})
+  assert.doesNotMatch(agreed.text,/한도|2,500/)
+  assert.deepEqual(agreed.offer,{price:2200,deposit:4000,place:'학생회관 정문'})
+  const counter = await ask('3천원에 어때요?',{reply:'좋아요!',price:3000,offer:true})
+  assert.match(counter.text,/2,500원/)
+  assert.equal(counter.offer.price,2500)
+  assert.ok(counter.ready)
+})
 
 test('five operations use fixed, strict, non-stored requests and bounded outputs', async () => {
   for (const [body, reply] of [

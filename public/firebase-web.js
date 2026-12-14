@@ -178,14 +178,17 @@ async function initialize(user) {
     prefs = path('people', u)
   await watch('roles', adminRef)
   staff = value('roles')?.adminEmail === email
-  await runTransaction(db, async (t) => {
+  const registered = await runTransaction(db, async (t) => {
     const p = await t.get(profile)
     if (!p.exists()) {
       t.set(profile, { name: '한양인' + u.slice(0, 4), verified: staff })
       t.set(prefs, { email, likes: [], blocked: [], seen: 0 })
+      return true
     } else if (staff && !p.data().verified) t.update(profile, { verified: true })
+    return false
   })
   await Promise.all([watch('self', profile), watch('prefs', prefs)])
+  return registered
 }
 async function read() {
   const user = auth.currentUser
@@ -196,15 +199,16 @@ async function read() {
     current = u
     starting = initialize(user)
   }
+  let registered
   try {
-    await starting
+    registered = await starting
   } catch (e) {
     stop()
     throw e
   }
   if (current !== u) return null
   const me = { ...value('self'), ...value('prefs') }
-  const state = { users: { [u]: me }, posts: [], messages: [], reports: [], alerts: [] }
+  const state = { registered, users: { [u]: me }, posts: [], messages: [], reports: [], alerts: [] }
   if (!me.verified) {
     if (value('roles')?.adminEmail === user.email) {
       const batch = writeBatch(db)
@@ -400,7 +404,8 @@ async function perform(body) {
   const created = body ? await apply(state, u, body) : undefined
   const data = body ? await read() : state
   if (!data || current !== u) return blank()
-  return { ...model(data).view(u), backend: 'web', postsDenied: data.postsDenied, chatUnavailable: data.chatUnavailable, created }
+  return { ...model(data).view(u), backend: 'web', justRegistered: data.registered,
+    postsDenied: data.postsDenied, chatUnavailable: data.chatUnavailable, created }
 }
 let pending = Promise.resolve()
 const aiUrl = 'https://asia-northeast3-mobileapp-5651a.cloudfunctions.net/ericaAi'

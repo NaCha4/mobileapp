@@ -32,7 +32,17 @@
 .ai-languages { display: flex; gap: 6px; flex-wrap: wrap; }
 .ai-card small, .ai-result small, .ai-translation small { line-height: 1.5; font-size: 13px; color: var(--sub); }
 .ai-result { background: var(--bg); border: 0; gap: 5px; }
-.ai-opt { font-size: 14px; }
+.policy-link {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 36px;
+}
+.writing-policy { gap: 16px; word-break: keep-all; }
+.writing-policy h2 { margin-bottom: 0; }
+.writing-policy p { font-size: 14px; color: var(--sub); margin-top: 5px; }
+.writing-policy label { padding: 14px; gap: 12px; background: var(--bg); border-radius: 14px; cursor: pointer; }
 .ai-translation { font-size: 14px; line-height: 1.45; }
 .ai-translation > button { font-size: 12px; min-height: 30px; padding: 3px 4px; }
 .ai-translation .ai-body { text-align: left; padding: 10px; background: var(--bg); border-radius: 12px; gap: 5px; }

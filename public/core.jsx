@@ -299,7 +299,8 @@ function App() {
     [route, setRoute] = use(location.hash.slice(1) || 'home'),
     [offline, off] = use(false),
     [toast, msg] = use(''),
-    [sheet, show] = use(null)
+    [sheet, show] = use(null),
+    [dismissedTerms, dismissTerms] = use(null)
   const [page, pid, room] = route.split('/'),
     timer = ref(),
     busy = ref(false),
@@ -440,6 +441,7 @@ function App() {
         </main>
       </ctx.Provider>
     )
+  const offerTerms = d.justRegistered && d.me && dismissedTerms !== d.u && !writingChoice(d.u)
   return (
     <ctx.Provider value={{ ...d, chats, p, page, pid, room, guard, run, act, say, show, toast }}>
       <header>
@@ -554,7 +556,9 @@ function App() {
           <span>글쓰기</span>
         </button>
       )}
-      {sheet && <Sheet type={sheet} />}
+      {offerTerms
+        ? <WritingConsent key={d.u} close={() => dismissTerms(d.u)} />
+        : sheet && <Sheet type={sheet} />}
       {toast && !sheet && (
         <div className="toast" role="status">
           {toast}

@@ -63,7 +63,6 @@ function AiWriter({ kind, apply, disabled, onBusy }) {
         onChange={(e) => { write(e.target.value); inform('') }}
         placeholder={food ? '피자 한 판 2명이서 나눠요. 30분 뒤 마감, 학생회관 앞, 총 18,000원'
           : '내일 오후 2시부터 5시까지 제1공학관에서 공학용 계산기를 3천 원에 빌리고 싶어요.'} />
-      <small>직접 입력한 값은 유지해요. 요청 문장만 OpenAI에 보내니 계좌나 연락처는 적지 마세요.</small>
       <Btn disabled={disabled || pending || !text.trim()} onClick={() => {
         onBusy(true)
         inform('')
@@ -117,7 +116,6 @@ function PhotoMatch({ close }) {
     <div className="ai-card ai-body">
       <AiButton icon="Camera" disabled={busy} onClick={() => file.current.click()}>물품 사진 선택</AiButton>
       <input hidden ref={file} type="file" accept="image/jpeg,image/png,image/webp" onChange={identify} />
-      <small>선택한 사진을 OpenAI에 보내요. 물건만 나오게 잘라 주세요.</small>
       {(issue || error || busy) && <small role="status">{busy ? '물품을 확인하고 있어요…' : issue || error}</small>}
     </div>
     {item && <>
@@ -139,7 +137,6 @@ function AiTranslation({ message }) {
       <I n="Languages" s={14}/> 번역
     </button>
     {open && <div className="ai-body">
-      <small>이 메시지만 OpenAI로 번역해요.</small>
       <div className="ai-languages">
         {['한국어', 'English', '中文', '日本語'].map(language =>
           <button key={language} disabled={pending} type="button" onClick={() =>
@@ -167,7 +164,6 @@ function AiTerms({ apply, onBusy }) {
   }
   return <div className="ai-card ai-body">
     <AiButton onClick={analyze} disabled={pending}>{pending ? '대화 정리 중…' : '채팅에서 조건 채우기'}</AiButton>
-    <small>상대방과 동의한 경우에만 사용하세요. 이 방의 최근 대화 최대 12개를 OpenAI에 보내요. 제안 전 확인해 주세요.</small>
     {(error || note) && <small role="status">{error || note}</small>}
   </div>
 }

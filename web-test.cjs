@@ -69,6 +69,7 @@ let otpServer, app
   assert.ok(patch.ok)
   const browser = await chromium.launch({ headless: true, channel: 'chrome' })
   try {
+    const registered = new Set()
     async function login(email, otp = true, denyPosts = false) {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
       await page.route('**/otp-config.js', (route) => route.fulfill({
@@ -93,6 +94,7 @@ let otpServer, app
       await page.goto(origin)
       const submit = page.locator('button[type="submit"]')
       await page.getByRole('heading', { name: '학교 이메일을 입력해 주세요' }).waitFor()
+      assert.equal(await page.getByText(/글쓰기 이용약관|OpenAI/).count(), 0)
       assert.ok(await submit.isDisabled())
       const address = page.getByPlaceholder('id@hanyang.ac.kr')
       await address.fill(email.split('@')[0])
@@ -133,6 +135,14 @@ let otpServer, app
         await page.getByRole('button', { name: '인증 완료' }).click()
       }
       await page.waitForSelector('.banners, .account-hero')
+      const consent = page.getByRole('dialog', { name: '회원가입' })
+      if (!registered.has(email)) {
+        await consent.waitFor()
+        assert.equal(await consent.getByRole('checkbox').isChecked(), false)
+        await consent.getByRole('button', { name: '시작하기' }).click()
+        registered.add(email)
+      }
+      assert.equal(await page.getByText(/글쓰기 이용약관|OpenAI/).count(), 0)
       const request = async (body) => page.evaluate((b) => window.ericaWeb.request(b), body)
       const state = await request()
       if (state.me.verified) {

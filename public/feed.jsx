@@ -1,48 +1,92 @@
+const promotions = [
+  { kind: 'food', image: './pals.svg', title: '오늘 배달비,', subtitle: '같이 아껴요!', link: '반띵 파티 찾기' },
+  { kind: 'rent', image: './gear.svg', title: '잠깐 쓸 물건,', subtitle: '학교에서 빌려요', link: '대여 요청 보기' },
+]
+function HomeBanners() {
+  const [slide, setSlide] = use(0),
+    [direction, setDirection] = use(null),
+    [paused, setPaused] = use(false),
+    start = ref(null)
+  function move(step) {
+    setDirection(step > 0 ? 'next' : 'previous')
+    setSlide((i) => (i + step + promotions.length) % promotions.length)
+  }
+  effect(() => {
+    if (paused) return
+    const autoplay = matchMedia('(max-width: 799px) and (prefers-reduced-motion: no-preference)')
+    let timer
+    function schedule() {
+      clearTimeout(timer)
+      if (!autoplay.matches || document.hidden) return
+      timer = setTimeout(() => {
+        if (start.current) schedule()
+        else move(1)
+      }, 5000)
+    }
+    schedule()
+    autoplay.addEventListener('change', schedule)
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      clearTimeout(timer)
+      autoplay.removeEventListener('change', schedule)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [paused, slide])
+  function endSwipe(e) {
+    const from = start.current
+    start.current = null
+    if (!from || e.touches.length || matchMedia('(min-width: 800px)').matches) return
+    const to = e.changedTouches[0]
+    const dx = to.clientX - from.clientX
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(to.clientY - from.clientY))
+      move(dx < 0 ? 1 : -1)
+  }
+  return (
+    <div
+      className="banners"
+      role="group"
+      aria-label="추천 서비스"
+      data-direction={direction}
+      onTouchStart={(e) => (start.current = e.touches.length === 1 ? e.touches[0] : null)}
+      onTouchCancel={() => (start.current = null)}
+      onTouchEnd={endSwipe}
+    >
+      {promotions.map(({ kind, image, title, subtitle, link }, i) => (
+        <button
+          key={kind}
+          className={'banner b' + i + (i === slide ? ' current' : '')}
+          onFocus={(e) => { if (e.target.matches(':focus-visible')) setPaused(true) }}
+          onClick={() => go(kind)}
+        >
+          <img src={image} alt="" />
+          <strong>{title}<br />{subtitle}</strong>
+          <span className="flex">{link}<I n="ArrowRight" s={16} /></span>
+        </button>
+      ))}
+      <div className="pager">
+        <button
+          className="autoplay"
+          aria-label={paused ? '배너 자동 재생' : '배너 일시정지'}
+          onClick={() => setPaused(!paused)}
+        >
+          <I n={paused ? 'Play' : 'Pause'} s={12} fill="currentColor" />
+        </button>
+        <button aria-label="다음 배너" onClick={() => move(1)}>
+          {slide + 1} / {promotions.length}
+        </button>
+      </div>
+    </div>
+  )
+}
 function Home() {
-  const { posts, me, u } = useApp(),
-    [slide, swap] = use(0),
-    start = ref(0)
+  const { posts, me, u } = useApp()
   const open = posts.filter((p) => p.stage === 'open' && left(p) > 0 && !me?.blocked.includes(p.host))
   const foods = open.filter((p) => p.kind === 'food').sort((a, b) => a.at - b.at),
     rent = open.filter((p) => p.kind === 'rent')
   const active = posts.filter((p) => p.members.includes(u) && !ended(p))
   return (
     <>
-      <div
-        className={'banners slide' + slide}
-        onTouchStart={(e) => (start.current = e.touches[0].clientX)}
-        onTouchEnd={(e) => {
-          if (Math.abs(start.current - e.changedTouches[0].clientX) > 48) swap(1 - slide)
-        }}
-      >
-        {['food', 'rent'].map((kind, i) => (
-          <button key={kind} className={'banner b' + i} onClick={() => go(kind)}>
-            <img src={i ? './gear.svg' : './pals.svg'} />
-            <strong>
-              {i ? (
-                <>
-                  잠깐 쓸 물건,
-                  <br />
-                  학교에서 빌려요
-                </>
-              ) : (
-                <>
-                  오늘 배달비,
-                  <br />
-                  같이 아껴요!
-                </>
-              )}
-            </strong>
-            <span className="flex">
-              {i ? '대여 요청 보기' : '반띵 파티 찾기'}
-              <I n="ArrowRight" s={16} />
-            </span>
-          </button>
-        ))}
-        <button className="pager" aria-label="다음 배너" onClick={() => swap(1 - slide)}>
-          {slide + 1} / 2
-        </button>
-      </div>
+      <HomeBanners />
       {active.length > 0 && (
         <button className="strip" onClick={() => go('activity')}>
           <I n="Clock3" s={18} />

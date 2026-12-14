@@ -346,23 +346,68 @@ main {
   position: absolute;
   right: 12px;
   bottom: 10px;
-  background: #1c274f80;
+  background: #1c274fa8;
   border-radius: 20px;
   color: #fff;
   font-size: 11px;
   letter-spacing: 0.03em;
-  font-weight: 570;
-  width: 41px;
-  height: 21px;
+  font-weight: 600;
+  height: 24px;
 }
-.pager:before {
+.pager button {
+  height: 44px;
+  width: 44px;
+  border-radius: 16px;
+  outline-offset: -6px;
+}
+.pager .autoplay {
+  margin-left: -6px;
+}
+.pager button:last-child {
+  margin-right: -2px;
+  padding-right: 6px;
+}
+.pager .autoplay::after {
   content: '';
   position: absolute;
-  inset: -10px;
+  height: 12px;
+  top: 6px;
+  right: 42px;
+  border-right: 1px solid #ffffff59;
 }
-.slide0 .b1,
-.slide1 .b0 {
-  display: none;
+@media (max-width: 799px) {
+  .banners {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden;
+    border-radius: 21px;
+    touch-action: pan-y pinch-zoom;
+    --step: 100%;
+  }
+  .banners[data-direction="previous"] { --step: -100%; }
+  .banner {
+    grid-area: 1 / 1;
+    outline-offset: -4px;
+  }
+  .banner:not(.current) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+@media (max-width: 799px) and (prefers-reduced-motion: no-preference) {
+  .banners[data-direction] .banner {
+    animation: banner-in .46s cubic-bezier(.22, .72, .22, 1);
+  }
+  .banners[data-direction] .banner:not(.current) {
+    animation-name: banner-out;
+  }
+}
+@keyframes banner-in {
+  from { transform: translateX(var(--step)); }
+}
+@keyframes banner-out {
+  from { visibility: visible; }
+  to { visibility: visible; transform: translateX(calc(-1 * var(--step))); }
 }
 section {
   margin-top: 30px;
@@ -1098,10 +1143,6 @@ body:has(dialog[open]) {
   .bar h1 {
     font-size: 19px;
   }
-  .slide0 .b1,
-  .slide1 .b0 {
-    display: block;
-  }
   .pager {
     display: none;
   }
@@ -1548,6 +1589,8 @@ select {
   color: #ffb2bc;
 }
 @media (prefers-reduced-motion: reduce) {
+  .pager .autoplay { display: none; }
+  .banners button,
   #launch *, .launch-mark::before, .launch-mark::after,
   nav button, .tab-indicator, .tab-indicator span,
   .login-form *, .login-body .login-code, .login-body > .login-field, .login-body .brand span {

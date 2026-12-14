@@ -1,6 +1,6 @@
 const openChat = (chat) => go('chat/' + chat.pid + '/' + chat.room)
 const chatPeer = (chat, p, u) => p.host === u ? chat.room : p.host
-const chatTitle = (chat, p, { u, users }) => p.npc ? p.npcName + ' · AI' : chat.room
+const chatTitle = (chat, p, { u, users }) => p.npc ? p.npcName : chat.room
   ? users[chatPeer(chat, p, u)]?.name || '대여 문의'
   : p.title + ' · ' + p.members.length + '명'
 const chatStatus = (c, p) => p.npc && p.stage === 'open' ? '조건 협의 중' : c.room && c.closed && p.members[1] !== c.room
@@ -78,7 +78,7 @@ function Inbox() {
                 <ChatBadge count={c.unread} />
               </span>
               <span className="chat-caption"><strong>{c.room ? '대여' : '반띵'}</strong>
-                {c.room ? p.title + ' · ' : ''}{chatStatus(c, p)}
+                {c.room || p.npc ? p.title + ' · ' : ''}{chatStatus(c, p)}
               </span>
             </span>
           </button>
@@ -117,7 +117,7 @@ function ChatDeal({ chat, sending }) {
           <Picture x={p} />
           <span className="grow">
             <b>{p.title}</b>
-            <small>{p.npc ? 'AI 모의 거래' : chatStatus(chat, p)} · {priceLabel(p)} {money(currentTerms(p).price)}</small>
+            <small>{chatStatus(chat, p)} · {priceLabel(p)} {money(currentTerms(p).price)}</small>
           </span>
         </button>
         {choose && <button className="deal-toggle" onClick={() => show({
@@ -198,7 +198,7 @@ function Chat({ chat }) {
       {outgoing && <><div className="bubble mine"><p>{outgoing}</p></div>
         <small role="status" className="npc-typing">{p.npcName}님이 입력 중…</small></>}
       {p.npc && !blocked && !chat.closed && !text && !sending && p.stage === 'open' && !p.suggestion &&
-        <div className="trade-places" role="group" aria-label="AI 거래 대화 예시">
+        <div className="trade-places" role="group" aria-label="첫 메시지 예시">
           {['이 조건으로 거래하고 싶어요.', starters[1]].map(line =>
             <button key={line} onClick={() => { set(line); composer.current.focus() }}>{line}</button>)}
         </div>}

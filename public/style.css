@@ -1523,26 +1523,16 @@ nav .chat-count {
   justify-content: center;
 }
 .chat-closed { min-height: 58px; }
-.npc-tag {
-  display: inline-block;
-  vertical-align: 2px;
-  padding: 2px 6px;
-  margin-right: 5px;
-  border-radius: 6px;
-  background: var(--tint);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 750;
-}
-.npc-note, .npc-progress {
+.npc-progress {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
   background: var(--bg);
   padding: 12px 14px;
   border-radius: 16px;
   font-size: 14px;
   line-height: 1.5;
 }
-.npc-note b, .npc-typing { color: var(--accent); }
-.npc-progress { margin-top: 8px; overflow-wrap: anywhere; }
+.npc-typing { color: var(--accent); }
 .npc-progress small { display: block; margin-top: 3px; }
 .npc-progress > .btn { margin-top: 10px; }
 .npc-actions { display: flex; flex-wrap: wrap; gap: 8px; }

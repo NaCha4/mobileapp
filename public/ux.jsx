@@ -109,12 +109,10 @@ function CategoryPicker({ kind, value, choose, close }) {
 function npcStep(p) {
   const [action, text] = ({
     open: p.suggestion ? ['accept','거래 수락'] : [null,'채팅으로 조건 협의'],
-    pay: p.kind === 'food' ? ['sent','모의 결제 · ' + money(p.price)] : ['received','모의 입금 확인 · ' + money(p.price + p.deposit)],
     pickup: ['confirm','음식 수령 확인'],
     handoff: ['confirm','물품 전달 확인'],
     using: ['return','반납 요청'],
     return: ['confirm','반납 확인'],
-    deposit: ['deposit','모의 보증금 반환 · ' + money(p.deposit)],
   })[p.stage] || [null,status(p)]
   return { action, text, mine: !!action }
 }
@@ -159,7 +157,7 @@ function DealSteps({ post: p }) {
   const index = food ? {open:0,pay:1,order:2,delivery:2,pickup:3,done:4}[p.stage]
     : {open:0,terms:0,agree:0,pay:1,handoff:2,using:3,return:4,deposit:4,returned:4,done:5}[p.stage]
   return <ol className="deal-steps" aria-label="거래 단계">
-    {labels.map((label,i) => <li key={label} aria-current={index === i ? 'step' : undefined}
+    {labels.map((label,i) => p.npc && label === '입금' ? null : <li key={label} aria-current={index === i ? 'step' : undefined}
       className={i < index ? 'past' : ''}><span/>{label}</li>)}
   </ol>
 }
@@ -223,7 +221,7 @@ function ReceiptCrop({ file, cancel, confirm }) {
     <div className="sheet stack">
       <Icon n="X" label="닫기" onClick={cancel}/>
       <h2 id="crop-title">주문 사진 확인</h2>
-      <small>{aiReady() ? '밝은 영역만 OpenAI로 보내요.' : '이 기기에서 밝은 영역만 읽어요.'} 주소·연락처·결제 정보가 보이지 않도록 조절해 주세요.</small>
+      <small>{aiReady() ? '밝은 영역만 외부로 전송해요.' : '이 기기에서 밝은 영역만 읽어요.'} 주소·연락처·결제 정보가 보이지 않도록 조절해 주세요.</small>
       <div className="crop-frame">
         <img ref={img} alt="선택한 주문 화면" onLoad={() => loaded(true)}
           onError={() => warn('사진을 열지 못했어요. 다른 파일을 선택해 주세요.')}/>

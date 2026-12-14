@@ -128,7 +128,7 @@ function Food({ x }) {
             {remain(x)}
           </span>
         </div>
-        <h3>{x.npc && <span className="npc-tag">AI</span>}{x.title}</h3>
+        <h3>{x.title}</h3>
         <div className="meta">
           <I n="MapPin" s={14} />
           {currentTerms(x).place}
@@ -161,7 +161,7 @@ function Row({ x, hint }) {
               </>
             )}
           </div>
-          <h3>{x.npc && <span className="npc-tag">AI</span>}{x.title}</h3>
+          <h3>{x.title}</h3>
           <div className="price">
             {food ? '' : <small>{priceLabel(x)}</small>}
             {money(deal.price)}
@@ -200,7 +200,7 @@ function Browse() {
       !me?.blocked.includes(p.host) &&
       (kind === 'all' || p.kind === kind) &&
       (cat === '전체' || p.category === cat) &&
-      matchesQuery(q, [p.title, p.place, p.items, p.body, p.category, currentTerms(p).place, currentTerms(p).items, p.npc && 'AI ' + p.npcName].filter(Boolean)),
+      matchesQuery(q, [p.title, p.place, p.items, p.body, p.category, currentTerms(p).place, currentTerms(p).items, p.npcName].filter(Boolean)),
   )
   list.sort((a, b) =>
     sort === 'new' ? b.created - a.created : sort === 'time' ? a.at - b.at : currentTerms(a).price - currentTerms(b).price,

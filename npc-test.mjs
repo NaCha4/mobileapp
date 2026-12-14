@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core'
 import { createRequire } from 'node:module'
 import { aiHandler } from './functions/ai.mjs'
 import { npcAction } from './functions/npc.mjs'
-import { closingLine, greeting, nextSlot, npcIds } from './functions/npc-catalog.mjs'
+import { acceptance, closingLine, greeting, nextSlot, npcIds } from './functions/npc-catalog.mjs'
 
 assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080')
 assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099')
@@ -74,9 +74,12 @@ async function member(n) {
 }
 async function join(page,pid) {
   await page.goto(origin+'/#detail/'+pid)
-  await button(page,'AI와 채팅하기').click()
-  await button(page,'확인').click()
+  await button(page,'채팅하기').waitFor()
+  assert.doesNotMatch(await page.locator('main').innerText(),/AI|모의|자동 응답/)
+  await button(page,'채팅하기').click()
   await page.getByLabel('메시지 입력').waitFor()
+  assert.equal(await page.getByRole('dialog').count(),0)
+  assert.doesNotMatch(await page.locator('body').innerText(),/AI|모의|자동 응답/)
 }
 async function chat(page) {
   await page.getByLabel('메시지 입력').fill('이 조건으로 거래할게요.')
@@ -89,6 +92,28 @@ async function step(page,label) {
   await button(dialog,label==='거래 수락'?label:'확인').click()
   await dialog.waitFor({state:'hidden'})
 }
+async function checkNonPaymentFlow(page, uid, pid, stage, next) {
+  await button(page,next).waitFor()
+  const doc = (await db.doc('npcTrades/'+pid+'_'+uid).get()).data()
+  assert.equal(doc.post.stage,stage)
+  assert.deepEqual(doc.post.paid,{})
+  assert.ok(!doc.history.some(m=>/입금|송금|결제|보증금 반환/.test(m.text)))
+  for (const action of ['sent','received','deposit'])
+    await assert.rejects(npcAction(directDb,uid,task(action,{pid,revision:doc.post.revision})),{status:400})
+  await button(page,'거래 진행').click()
+  const progress=page.getByRole('list',{name:'거래 단계'})
+  await progress.waitFor()
+  assert.doesNotMatch(await progress.innerText(),/입금|송금|결제|보증금/)
+  await button(page,'접기').click()
+  const chat=page.url()
+  for (const screen of ['home','activity']) {
+    await page.goto(origin+'/#'+screen)
+    await page.getByRole('button',{name:new RegExp(next)}).waitFor()
+    assert.doesNotMatch(await page.locator('main').innerText(),/입금 대기|모의 (입금|송금|결제|보증금)/)
+  }
+  await page.goto(chat)
+  await page.getByLabel('메시지 입력').waitFor()
+}
 try {
   await once(server.stdout,'data')
   await npcAction(db,'test',task('sync'))
@@ -100,6 +125,8 @@ try {
   assert.equal(new Set(npcIds.map(closingLine)).size,20)
   assert.ok(npcIds.every(id=>closingLine(id)?.length))
   assert.equal(new Set(npcIds.map(greeting)).size,20)
+  assert.equal(new Set(npcIds.map(acceptance)).size,20)
+  assert.ok(npcIds.every(id=>acceptance(id)?.length))
   const catalog = new Set()
   for (const host of npcIds) {
     let slot
@@ -149,12 +176,12 @@ try {
     assert.ok(await button(confirm,'거래 확정 중…').isDisabled())
   } finally {release();holdAcceptance=null}
   await confirm.waitFor({state:'hidden'})
-  await b.getByText(/방금 다른 분이랑 같이 주문/).waitFor()
+  await b.getByText(closingLine(food.host),{exact:true}).waitFor()
   await b.getByText('모집이 마감됐어요.').waitFor()
   assert.equal(await b.getByLabel('메시지 입력').count(),0)
   assert.notEqual((await board())[0].id,food.id)
   assert.deepEqual((await index(food.host).get()).get('owners'),[])
-  await step(a,'모의 결제 · 8,500원')
+  await checkNonPaymentFlow(a,ua,food.id,'pickup','음식 수령 확인')
   await step(a,'음식 수령 확인')
   await button(a,'후기 남기기').waitFor()
   assert.equal(calls.length,2)
@@ -169,7 +196,7 @@ try {
   assert.equal(await sheet.getByText(/계좌/).count(),0)
   await sheet.getByLabel('대여료',{exact:true}).fill('4000')
   await button(sheet,'조건 보내기').click()
-  await a.getByText(/예산이 조금 넘어요/).waitFor()
+  await a.getByText(/2,500원에 가능/).waitFor()
   await bar.getByText(/협의가 2,500원/).waitFor()
   await bar.getByText(/기존 대여료 2,000원/).waitFor()
   await button(a,'접기').click()
@@ -181,20 +208,21 @@ try {
   await a.goto(origin+'/#detail/'+rent.id)
   await a.getByText('7,500원',{exact:true}).waitFor()
   assert.equal(await button(a,'차단').count(),1)
-  await button(a,'AI와의 대화 보기').click()
+  await button(a,'거래 채팅').click()
   await a.getByLabel('메시지 입력').waitFor()
   console.log('NPC compact header, agreed price, single block button and busy state OK')
   // Simulate a production negotiation that predates the private index.
   await index(rent.host).delete()
   await step(a,'거래 수락')
-  for (const label of ['모의 입금 확인 · 7,500원','물품 전달 확인','반납 요청','반납 확인','모의 보증금 반환 · 5,000원']) await step(a,label)
+  await checkNonPaymentFlow(a,ua,rent.id,'handoff','물품 전달 확인')
+  for (const label of ['물품 전달 확인','반납 요청','반납 확인']) await step(a,label)
   await button(a,'후기 남기기').waitFor()
   await a.reload()
   await button(a,'후기 남기기').waitFor()
   assert.equal(calls.length,3)
   assert.equal((await read(a)).posts.filter(p=>p.npc && p.stage==='done').length,2)
   assert.deepEqual(errors,[])
-  console.log('NPC counteroffer, rental through deposit return and reload OK')
+  console.log('NPC counteroffer, direct handoff and return without payment steps, reload OK')
   const id=posts[2].id
   const action=(u,a,rev,extra={})=>npcAction(directDb,u,task(a,{pid:id,revision:rev,...extra}),async()=>({text:'좋아요',ready:true}))
   for (const u of [ua,ub]) {
@@ -207,6 +235,9 @@ try {
   assert.equal(race.find(r=>r.status==='rejected').reason.status,409)
   assert.equal((await db.doc('npcBoard/npc03').get()).get('round'),2)
   const rooms = await db.collection('npcTrades').where('pid','==',id).get()
+  const accepted = rooms.docs.find(d=>d.get('post.stage')==='pickup').get('history').at(-1)
+  assert.equal(accepted.text,acceptance('npc03'))
+  assert.ok(accepted.translation)
   const lost = rooms.docs.map(d=>d.data()).filter(d=>d.post.lost)
   assert.equal(lost.length,2)
   for (const room of lost) {

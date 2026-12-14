@@ -75,7 +75,7 @@ function useTrade(initial, save) {
   const changed = Object.keys(state.before || {})
   const notice = changed.length > 0 && (
     <div className="trade-notice">
-      <small role="status">{state.origin === 'photo' ? '주문 사진' : 'AI'}에서 반영한 조건 · {changed.map(k => tradeLabels[k]).join(', ')}</small>
+      <small role="status">{state.origin === 'photo' ? '주문 사진에서' : '자동으로'} 반영한 조건 · {changed.map(k => tradeLabels[k]).join(', ')}</small>
       <button type="button" className="accent" onClick={() => undo()}>되돌리기</button>
     </div>
   )
@@ -99,7 +99,7 @@ function termText(k, value) {
 }
 function sourceMark(sources, name) {
   if (!sources) return null
-  return { ai: 'AI', photo: '사진', duration: '자동 계산' }[sources[name]] ||
+  return { ai: '자동 입력', photo: '사진', duration: '자동 계산' }[sources[name]] ||
     (!sources[name] && ['at','end','cap','deposit','delivery','discount'].includes(name) ? '기본값' : null)
 }
 function tradeInput(v, change, sources) {
@@ -167,8 +167,9 @@ function RentalFields({ v, change, sources, terms = false }) {
         <button type="button" onClick={() => change({deposit: 0})} aria-pressed={filled(v.deposit) && +v.deposit === 0}>보증금 없음</button>
       </div>
       {valid && <div className="trade-total" aria-live="polite">
-        <div>{lender ? '처음 받을 금액' : '처음 보낼 금액'} <strong>{money(sum)}</strong></div>
-        <small>{+v.deposit ? '반납 후 ' + (lender ? '돌려줄' : '돌려받을') + ' 보증금 ' + money(v.deposit) + ' 포함' : '보증금 없이 대여해요.'}</small>
+        <div>{terms && p.npc ? '대여료와 보증금 합계' : lender ? '처음 받을 금액' : '처음 보낼 금액'} <strong>{money(sum)}</strong></div>
+        <small>{terms && p.npc ? '채팅에서 수락하면 이 조건으로 확정돼요.' :
+          +v.deposit ? '반납 후 ' + (lender ? '돌려줄' : '돌려받을') + ' 보증금 ' + money(v.deposit) + ' 포함' : '보증금 없이 대여해요.'}</small>
       </div>}
     </div>
   </>

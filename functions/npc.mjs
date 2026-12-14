@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { FieldValue } from 'firebase-admin/firestore'
-import { nextSlot, npcIds, persona, greeting, closingLine } from './npc-catalog.mjs'
+import { nextSlot, npcIds, persona, greeting, acceptance, closingLine } from './npc-catalog.mjs'
 
 const check = (ok, status = 400) => {
   if (!ok) throw Object.assign(new Error('Invalid NPC action'), { status })
@@ -16,14 +16,10 @@ function replaceSlot(tx, ref, now, previous) {
   tx.set(roomIndex(ref), { pid: next.post.id, owners: [] })
 }
 const messages = {
-  pay: '좋아요! 그럼 같이 시켜요 ㅎㅎ',
-  pickup: '주문했어요! 잘 받으시면 알려 주세요 :)',
-  handoff: '감사해요! 그럼 물건 받을게요',
-  using: '잘 쓸게요! 시간 맞춰서 돌려드릴게요',
-  return: '방금 반납했어요. 한번 확인해 주실래요?',
-  deposit: '감사해요! 보증금도 부탁드릴게요',
-  done: '고마워요! 좋은 하루 보내세요 :)',
-  cancel: '거래가 취소됐어요. 실제로 오간 금액은 없어요.',
+  using: '잘 쓸게요 ㅎㅎ 시간 맞춰서 드릴게요',
+  return: '넵 반납 확인 한번만 부탁드려요!',
+  done: '넵 감사해요!!',
+  cancel: '아 넵 알겠어요!',
 }
 function message(pid, from, host, room, line, at, extra = {}) {
   return { id: randomUUID(), from, pid, host, room, text: line, at, ...extra }
@@ -37,8 +33,8 @@ function add(deal, from, line, extra = {}) {
 }
 const actions = {
   sync: [], join: ['revision'], chat: ['revision', 'text'], readChat: ['mid'], accept: ['revision'],
-  terms: ['revision','price','deposit','at','end','place','items'], sent: ['revision'],
-  received: ['revision'], confirm: ['revision'], return: ['revision'], deposit: ['revision'],
+  terms: ['revision','price','deposit','at','end','place','items'],
+  confirm: ['revision'], return: ['revision'],
   cancel: ['revision'], leave: ['revision'], review: ['revision','stars','text'],
 }
 function validate(b) {
@@ -65,7 +61,11 @@ function move(deal, b, reply) {
   const atStage = stage => check(p.stage === stage, 409)
   const step = stage => {
     p.stage = stage
-    add(deal, p.host, messages[stage])
+    const line = stage === 'pickup' || stage === 'handoff' ? acceptance(p.host) : messages[stage]
+    if (p.host === 'npc03') {
+      const english = { done:'Thanks!!', cancel:'Ah okay, no worries!' }
+      add(deal, p.host, english[stage] || line, { translation: stage === 'pickup' ? '좋아요, 반씩 나눠요!' : line })
+    } else add(deal, p.host, line)
   }
   check(p.revision === b.revision, 409)
   switch (b.action) {
@@ -87,8 +87,8 @@ function move(deal, b, reply) {
         items: b.items, at: b.at, end: b.end }
       add(deal,owner,'대여 조건 제안 · ' + b.place + ' · 대여료 ' + b.price + '원 · 보증금 ' + b.deposit + '원')
       if (b.price > budget) {
-        add(deal, p.host, '앗 예산이 조금 넘어요 ㅠㅠ ' + budget.toLocaleString('ko-KR') + '원에 될까요?')
-      } else add(deal,p.host,'네 그 조건이면 저도 좋아요!')
+        add(deal, p.host, '앗 그건 좀 비싸서요 ㅠ 혹시 ' + budget.toLocaleString('ko-KR') + '원에 가능하세요?')
+      } else add(deal,p.host,'오 넵 전 좋아요 ㅎㅎ')
       break
     }
     case 'accept': {
@@ -96,44 +96,23 @@ function move(deal, b, reply) {
       check(p.talked && p.suggestion && (p.suggestion.at ?? p.at) > Date.now(),409)
       Object.assign(p,p.suggestion)
       delete p.suggestion
-      add(deal,owner,'거래 조건을 확인하고 수락했어요.')
-      if (meal) step('pay')
-      else if (p.price + p.deposit) {
-        p.stage = 'pay'
-        p.paid[p.host] = 'sent'
-        add(deal, p.host, '보증금까지 ' + (p.price + p.deposit).toLocaleString('ko-KR') + '원 모의 송금했어요!')
-      } else step('handoff')
+      add(deal,owner,'거래 수락했어요!')
+      // Prices are negotiation terms only. NPCs never initiate a payment.
+      step(meal ? 'pickup' : 'handoff')
       break
     }
-    case 'sent':
-      atStage('pay')
-      check(meal)
-      p.paid[owner] = 'ok'
-      p.notice = p.place + ' · AI 모의 수령'
-      step('pickup')
-      break
-    case 'received':
-      atStage('pay')
-      check(!meal && p.paid[p.host] === 'sent')
-      p.paid[p.host] = 'ok'
-      step('handoff')
-      break
     case 'confirm':
       if (meal) { atStage('pickup'); step('done') }
       else if (p.stage === 'handoff') step('using')
-      else { atStage('return'); step(p.deposit ? 'deposit' : 'done') }
+      else { atStage('return'); step('done') }
       break
     case 'return':
       atStage('using')
       step('return')
       break
-    case 'deposit':
-      atStage('deposit')
-      step('done')
-      break
     case 'leave':
     case 'cancel':
-      check(['pay','handoff','pickup'].includes(p.stage),409)
+      check(['handoff','pickup'].includes(p.stage),409)
       step('cancel')
       break
     case 'review':
@@ -235,7 +214,7 @@ export async function npcAction(db, uid, body, respond) {
           const room = slot.post.kind === 'rent' ? doc.get('owner') : ''
           const lastAt = Math.max(Date.now(), (doc.get('lastAt') || 0) + 1)
           const closing = message(pid,host,host,room,closingLine(host),lastAt,
-            host === 'npc03' ? { translation:'죄송해요. 다른 분과 주문하기로 했어요. 다음에 같이 먹어요!' } : {})
+            host === 'npc03' ? { translation:'앗 죄송해요, 방금 같이 주문할 분 구했어요!' } : {})
           tx.update(doc.ref,{ 'post.stage':'cancel', 'post.lost':true, 'post.revision':FieldValue.increment(1),
             'post.suggestion':FieldValue.delete(), history:FieldValue.arrayUnion(closing), lastAt })
         }

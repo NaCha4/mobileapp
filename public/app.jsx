@@ -30,6 +30,7 @@ function Proof({ pid }) {
 function Detail() {
   const { p, u, users, guard, run, show, me, session, room } = useApp()
   const reviewers = ref()
+  const [joining, setJoining] = use(false)
   effect(() => {
     if (!p.deleted) rememberRecent(session.viewed, p.id)
     if (room === 'review') reviewers.current?.scrollIntoView({ block:'center' })
@@ -44,8 +45,15 @@ function Detail() {
   const role = users[p.host]
   const deal = currentTerms(p)
   const join = async () => {
-    const ok = await run('join', {}, p.npc ? '' : food ? '파티에 참여했어요.' : '대여 의사를 전달했어요.')
-    if (ok) chat(food ? '' : u)
+    if (joining) return
+    setJoining(true)
+    const origin = location.hash
+    try {
+      const ok = await run('join', {}, p.npc ? '' : food ? '파티에 참여했어요.' : '대여 의사를 전달했어요.')
+      if (ok && location.hash === origin) chat(food ? '' : u)
+    } finally {
+      setJoining(false)
+    }
   }
   return (
     <div className="narrow stack">
@@ -56,7 +64,6 @@ function Detail() {
       )}
       <div>
         <div className="flex">
-          {p.npc && <span className="npc-tag">AI 거래</span>}
           <strong className="accent">{status(p)}</strong>
           <span className="muted">
             {p.category}
@@ -75,10 +82,6 @@ function Detail() {
           )}
         </div>
       </div>
-      {p.npc && <div className="npc-note">
-        <b>{role.name}님은 AI 거래 상대예요.</b>
-        <p>실제 송금이나 만남은 없어요. {open && '수락 전까지 다른 회원도 따로 문의할 수 있어요.'}</p>
-      </div>}
       {inside && !ended(p) && <Progress />}
       {p.reason && <p>취소 사유 · {p.reason}</p>}
       <div className="deal-summary">
@@ -89,7 +92,7 @@ function Detail() {
       <section className="deal-group">
         <h3>{food ? '주문 내역' : offered(p) ? '협의 중인 대여 조건' : '대여 조건'}</h3>
         <Details data={food ? {
-          '주문 메뉴': p.items, '주문 예정': foodSchedule(p.at)['주문 예정'],
+          '주문 메뉴': p.items, ...(!p.npc && { '주문 예정': foodSchedule(p.at)['주문 예정'] }),
           '메뉴 합계': money(p.subtotal), 배달비: money(p.delivery),
           ...(p.discount > 0 && { 할인: '−' + money(p.discount) }),
           '예상 총액': money(p.subtotal + p.delivery - p.discount),
@@ -107,7 +110,7 @@ function Detail() {
             <span>
               <b>{role.name}</b>
               <span className="meta">
-                {p.npc ? 'AI 거래 상대' : role.verified ? '한양대 이메일 인증' : '미인증'} · {role.score ? '매너 ★ ' + role.score : '평가 전'}
+                {!p.npc && (role.verified ? '한양대 이메일 인증 · ' : '미인증 · ')}{role.score ? '매너 ★ ' + role.score : '평가 전'}
               </span>
             </span>
             <I n="ChevronRight" s={16} />
@@ -213,22 +216,23 @@ function Detail() {
         {(food && inside) || (!food && (offer || (host && p.members[1]))) ? (
           <Btn onClick={() => chat(food ? '' : host ? p.members[1] : u)}>
             <I n="MessageCircle" s={19} />
-            {p.npc ? 'AI와의 대화 보기' : food ? '파티 채팅' : '거래 채팅'}
+            {food ? '파티 채팅' : '거래 채팅'}
           </Btn>
         ) : !inside ? (
           <Btn
-            disabled={!open}
+            disabled={!open || joining}
+            aria-busy={joining}
             onClick={() =>
-              guard(() =>
+              guard(() => p.npc ? join() :
                 show({
-                  title: p.npc ? role.name + '님과 채팅할까요?' : food ? '반띵에 참여할까요?' : '대여를 제안할까요?',
-                  text: p.npc ? 'AI와의 모의 거래예요. 메시지를 보낼 때 최근 대화와 거래 조건이 OpenAI로 전송돼요. 연락처나 계좌를 입력하지 마세요.' : p.title + ' · ' + money(p.price),
+                  title: food ? '반띵에 참여할까요?' : '대여를 제안할까요?',
+                  text: p.title + ' · ' + money(p.price),
                   submit: join,
                 }),
               )
             }
           >
-            {open ? (p.npc ? 'AI와 채팅하기' : food ? '파티 참여하기' : '빌려줄 수 있어요') : '모집이 끝났어요'}
+            {joining ? '채팅방 여는 중…' : open ? (p.npc ? '채팅하기' : food ? '파티 참여하기' : '빌려줄 수 있어요') : '모집이 끝났어요'}
           </Btn>
         ) : (
           <Btn onClick={() => go('activity')}>내 활동 보기</Btn>
@@ -249,7 +253,7 @@ function NpcProgress({ sending = false }) {
   const when = date(deal.at) + (food ? ' 마감' : ' ~ ' + date(deal.end))
   const confirm = () => show({ action:step.action, title:pending ? '이 조건으로 거래할까요?' : step.text,
     text: deal.items + ' · ' + summary + ' · ' + when + ' · ' + deal.place +
-      (pending ? ' / 수락 즉시 다른 문의는 마감돼요.' : '') + ' 실제 송금이나 만남은 없어요.' })
+      (pending ? ' / 수락 즉시 다른 문의는 마감돼요.' : '') })
   const propose = canPropose && <Btn disabled={sending} kind="sub" onClick={() => show('terms')}>조건 제안</Btn>
   const action = step.action && <Btn disabled={sending} onClick={confirm}>{step.text}</Btn>
   const changed = !food && (p.price !== deal.price || p.deposit !== deal.deposit)
@@ -268,7 +272,7 @@ function NpcProgress({ sending = false }) {
     </div>
     {expanded && <div className="npc-progress">
       {terms}
-      <small>{deal.items} · 실제 송금과 만남은 없어요.</small>
+      <small>{deal.items}</small>
       {!pending && <DealSteps post={p}/>}
       {offered(p) && propose}
     </div>}
@@ -279,8 +283,8 @@ function NpcProgress({ sending = false }) {
     <div className="npc-actions">
       {propose}
       {action}
-      {page === 'detail' && ['pay','handoff','pickup'].includes(p.stage) &&
-        <Btn kind="sub" onClick={() => show({ action:'cancel', title:'AI 거래를 취소할까요?' })}>거래 취소</Btn>}
+      {page === 'detail' && ['handoff','pickup'].includes(p.stage) &&
+        <Btn kind="sub" onClick={() => show({ action:'cancel', title:'거래를 취소할까요?' })}>거래 취소</Btn>}
     </div>
   </section>
 }
@@ -455,7 +459,7 @@ function Terms() {
   return (
     <form className="stack trade-form" onSubmit={propose}>
       <h2>대여 조건 제안</h2>
-      {p.npc && <small>AI 모의 거래 · 제안 후 채팅에서 수락해야 확정돼요.</small>}
+      {p.npc && <small>제안 후 채팅에서 수락해야 확정돼요.</small>}
       {!p.npc && aiReady() && page === 'chat' && <AiTerms apply={fields => change(fields, 'ai')} onBusy={wait} />}
       {notice}
       {comparison}

@@ -470,9 +470,9 @@ async function perform(body) {
         422:'거래에 관한 내용만 보내 주세요. 계좌나 연락처는 제외해 주세요.',
         429:'요청이 많아요. 잠시 후 다시 시도해 주세요.',
         400:'금액과 거래 일정을 확인해 주세요.',
-        403:'이 AI 거래에 참여할 수 없어요.',
+        403:'이 거래에 참여할 수 없어요.',
       }[e.status]
-      throw err(message || 'AI 거래에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.',e.status || 503)
+      throw err(message || '거래를 처리하지 못했어요. 잠시 후 다시 시도해 주세요.',e.status || 503)
     }
   } else if (body) created = await apply(state, u, body)
   const data = body ? await read() : state
@@ -493,7 +493,7 @@ export async function askAi(data) {
     signal: AbortSignal.timeout(28000),
     redirect: 'error',
   })
-  if (!r.ok) throw err('AI 요청 실패', r.status)
+  if (!r.ok) throw err('요청을 처리하지 못했어요.', r.status)
   return r.json()
 }
 export function request(body) {

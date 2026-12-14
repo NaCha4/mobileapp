@@ -109,8 +109,7 @@ function Profile() {
       <div className="account-hero">
         <Avatar user={user} />
         <h2>{user.name}님</h2>
-        {user.npc ? <span className="npc-note">AI 거래 상대 · 나와의 거래 기록만 표시돼요.</span>
-          : <span className="flex"><I n="BadgeCheck" s={17} />한양대 이메일 인증 완료</span>}
+        {user.verified && <span className="flex"><I n="BadgeCheck" s={17} />한양대 이메일 인증 완료</span>}
       </div>
       {!postsDenied && (
         <>

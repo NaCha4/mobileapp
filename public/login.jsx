@@ -37,32 +37,33 @@ function WritingPolicyLink() {
   const dialog = ref()
   return <>
     <button type="button" className="policy-link" aria-haspopup="dialog"
-      onClick={() => dialog.current.showModal()}>AI 기능 및 글쓰기 이용약관</button>
-    <dialog ref={dialog} aria-label="AI 기능 및 글쓰기 이용약관" onCancel={e => e.stopPropagation()}>
+      onClick={() => dialog.current.showModal()}>채팅 및 글쓰기 이용약관</button>
+    <dialog ref={dialog} aria-label="채팅 및 글쓰기 이용약관" onCancel={e => e.stopPropagation()}>
       <div className="sheet stack writing-policy">
         <Icon n="X" label="약관 닫기" onClick={() => dialog.current.close()} />
-        <h2>AI 기능 및 글쓰기 이용약관</h2>
+        <h2>채팅 및 글쓰기 이용약관</h2>
         <div>
           <h3>작성 내용 임시 저장</h3>
           <p>계좌와 첨부 사진을 제외한 작성 내용은 이 브라우저에 임시 저장돼요. 글을 등록하거나 수정을 완료하면 임시 저장본을 지워요.</p>
         </div>
         <div>
-            <h3>AI 거래 상대</h3>
-            <p>AI 표시가 있는 글에서는 실제 송금이나 만남 없이 거래를 진행해요. 채팅을 보낼 때만 거래 조건과 최근 대화 최대 10개를 OpenAI에 보내요. 연락처나 계좌를 적지 마세요.</p>
-          </div>
-          <div>
-          <h3>AI 초안 작성</h3>
-          <p>‘입력칸에 채우기’를 누르면 초안 요청 문장을 OpenAI에 보내요. 계좌번호나 연락처 등 개인정보는 적지 마세요.</p>
+          <h3>채팅과 외부 정보 처리</h3>
+          <p>일부 대화에서는 답변을 생성하기 위해 메시지를 보낼 때 거래 조건과 최근 대화 최대 10개를 외부 서비스에 전송해요. 연락처나 계좌를 적지 마세요.</p>
+          <a className="accent" href="https://openai.com/policies/privacy-policy/" target="_blank" rel="noopener noreferrer">외부 처리업체 개인정보처리방침</a>
+        </div>
+        <div>
+          <h3>한 줄로 초안 작성</h3>
+          <p>‘입력칸에 채우기’를 누르면 초안 요청 문장을 외부 서비스에 보내요. 계좌번호나 연락처 등 개인정보는 적지 마세요.</p>
         </div>
         <div>
           <h3>채팅 번역과 거래 조건</h3>
-          <p>번역을 누르면 선택한 메시지를 OpenAI에 보내요.</p>
-          <p>채팅에서 거래 조건을 채우면 최근 대화 최대 12개를 OpenAI에 보내요. 상대방의 동의를 먼저 받고, 제안 전에 내용을 확인해 주세요.</p>
+          <p>번역을 누르면 선택한 메시지를 외부 서비스에 보내요.</p>
+          <p>채팅에서 거래 조건을 채우면 최근 대화 최대 12개를 외부 서비스에 보내요. 상대방의 동의를 먼저 받고, 제안 전에 내용을 확인해 주세요.</p>
         </div>
         <div>
-          <h3>주문 사진 AI 인식</h3>
-          <p>반띵 글에서 주문 사진을 선택하면 OpenAI로 보내 메뉴와 금액을 읽어요. 주소, 연락처, 결제 정보는 미리 가려 주세요.</p>
-          <p>AI 인식에 실패하면 기기에서 다시 읽어요. 사진을 보내지 않고 직접 입력해도 돼요.</p>
+          <h3>주문 사진 인식</h3>
+          <p>반띵 글에서 주문 사진을 선택하면 외부 서비스로 보내 메뉴와 금액을 읽어요. 주소, 연락처, 결제 정보는 미리 가려 주세요.</p>
+          <p>사진 인식에 실패하면 기기에서 다시 읽어요. 사진을 보내지 않고 직접 입력해도 돼요.</p>
         </div>
         <Btn onClick={() => dialog.current.close()}>닫기</Btn>
       </div>
@@ -84,7 +85,7 @@ function WritingIntro({ close }) {
         <h2>회원가입</h2>
         <div>
           <WritingPolicyLink />
-          <p>초안 작성, 사진 인식, 번역과 거래 조건 정리에 사용하는 정보를 확인할 수 있어요.</p>
+          <p>채팅, 초안 작성, 사진 인식, 번역에 사용하는 정보를 확인할 수 있어요.</p>
         </div>
         <Btn onClick={close}>시작하기</Btn>
       </div>

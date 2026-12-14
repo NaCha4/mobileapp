@@ -8,7 +8,7 @@ const aiError = (e) => e.status === 429 ? '요청이 많아요. 잠시 후 다�
   : e.status === 400 ? '요청을 확인할 수 없어요. 새로고침 후 다시 시도해 주세요.'
   : e.status === 403 ? '학교 인증 또는 거래방 참여 권한을 확인해 주세요.'
   : e.status === 401 ? '로그인과 학교 인증을 확인해 주세요.'
-  : 'AI에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.'
+  : '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
 function useAi() {
   const [pending, setPending] = use(false), [error, setError] = use('')
   const current = ref(0)
@@ -57,8 +57,8 @@ function AiWriter({ kind, apply, disabled, onBusy }) {
   const { ask, pending, error } = useAi()
   const food = kind === 'food'
   return <div className="ai-card writer">
-    <AiButton aria-expanded={open} disabled={pending} aria-label="AI로 초안 작성" onClick={() => toggle(!open)}>
-      <span>AI로 초안 작성<small>{food ? '메뉴와 가격, 인원을 한 문장으로' : '물품과 시간, 대여료를 한 문장으로'}</small></span>
+    <AiButton aria-expanded={open} disabled={pending} aria-label="한 줄로 초안 작성" onClick={() => toggle(!open)}>
+      <span>한 줄로 초안 작성<small>{food ? '메뉴와 가격, 인원을 한 문장으로' : '물품과 시간, 대여료를 한 문장으로'}</small></span>
       <I n={open ? 'ChevronUp' : 'ChevronDown'} s={18}/>
     </AiButton>
     {open && <div className="ai-body">

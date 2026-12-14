@@ -195,7 +195,7 @@ function Editor() {
       if (!keys.length) return warnPhoto('메뉴와 최종 금액이 보이도록 주문 화면을 잘라 다시 올려 주세요.')
       const used = change(Object.fromEntries(keys.map(k => [k, result[k]])), 'photo')
       if (!used.length) return say('직접 입력한 값은 그대로 유지했어요.')
-      say(fallback ? 'AI 인식에 실패해 기기에서 읽었어요. 금액을 확인해 주세요.' : '빈칸은 직접 입력해 주세요.')
+      say(fallback ? '기기에서 사진을 읽었어요. 금액을 확인해 주세요.' : '빈칸은 직접 입력해 주세요.')
     } catch {
       if (active.current) warnPhoto('사진을 읽지 못했어요. 다른 사진을 선택하거나 아래에 직접 입력해 주세요.')
     } finally {
@@ -266,7 +266,7 @@ function Editor() {
             {photo && <ReceiptCrop file={photo} cancel={() => selectPhoto(null)} confirm={read} />}
             {readError && <small className="trade-warning" role="alert">{readError}</small>}
             {food && aiReady() && <small id="receipt-notice">
-              미리보기에서 확인한 영역만 OpenAI로 보내요. 주소·연락처·결제 정보는 잘라내 주세요.
+              미리보기에서 선택한 영역만 외부로 전송해요. 주소·연락처·결제 정보는 잘라내 주세요.
             </small>}
             {notice && <div className="trade-assist">
               {notice}
@@ -312,7 +312,7 @@ function Editor() {
                 <Dropdown label="카테고리" value={category} onChange={category => change({ category })}
                   options={cats[kind].map(c => [c, c])} />
                 <label>상세 설명 (선택)
-                  {sources.body === 'ai' && <span className="input-source">AI</span>}
+                  {sources.body === 'ai' && <span className="input-source">자동 입력</span>}
                   <textarea value={v.body || ''} maxLength="700" rows={2}
                     placeholder="함께 거래할 분에게 알려주세요."
                     onChange={(e) => change({ body: e.target.value })} />

@@ -274,7 +274,7 @@ function Upload({ onFile, avatar = false, onBusy, onReceipt, reading = false, di
   return (
     <label className="upload">
       <I n="ImagePlus" />
-      {avatar ? '사진 변경' : reading ? '주문 내역을 읽고 있어요…' : onReceipt ? (aiReady() ? '주문 사진으로 AI 자동 입력' : '주문 사진으로 채우기') : '주문 화면 첨부'}
+      {avatar ? '사진 변경' : reading ? '주문 내역을 읽고 있어요…' : onReceipt ? '주문 사진으로 채우기' : '주문 화면 첨부'}
       <input type="file" accept="image/jpeg,image/png,image/webp" disabled={reading || disabled} onChange={load}
         aria-describedby={onReceipt && aiReady() ? 'receipt-notice' : undefined} />
     </label>
@@ -283,7 +283,7 @@ function Upload({ onFile, avatar = false, onBusy, onReceipt, reading = false, di
 function Avatar({ user }) {
   return (
     <span className="avatar" aria-hidden="true">
-      {user.npc ? <I n="Sparkles" s={22}/> : user.avatar ? <img src={user.avatar} alt="" /> : Array.from(user.name)[0]}
+      {user.avatar ? <img src={user.avatar} alt="" /> : Array.from(user.name)[0]}
     </span>
   )
 }

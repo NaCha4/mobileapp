@@ -588,7 +588,7 @@ function App() {
     search: () => <Browse />,
     likes: () => <Browse />,
     activity: () => <Activity />,
-    detail: () => p ? <Detail /> : pid?.startsWith('npc') && <Empty title="이미 마감된 AI 모집글이에요" />,
+    detail: () => p ? <Detail /> : pid?.startsWith('npc') && <Empty title="이미 마감된 모집글이에요" />,
     chats: () => <Inbox />,
     chat: () => chat ? <Chat chat={chat} /> : <Empty title="참여할 수 없는 채팅이에요" icon="Lock" />,
     new: () => <Editor />,

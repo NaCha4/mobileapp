@@ -430,6 +430,7 @@ const server = spawn(process.execPath, ['server.mjs'], {
       }))
     }
     console.log('New categories, automatic suggestions, registration and filtering OK')
+    await click('홈')
     await click('검색')
     await page.locator('.search-history').waitFor()
     await click('기록 지우기')

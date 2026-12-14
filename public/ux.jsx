@@ -9,6 +9,42 @@ function useScreenValue(key, fallback) {
   }]
 }
 
+function BrowseSearchShortcut({ content }) {
+  const button = ref()
+  const [shown, show] = use(false)
+  effect(() => {
+    const search = content.current?.querySelector('.search')
+    if (!search) return
+    const header = button.current.closest('header')
+    // The sticky header covers the top of the viewport, including the search field.
+    let observer
+    function observe() {
+      observer?.disconnect()
+      const height = header.offsetHeight
+      observer = new IntersectionObserver(entries => {
+        const entry = entries[entries.length - 1]
+        show(entry.intersectionRatio < 0.001 && entry.boundingClientRect.top < height)
+      }, { rootMargin: '-' + height + 'px 0px 0px', threshold: 0.001 })
+      observer.observe(search)
+    }
+    const resize = new ResizeObserver(observe)
+    resize.observe(header)
+    return () => {
+      resize.disconnect()
+      observer?.disconnect()
+    }
+  }, [content])
+  function focusSearch() {
+    const input = content.current?.querySelector('input[type="search"]')
+    input?.focus({ preventScroll: true })
+    scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }
+  return <button ref={button} type="button" className="icon browse-shortcut" title="검색" aria-label="검색"
+    disabled={!shown} aria-hidden={!shown} onClick={focusSearch}>
+    <I n="Search" />
+  </button>
+}
+
 function rememberRecent(list, item) {
   if (!item) return
   const old = list.indexOf(item)

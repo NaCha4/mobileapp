@@ -42,9 +42,13 @@ const server = spawn(process.execPath, ['server.mjs'], {
           if (!state) {
             state = await (await fetch('/api')).json()
             const sample = state.posts.find(p => p.kind === 'food' && p.stage === 'open')
+            const rental = state.posts.find(p => p.kind === 'rent' && p.stage === 'open')
             state.posts = Array.from({ length: 60 }, (_, i) => ({
               ...sample, title: 'sample-' + i, id: 'food-' + i, created: i, at: Date.now() + 3600000,
             }))
+            state.posts.push(...Array.from({ length: 12 }, (_, i) => ({
+              ...rental, title: 'sample-rent-' + i, id: 'rent-' + i, created: i, at: Date.now() + 3600000,
+            })))
           }
           return { ...state, viewRoute: location.hash.slice(1) || 'home' }
         },
@@ -84,6 +88,28 @@ const server = spawn(process.execPath, ['server.mjs'], {
       await page.getByRole('searchbox').waitFor()
     }
     assert.deepEqual(await moves(), [['translateX(12px)', 180]])
+    async function checkShortcut(kind, motion) {
+      const shortcut = page.locator('header').getByRole('button', { name: '검색', exact: true })
+      const input = page.getByRole('searchbox')
+      assert.equal(await shortcut.count(), 0)
+      await input.fill('sample')
+      await input.press('Enter')
+      await page.evaluate(() => scrollTo(0, 24))
+      await page.waitForFunction(() => document.querySelector('.search').getBoundingClientRect().top <
+        document.querySelector('header').getBoundingClientRect().bottom)
+      assert.equal(await shortcut.count(), 0)
+      await page.evaluate(() => scrollTo(0, 180))
+      await shortcut.waitFor()
+      assert.equal(await shortcut.evaluate(el => getComputedStyle(el).transitionDuration !== '0s'), motion)
+      await shortcut.click()
+      await page.waitForFunction(() => scrollY === 0)
+      await shortcut.waitFor({ state: 'hidden' })
+      assert.equal(new URL(page.url()).hash, '#' + kind)
+      assert.equal(await input.inputValue(), 'sample')
+      assert.ok(await input.evaluate(el => el === document.activeElement))
+      await input.fill('')
+    }
+    await checkShortcut('food', true)
     await tab('대여')
     await tab('반띵')
     await tab('반띵')
@@ -92,6 +118,8 @@ const server = spawn(process.execPath, ['server.mjs'], {
     ])
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await tab('대여')
+    await checkShortcut('rent', false)
+    console.log('Scroll-aware search, focus, query preservation and reduced motion OK')
     await tab('반띵')
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     assert.equal((await moves()).length, 3)

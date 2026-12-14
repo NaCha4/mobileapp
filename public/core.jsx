@@ -655,7 +655,9 @@ function App() {
           <div className="flex">
             {main && (
               <>
-                {page !== 'chats' && page !== 'activity' && <Icon n="Search" label="검색" onClick={() => go('search')} />}
+                {page === 'food' || page === 'rent'
+                  ? visible && <BrowseSearchShortcut key={page} content={tabContent} />
+                  : page !== 'chats' && page !== 'activity' && <Icon n="Search" label="검색" onClick={() => go('search')} />}
                 {page !== 'activity' && (
                   <span className={unread ? 'dot' : ''}>
                     <Icon n="Bell" label="알림" onClick={() => go('alerts')} />

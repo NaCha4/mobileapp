@@ -92,21 +92,38 @@
 .school-address { align-self: flex-start; font-size: 14px; background: var(--tint); border-radius: 12px; }
 .category-bar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 42px;
-  align-items: start;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 9px;
   margin-block: 16px;
 }
 .category-bar .tabs {
   position: relative;
   margin: 0;
   padding: 0;
+  scroll-padding: 0;
+  scroll-snap-type: x mandatory;
 }
-.category-bar .tabs button { min-height: 42px; }
+.category-page {
+  display: flex;
+  flex: 0 0 100%;
+  min-width: 0;
+  gap: inherit;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.category-bar .tabs button {
+  flex: 1 0 auto;
+  padding-inline: 12px;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.category-bar .tabs.measuring { flex-wrap: wrap; }
+.category-bar .measuring .category-page { display: contents; }
+.category-bar .category-page:last-child:not(:first-child) button { flex-grow: 0; }
 .category-bar .tabs button:focus-visible { outline-offset: -4px; }
-.category-bar[data-expanded="true"] .tabs { flex-wrap: wrap; }
 .category-toggle {
-  height: 42px;
+  height: 44px;
   border-radius: 50%;
   color: var(--accent);
   background: var(--tint);

@@ -259,18 +259,55 @@ function Browse() {
 }
 function CategoryBar({ kind, value, set }) {
   const [expanded, expand] = use(false)
-  const bar = ref()
+  const [pages, setPages] = use(() => [['전체', ...cats[kind]]])
+  const row = ref()
+  React.useLayoutEffect(() => {
+    const strip = row.current
+    const names = ['전체', ...cats[kind]]
+    function fit() {
+      // Let flexbox determine line breaks using the rendered Korean labels.
+      strip.classList.add('measuring')
+      const groups = []
+      let top
+      for (const [index, button] of strip.querySelectorAll('button').entries()) {
+        if (button.offsetTop !== top) {
+          top = button.offsetTop
+          groups.push([])
+        }
+        groups.at(-1).push(names[index])
+      }
+      strip.classList.remove('measuring')
+      // Measuring resets horizontal scroll even if the same labels still fit.
+      setPages(groups)
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(strip)
+    document.fonts.addEventListener('loadingdone', fit)
+    return () => {
+      observer.disconnect()
+      document.fonts.removeEventListener('loadingdone', fit)
+    }
+  }, [kind, value])
   React.useLayoutEffect(() => {
     if (expanded) return
-    const selected = bar.current.querySelector('.selected')
-    if (!selected) return
-    const row = selected.parentElement
-    row.scrollLeft = selected.offsetLeft - (row.clientWidth - selected.offsetWidth) / 2
-  }, [expanded, value])
+    const page = row.current.querySelector('.selected')?.parentElement
+    if (page) row.current.scrollLeft = page.offsetLeft
+  }, [expanded, value, pages])
   return (
-    <div className="category-bar" ref={bar} role="group" aria-label="카테고리 필터">
-      <Tabs choices={Object.fromEntries(['전체', ...cats[kind]].map(c => [c, c]))}
-        value={value} set={name => { set(name); expand(false) }} />
+    <div className="category-bar" role="group" aria-label="카테고리 필터">
+      <div className="tabs" ref={row}>
+        {pages.map(names => (
+          <div className="category-page" key={names[0]}>
+            {names.map(name => (
+              <button key={name} type="button" aria-pressed={value === name}
+                className={value === name ? 'selected' : ''} onClick={() => set(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
       <button type="button" className="category-toggle" aria-expanded={expanded} aria-haspopup="dialog"
         aria-label="카테고리 모두 보기" onClick={() => expand(true)}>
         <I n="LayoutGrid" s={19} />

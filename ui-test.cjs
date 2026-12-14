@@ -381,6 +381,20 @@ const server = spawn(process.execPath, ['server.mjs'], {
       await shot('categories-' + kind)
       await picker.getByRole('button', { name: selected, exact: true }).click()
       await page.getByRole('button', { name: '카테고리 모두 보기' }).waitFor()
+      for (const width of [393, 391, 320]) {
+        await page.setViewportSize({ width, height: 640 })
+        await page.waitForFunction(() => {
+          const strip = document.querySelector('.category-bar .tabs')
+          const bounds = strip.getBoundingClientRect()
+          return [...strip.querySelectorAll('button')].every(button => {
+            const r = button.getBoundingClientRect()
+            const visible = r.left >= bounds.left - 1 && r.right <= bounds.right + 1
+            const outside = r.right <= bounds.left + 1 || r.left >= bounds.right - 1
+            return visible || (outside && !button.classList.contains('selected'))
+          })
+        })
+        assert.equal(await filters.locator('.tabs button').count(), count + 1)
+      }
       const sort = page.getByRole('combobox', { name: '정렬' })
       assert.ok(await sort.evaluate(el => {
         const r = el.getBoundingClientRect()
@@ -398,7 +412,7 @@ const server = spawn(process.execPath, ['server.mjs'], {
       await page.locator('.row h3').filter({ hasText: title }).waitFor()
       assert.equal(await page.locator('.row h3').count(), 1)
       assert.ok(await filters.locator('.selected').evaluate(el => {
-        const r = el.getBoundingClientRect(), bounds = el.parentElement.getBoundingClientRect()
+        const r = el.getBoundingClientRect(), bounds = el.closest('.tabs').getBoundingClientRect()
         return r.left >= bounds.left - 1 && r.right <= bounds.right + 1
       }))
     }

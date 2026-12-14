@@ -319,6 +319,16 @@ const server = spawn(process.execPath, ['server.mjs'], {
         await page.waitForTimeout(90)
         if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
           throw Error('overflow ' + width + dest)
+        const write = page.getByRole('button', { name: '글쓰기', exact: true })
+        if (['홈', '반띵', '대여'].includes(dest)) {
+          assert.ok(await write.evaluate(button => {
+            const box = button.getBoundingClientRect()
+            const nav = document.querySelector('nav').getBoundingClientRect()
+            return getComputedStyle(button).position === 'fixed' && box.left > innerWidth / 2 &&
+              box.top > innerHeight / 2 && (box.bottom < nav.top || box.top > nav.bottom) &&
+              button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+          }), 'Floating write button at ' + width + dest)
+        } else assert.equal(await write.count(), 0)
       }
       await page.locator('nav').evaluate(async (bar) => {
         await Promise.all(bar.getAnimations({ subtree: true }).map((animation) => animation.finished))

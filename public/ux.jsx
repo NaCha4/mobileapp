@@ -9,23 +9,6 @@ function useScreenValue(key, fallback) {
   }]
 }
 
-function WriteButton({ create }) {
-  const [small, shrink] = use(false)
-  effect(() => {
-    let previous = scrollY
-    function onScroll() {
-      if (Math.abs(previous - scrollY) < 8 && scrollY > 12) return
-      shrink(scrollY > 48 && scrollY > previous)
-      previous = scrollY
-    }
-    addEventListener('scroll', onScroll, { passive: true })
-    return () => removeEventListener('scroll', onScroll)
-  }, [])
-  return <button className="write-button" type="button" aria-label="글쓰기" data-small={small} onClick={create}>
-    <I n="Plus" s={20}/><span>글쓰기</span>
-  </button>
-}
-
 function rememberRecent(list, item) {
   if (!item) return
   const old = list.indexOf(item)

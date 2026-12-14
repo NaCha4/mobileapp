@@ -509,8 +509,11 @@ function App() {
   if (view.failed) return <div className="loading">
     화면을 불러오지 못했어요.<Btn onClick={view.retry}>다시 시도</Btn>
   </div>
-  if (!visible && !offline) return <ListSkeleton />
-  if (!visible)
+  // Keep the same indicator mounted while a tab loads its data or JSX.
+  const keepTabs = (d?.demo || d?.me?.verified) && nav.some(([key]) => key === route) &&
+    (typeof loadViews === 'undefined' || loadViews.shared.every(name => loadViews.ready.has(name)))
+  if (!visible && !keepTabs && !offline) return <ListSkeleton />
+  if (!visible && offline)
     return (
       <div className="loading">
         <img src="./mark.svg?v=fast1" width="52" height="52" alt="에리카쉐어" />
@@ -631,8 +634,6 @@ function App() {
           <div className="flex">
             {main && !pendingApproval && (
               <>
-                {d.me?.verified && !d.postsDenied && ['home','food','rent'].includes(page) &&
-                  <WriteButton create={create} />}
                 {page !== 'chats' && <Icon n="Search" label="검색" onClick={() => go('search')} />}
                 {page !== 'activity' && (
                   <span className={unread ? 'dot' : ''}>
@@ -682,7 +683,7 @@ function App() {
           연결이 끊겼어요. 다시 시도
         </button>
       )}
-      <main key={route + (d.u || '')}>
+      {!visible ? <ListSkeleton /> : <main key={route + (d.u || '')}>
         {need ? (
           <Login />
         ) : pendingApproval ? (
@@ -690,7 +691,13 @@ function App() {
         ) : (
           Object.hasOwn(screens, page) && screens[page]() || <Empty title="글을 찾을 수 없어요" />
         )}
-      </main>
+      </main>}
+      {d.me?.verified && !d.postsDenied && ['home', 'food', 'rent'].includes(page) && (
+        <button className="fab" type="button" aria-label="글쓰기" onClick={create}>
+          <I n="Plus" s={27} />
+          <span>글쓰기</span>
+        </button>
+      )}
       {offerTerms
         ? <WritingIntro key={d.u} close={() => dismissTerms(d.u)} />
         : sheet && <Sheet type={sheet} />}

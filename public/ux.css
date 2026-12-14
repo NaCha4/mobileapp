@@ -1,19 +1,7 @@
-.write-button,.action-link,.task-summary,.activity-next,.step-button,.step-button span,
+.action-link,.task-summary,.activity-next,.step-button,.step-button span,
 .history-chips,.history-chips button,.deal-summary>div,.term-changes>div {
   display:flex; align-items:center; gap:8px;
 }
-.write-button {
-  min-width:44px; height:44px; padding:0 12px; justify-content:center; gap:3px;
-  font-size:14px; font-weight:700; color:white; background:var(--primary); border-radius:22px; margin-right:6px;
-}
-.write-button span { max-width:50px; overflow:hidden; white-space:nowrap; transition:max-width .2s; }
-.write-button[data-small=true] { padding:0 10px; gap:0; }
-.write-button[data-small=true] span { max-width:0; }
-@media (max-width:359px), (min-width:800px) and (max-width:959px) {
-  .write-button { padding:0; margin:0; }
-  .write-button span { display:none; }
-}
-@media (min-width:960px) { .bar:has(.write-button) nav { width:calc(100% - 464px); } }
 .tabs button, .category-toggle, .heading button, .muted.end, .ai-button, .ai-translation>button { min-height:44px; }
 .tabs button { padding-block:8px; }
 .category-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px 6px; margin-top:22px; }
@@ -129,4 +117,3 @@ input[aria-invalid=true] { border-color:#cb435b; }
   @keyframes ux-pulse { to { background:var(--line); } }
   .category-sheet[open],.receipt-crop[open] { animation:deadline-up .22s ease-out; }
 }
-@media (prefers-reduced-motion:reduce) { .write-button span { transition:none; } }

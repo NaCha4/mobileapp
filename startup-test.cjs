@@ -31,6 +31,7 @@ const server = spawn(process.execPath, ['server.mjs'], {
       window.ericaWeb = {
         async request() {
           window.reads++
+          if (window.holdTab) await window.holdTab
           if (!state) {
             state = await (await fetch('/api')).json()
             const sample = state.posts.find(p => p.kind === 'food' && p.stage === 'open')
@@ -45,9 +46,21 @@ const server = spawn(process.execPath, ['server.mjs'], {
     await page.goto(origin)
     await page.locator('.banners').waitFor()
     assert.deepEqual([...modules].sort(), ['/common.jsx','/core.jsx','/feed.jsx','/login.jsx','/ux.jsx'])
-    await page.goto(origin + '#food')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.evaluate(() => {
+      window.holdTab = new Promise(resolve => { window.resumeTab = resolve })
+      window.indicator = document.querySelector('.tab-indicator')
+      window.indicator.addEventListener('transitionrun', e => {
+        if (e.target === window.indicator && e.propertyName === 'transform') window.slid = true
+      })
+    })
+    await page.getByRole('navigation').getByRole('button', { name: '반띵' }).click()
+    await page.locator('.skeleton').waitFor()
+    await page.waitForFunction(() => window.slid)
+    await page.evaluate(() => window.resumeTab())
     const rows = page.locator('.row h3')
     await rows.first().waitFor()
+    assert.ok(await page.evaluate(() => window.indicator === document.querySelector('.tab-indicator')))
     assert.equal(await rows.count(), 24)
     await page.locator('button').filter({ hasText: '더 보기' }).scrollIntoViewIfNeeded()
     await rows.nth(47).waitFor()

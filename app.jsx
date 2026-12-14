@@ -62,7 +62,7 @@ function Detail() {
       )}
       <div>
         <div className="flex">
-          <strong className="blue">{status(p)}</strong>
+          <strong className="accent">{status(p)}</strong>
           <span className="muted">
             {p.category}
             {open ? ' · ' + remain(p) : ''}
@@ -134,7 +134,7 @@ function Detail() {
               <button onClick={() => chat(k)}>채팅</button>
               {open && (
                 <button
-                  className="blue"
+                  className="accent"
                   onClick={() =>
                     show({ action: 'choose', target: k, title: users[k].name + '님을 선택할까요?' })
                   }
@@ -170,7 +170,7 @@ function Detail() {
                 </button>
                 {p.stage === 'done' && !p.reviews.some((r) => r.from === u && r.to === k) && (
                   <button
-                    className="blue"
+                    className="accent"
                     onClick={() => show({ action: 'review', target: k, title: '거래 후기 남기기' })}
                   >
                     후기 남기기
@@ -795,7 +795,7 @@ function Editor() {
                   계산 금액 {money(total || 0)} · 1인 {money(Math.floor(total / v.cap) || 0)}
                 </b>
                 {input('total', '주문 총액 확인 (원)', 'number', { min: 1 })}
-                <button type="button" className="blue" onClick={() => change({ total: total || 0 })}>
+                <button type="button" className="accent" onClick={() => change({ total: total || 0 })}>
                   계산 금액으로 채우기
                 </button>
               </div>
@@ -958,7 +958,7 @@ function LoginTitle({ text, delay }) {
   return (
     <h1 className="login-title" aria-label={text} aria-live="polite">
       <span aria-hidden="true">{shown}</span>
-      <span aria-hidden="true" className={'login-caret' + (shown === text ? ' done' : '')} />
+      {shown && <span aria-hidden="true" className={'login-caret' + (shown === text ? ' done' : '')} />}
     </h1>
   )
 }
@@ -1037,8 +1037,8 @@ function Login() {
       <div className={web ? 'login-body' : 'stack'}>
         {web ? (
           <>
-            <div className="brand"><img src="./mark.svg" alt="" />에리카쉐어</div>
-            <LoginTitle key={title} text={title} delay={sent ? 80 : 300} />
+            <div className="brand"><img src="./mark.svg" alt="" /><span>에리카쉐어</span></div>
+            <LoginTitle key={title} text={title} delay={sent ? 80 : 460} />
           </>
         ) : <h2>{title}</h2>}
         <label className="login-field">
@@ -1060,6 +1060,7 @@ function Login() {
             }}
           />
           <span>한양대 이메일</span>
+          {web && <I n="Mail" s={21} />}
         </label>
         {verifying && (
           <div className="login-code" key={sent.id || sent.deadline}>
@@ -1111,9 +1112,10 @@ function Login() {
         {link && <a href="./">처음부터 다시 인증하기</a>}
       </div>
       <div className={web ? 'login-actions' : 'stack'}>
-        {web && !sent && !link && <p>처음 인증하면 자동으로 가입돼요.</p>}
+        {web && !sent && !link && <p><I n="ShieldCheck" s={16} /> 처음 인증하면 자동으로 가입돼요.</p>}
         <Btn type="submit" disabled={busy || !ready}>
           {busy ? (verifying && !expired || link ? '확인 중…' : '보내는 중…') : action}
+          {web && !busy && <I n="ArrowRight" s={20} />}
         </Btn>
         {demo && (
           <Btn kind="sub" onClick={async () => {

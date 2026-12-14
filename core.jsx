@@ -150,6 +150,32 @@ async function request(body) {
   if (!r.ok) throw Object.assign(Error(data.error), { status: r.status })
   return data
 }
+// The splash starts before Babel loads. Wait only for its remaining animation,
+// in parallel with the initial request, then move the mark to its real position.
+function useLaunch(ready) {
+  const [played, finish] = use(false)
+  effect(() => {
+    const name = document.querySelector('.launch-name')
+    const animations = name?.getAnimations?.() || []
+    Promise.allSettled(animations.map((a) => a.finished)).then(() => finish(true))
+  }, [])
+  React.useLayoutEffect(() => {
+    const splash = document.getElementById('launch')
+    if (!ready || !played || !splash) return
+    const from = splash.querySelector('img').getBoundingClientRect()
+    splash.remove()
+    const logo = document.querySelector('.login-body .brand img')
+    if (!logo || !logo.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const to = logo.getBoundingClientRect()
+    const x = from.left - to.left + (from.width - to.width) / 2
+    const y = from.top - to.top + (from.height - to.height) / 2
+    logo.animate([
+      { transform: `translate(${x}px, ${y}px) scale(${from.width / to.width})` },
+      { transform: 'none' },
+    ], { duration: 500, easing: 'cubic-bezier(.65,0,.2,1)' })
+  }, [ready, played])
+  return played
+}
 function App() {
   const [d, set] = use(null),
     [route, setRoute] = use(location.hash.slice(1) || 'home'),
@@ -224,17 +250,14 @@ function App() {
       busy.current = false
     }
   }
+  const launched = useLaunch(Boolean(d || offline))
+  if (!launched || (!d && !offline)) return null
   if (!d)
     return (
       <div className="loading">
-        {offline ? (
-          <>
-            <Empty title={offline} />
-            <Btn onClick={refresh}>다시 시도</Btn>
-          </>
-        ) : (
-          '에리카쉐어를 불러오고 있어요…'
-        )}
+        <img src="./mark.svg" width="52" height="52" alt="에리카쉐어" />
+        <b role="alert">{offline}</b>
+        <Btn onClick={refresh}>다시 시도</Btn>
       </div>
     )
   const p = d.posts.find((x) => x.id === pid),
@@ -297,7 +320,7 @@ function App() {
             <h1>소속 확인 대기</h1>
           ) : page === 'home' ? (
             <button className="brand" onClick={() => scrollTo(0, 0)}>
-              <img src="./mark.svg" />
+              <img src="./mark.svg" alt="" />
               에리카쉐어
             </button>
           ) : (

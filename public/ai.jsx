@@ -4,7 +4,10 @@ const aiMask = (s) => s
   .replace(/[\w.+-]+@[\w.-]+\.\w+|(?:\d[- .]?){9,}\d/g, '[가림]')
   .replace(/(?:은행|계좌|연락처|전화번호)[^\n]*/g, '[가림]')
 const aiError = (e) => e.status === 429 ? '요청이 많아요. 잠시 후 다시 시도해 주세요.'
-  : [401, 403].includes(e.status) ? '로그인과 학교 인증을 확인해 주세요.'
+  : e.status === 422 ? '반띵·대여 거래에 필요한 내용만 처리할 수 있어요. 입력을 확인해 주세요.'
+  : e.status === 400 ? '요청을 확인할 수 없어요. 새로고침 후 다시 시도해 주세요.'
+  : e.status === 403 ? '학교 인증 또는 거래방 참여 권한을 확인해 주세요.'
+  : e.status === 401 ? '로그인과 학교 인증을 확인해 주세요.'
   : 'AI에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.'
 function useAi() {
   const [pending, setPending] = use(false), [error, setError] = use('')
@@ -140,7 +143,7 @@ function AiTranslation({ message }) {
       <div className="ai-languages">
         {['한국어', 'English', '中文', '日本語'].map(language =>
           <button key={language} disabled={pending} type="button" onClick={() =>
-            ask({ task: 'translate', language, text: aiMask(message) }, r =>
+            ask({ task: 'translate', language, pid: message.pid, room: message.room, mid: message.id }, r =>
               set(r.translation || '번역할 내용이 없어요.'))}>{language}</button>)}
       </div>
       <div role="status">{pending ? '번역 중…' : error || translated}</div>
@@ -149,16 +152,14 @@ function AiTranslation({ message }) {
 }
 
 function AiTerms({ apply, onBusy }) {
-  const { messages, p, room, u } = useApp()
+  const { messages, p, room } = useApp()
   const { ask, pending, error } = useAi()
   const [note, inform] = use('')
-  const lines = messages.filter(m => !m.event && m.text && m.pid === p.id && m.room === room).slice(-12)
-  if (!lines.length) return null
+  if (!messages.some(m => !m.event && m.text && m.pid === p.id && m.room === room)) return null
   function analyze() {
-    const text = lines.map(m => local(m.at) + (m.from === u ? ' A ' : ' B ') + aiMask(m.text).slice(0, 300)).join('\n')
     inform('')
     onBusy(true)
-    ask({ task: 'terms', text }, (result) => {
+    ask({ task: 'terms', pid: p.id, room }, (result) => {
       const keys = ['at','end','place','items','price','deposit']
       const used = apply(Object.fromEntries(keys.filter(k => result[k] != null).map(k => [k, result[k]])))
       if (!used.length) inform('새로 반영할 조건이 없어요. 직접 입력한 값은 유지했어요.')

@@ -4,6 +4,7 @@ import { getFirestore } from 'firebase-admin/firestore'
 import { onRequest } from 'firebase-functions/v2/https'
 import { defineJsonSecret, defineSecret } from 'firebase-functions/params'
 import { aiHandler } from './ai.mjs'
+import { chatSource } from './ai-chat.mjs'
 import nodemailer from 'nodemailer'
 import { otpEmail } from './otp-email.mjs'
 import { createOtp, otpHandler } from './otp.mjs'
@@ -25,6 +26,7 @@ export const ericaAi = onRequest({
   invoker: 'public',
 }, aiHandler({
   getKey: () => aiKey.value(),
+  readChat: (uid, request) => chatSource(getFirestore(app), uid, request),
   verify: async (token) => {
     const user = await getAuth(app).verifyIdToken(token)
     if (!user.email_verified || !user.email?.endsWith('@hanyang.ac.kr')) return null

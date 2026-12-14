@@ -180,7 +180,7 @@ function Chat({ chat }) {
         <div className={'bubble ' + (u === m.from ? 'mine' : '')} key={m.id}>
           <small>{users[m.from]?.name} · {date(m.at)}</small>
           <p>{m.text}</p>
-          {aiReady() && <AiTranslation message={m.text} />}
+          {aiReady() && <AiTranslation message={m} />}
         </div>
       ))}
       {!blocked && !chat.closed && !text && !list.some(m => !m.event) && !(p.kind === 'food' && p.host === u) &&

@@ -182,6 +182,11 @@ const origin = 'http://127.0.0.1:4497/'
     assert.notEqual(await page.locator('dialog input[name=price]').inputValue(),'4000')
     await fits()
     const actions = await page.evaluate(() => window.calls.map(c => c.task))
+    const [translation, terms] = await page.evaluate(() =>
+      window.calls.filter(c => ['translate','terms'].includes(c.task)))
+    assert.deepEqual(Object.keys(translation).sort(), ['language','mid','pid','room','task'])
+    assert.ok(translation.mid && translation.room && translation.pid)
+    assert.deepEqual(terms, { task:'terms', pid:translation.pid, room:translation.room })
     assert.deepEqual(actions,['draft','draft','receipt','translate','terms'])
     assert.ok(await page.evaluate(() => window.calls.every(c =>
       !c.account && !c.text?.includes('010-0000') && (!c.image || c.image.startsWith('data:image/jpeg;base64,')))))

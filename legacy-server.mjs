@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { randomUUID as id, randomInt } from 'node:crypto'
 import { extname } from 'node:path'
 import { backend, connect } from './firebase-store.mjs'
+import { otpEmail } from './functions/otp-email.mjs'
 
 const env = process.env,
   demo = env.MODE !== 'live',
@@ -293,8 +294,7 @@ async function auth(b, req, res, token) {
         await mail.createTransport(env.SMTP_URL).sendMail({
           from: env.MAIL_FROM,
           to: email,
-          subject: '에리카쉐어 인증 코드',
-          text: '3분 이내에 ' + code + ' 를 입력하세요.',
+          ...otpEmail(code),
         })
       } catch {
         codes.get(email).until = 0

@@ -4,6 +4,7 @@ import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
 import nodemailer from 'nodemailer'
 import config from './public/firebase-config.js'
+import { otpEmail } from './functions/otp-email.mjs'
 import { createOtp, otpHandler } from './functions/otp.mjs'
 
 const env = process.env
@@ -24,8 +25,7 @@ const verify = createOtp({
   send: (to, code) => mail.sendMail({
     from: env.MAIL_FROM,
     to,
-    subject: '에리카쉐어 인증 코드',
-    text: '에리카쉐어에 ' + code + ' 를 3분 안에 입력하세요. 본인이 요청하지 않았다면 무시하세요.',
+    ...otpEmail(code),
   }),
   issueLink: (email) => getAuth(app).generateSignInWithEmailLink(email, {
     url: url.href, handleCodeInApp: true,

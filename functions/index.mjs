@@ -4,6 +4,7 @@ import { getFirestore } from 'firebase-admin/firestore'
 import { onRequest } from 'firebase-functions/v2/https'
 import { defineJsonSecret } from 'firebase-functions/params'
 import nodemailer from 'nodemailer'
+import { otpEmail } from './otp-email.mjs'
 import { createOtp, otpHandler } from './otp.mjs'
 
 const settings = defineJsonSecret('ERICA_OTP_CONFIG')
@@ -25,8 +26,7 @@ function buildHandler() {
     send: (to, code) => mail.sendMail({
       from: { name: '에리카쉐어', address: email },
       to,
-      subject: '에리카쉐어 인증 코드',
-      text: '에리카쉐어 인증 코드 ' + code + '\n\n3분 안에 앱에 입력하세요. 다른 사람에게 알려주지 마세요. 본인이 요청하지 않았다면 이 메일을 무시하세요.',
+      ...otpEmail(code),
     }),
     issueLink: (address) => getAuth(app).generateSignInWithEmailLink(address, {
       url: origin + '/mobileapp/', handleCodeInApp: true,

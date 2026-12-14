@@ -3,6 +3,20 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
+import { otpEmail } from './functions/otp-email.mjs'
+
+test('인증 메일의 HTML과 일반 텍스트 모두 앞자리 0과 만료 안내를 유지한다', () => {
+  const { subject, html, text } = otpEmail('012345')
+  assert.equal(subject, '에리카쉐어 인증 코드')
+  for (const body of [html, text]) {
+    assert.equal(body.split('012345').length, 2)
+    assert.match(body, /3분/)
+    assert.match(body, /누구에게도 알려주지 마세요/)
+    assert.match(body, /요청한 적이 없다면/)
+  }
+  assert.throws(() => otpEmail('<b>123</b>'), /Invalid OTP format/)
+})
+
 let server, url
 async function start() {
   server = spawn(process.execPath, ['server.mjs'], {

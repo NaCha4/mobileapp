@@ -386,27 +386,28 @@ const server = spawn(process.execPath, ['server.mjs'], {
       await page.waitForURL(/#detail\//)
       await page.getByRole('heading', { name: title, exact: true }).waitFor()
       await page.goto('http://127.0.0.1:4275/#' + kind)
-      await click('카테고리 모두 보기')
-      const filters = page.getByRole('group', { name: '카테고리 필터' })
+      const openCategories = page.getByRole('button', { name: '카테고리 모두 보기' })
+      const clearCategory = page.getByRole('button', { name: selected + ' 카테고리 해제' })
+      await openCategories.waitFor()
+      assert.equal(await page.locator('.category-bar, .category-clear').count(), 0)
+      await openCategories.click()
       const picker = page.getByRole('dialog', {name:'카테고리 선택'})
       assert.equal(await picker.locator('.category-grid button').count(), count + 1)
       assert.ok(await picker.evaluate(el => el.scrollWidth <= el.clientWidth))
       await shot('categories-' + kind)
       await picker.getByRole('button', { name: selected, exact: true }).click()
-      await page.getByRole('button', { name: '카테고리 모두 보기' }).waitFor()
-      for (const width of [393, 391, 320]) {
+      await clearCategory.waitFor()
+      assert.equal(await openCategories.getAttribute('data-active'), 'true')
+      assert.equal(await clearCategory.locator('svg path').count(), 2)
+      for (const width of [393, 360, 320]) {
         await page.setViewportSize({ width, height: 640 })
-        await page.waitForFunction(() => {
-          const strip = document.querySelector('.category-bar .tabs')
-          const bounds = strip.getBoundingClientRect()
-          return [...strip.querySelectorAll('button')].every(button => {
-            const r = button.getBoundingClientRect()
-            const visible = r.left >= bounds.left - 1 && r.right <= bounds.right + 1
-            const outside = r.right <= bounds.left + 1 || r.left >= bounds.right - 1
-            return visible || (outside && !button.classList.contains('selected'))
-          })
-        })
-        assert.equal(await filters.locator('.tabs button').count(), count + 1)
+        assert.ok(await openCategories.evaluate(button => {
+          const grid = button.getBoundingClientRect()
+          const search = document.querySelector('.search').getBoundingClientRect()
+          return grid.left > search.right && grid.right <= innerWidth && grid.top === search.top
+        }))
+        assert.ok(await clearCategory.evaluate(button =>
+          button.scrollWidth <= button.clientWidth && document.documentElement.scrollWidth <= innerWidth))
       }
       const sort = page.getByRole('combobox', { name: '정렬' })
       assert.ok(await sort.evaluate(el => {
@@ -415,19 +416,29 @@ const server = spawn(process.execPath, ['server.mjs'], {
       }))
       await sort.click()
       await page.getByRole('option', {name:'낮은 가격순'}).click()
+      const tagBox = await clearCategory.boundingBox()
+      const sortBox = await sort.boundingBox()
+      assert.ok(tagBox.x + tagBox.width <= sortBox.x && Math.abs(tagBox.y - sortBox.y) < 5)
       await page.getByRole('searchbox').fill(title)
       await page.locator('.row h3').filter({hasText:title}).click()
       await page.waitForURL(/#detail\//)
       await click('뒤로')
       assert.equal(await page.getByRole('searchbox').inputValue(),title)
       assert.equal(await sort.innerText(),'낮은 가격순')
-      assert.equal(await filters.locator('.selected').innerText(),selected)
+      assert.equal(await clearCategory.innerText(),selected)
       await page.locator('.row h3').filter({ hasText: title }).waitFor()
       assert.equal(await page.locator('.row h3').count(), 1)
-      assert.ok(await filters.locator('.selected').evaluate(el => {
-        const r = el.getBoundingClientRect(), bounds = el.closest('.tabs').getBoundingClientRect()
-        return r.left >= bounds.left - 1 && r.right <= bounds.right + 1
-      }))
+      const openOnly = page.getByRole('checkbox', { name: '모집 중만' })
+      await openOnly.uncheck()
+      await clearCategory.click()
+      assert.equal(await clearCategory.count(),0)
+      assert.equal(await openCategories.getAttribute('data-active'), 'false')
+      assert.equal(await openOnly.isChecked(),false)
+      assert.equal(await page.getByRole('searchbox').inputValue(),title)
+      assert.equal(await sort.innerText(),'낮은 가격순')
+      await openCategories.click()
+      assert.equal(await picker.getByRole('button', { name: '전체' }).getAttribute('aria-pressed'),'true')
+      await page.keyboard.press('Escape')
     }
     console.log('New categories, automatic suggestions, registration and filtering OK')
     await click('홈')

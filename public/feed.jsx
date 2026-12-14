@@ -177,6 +177,8 @@ function Browse() {
   const { page, posts, me, session } = useApp(),
     [q, setQ] = useScreenValue('query', ''),
     [cat, setC] = useScreenValue('category', '전체'),
+    [pickerOpen, setPickerOpen] = use(false),
+    categoryButton = ref(),
     [sort, setS] = useScreenValue('sort', 'new'),
     [only, toggle] = useScreenValue('open', page !== 'likes'),
     [kind, setK] = useScreenValue('kind', ['food', 'rent'].includes(page) ? page : 'all')
@@ -204,24 +206,35 @@ function Browse() {
   )
   return (
     <>
-      <div className="search">
-        <I n="Search" s={20} />
-        <input
-          placeholder="음식, 물건, 장소 검색"
-          aria-label="음식, 물건, 장소 검색"
-          enterKeyHint="search"
-          type="search"
-          autoFocus={page === 'search' && !q && !session.positions.has(page)}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={e => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-              rememberRecent(session.recent, q.trim())
-              e.currentTarget.blur()
-            }
-          }}
-        />
+      <div className="browse-search">
+        <div className="search">
+          <I n="Search" s={20} />
+          <input
+            placeholder="음식, 물건, 장소 검색"
+            aria-label="음식, 물건, 장소 검색"
+            enterKeyHint="search"
+            type="search"
+            autoFocus={page === 'search' && !q && !session.positions.has(page)}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                rememberRecent(session.recent, q.trim())
+                e.currentTarget.blur()
+              }
+            }}
+          />
+        </div>
+        {cats[kind] && (
+          <button type="button" ref={categoryButton} className="category-toggle"
+            aria-label="카테고리 모두 보기" aria-haspopup="dialog" aria-expanded={pickerOpen}
+            data-active={cat !== '전체'} onClick={() => setPickerOpen(true)}>
+            <I n="LayoutGrid" s={21} />
+          </button>
+        )}
       </div>
+      {pickerOpen && <CategoryPicker kind={kind} value={cat} close={() => setPickerOpen(false)}
+        choose={name => { setC(name); setPickerOpen(false) }} />}
       {page === 'search' && !filtered && <SearchHistory search={setQ}/>}
       {['search', 'likes'].includes(page) && (
         <Tabs
@@ -233,12 +246,17 @@ function Browse() {
           }}
         />
       )}
-      {cats[kind] && <CategoryBar key={kind} kind={kind} value={cat} set={setC} />}
       <div className="heading filters">
         <label className="flex">
           <input type="checkbox" checked={only} onChange={() => toggle(!only)} />
           모집 중만
         </label>
+        {cat !== '전체' && (
+          <button type="button" className="category-clear" aria-label={cat + ' 카테고리 해제'}
+            onClick={() => { setC('전체'); categoryButton.current?.focus({ preventScroll: true }) }}>
+            <span>{cat}<I n="X" s={14} /></span>
+          </button>
+        )}
         <Dropdown
           compact label="정렬" value={sort} onChange={setS}
           options={[['new', '최신순'], ['time', '마감순'], ['price', '낮은 가격순']]}
@@ -255,66 +273,6 @@ function Browse() {
         />
       )}
     </>
-  )
-}
-function CategoryBar({ kind, value, set }) {
-  const [expanded, expand] = use(false)
-  const [pages, setPages] = use(() => [['전체', ...cats[kind]]])
-  const row = ref()
-  React.useLayoutEffect(() => {
-    const strip = row.current
-    const names = ['전체', ...cats[kind]]
-    function fit() {
-      // Let flexbox determine line breaks using the rendered Korean labels.
-      strip.classList.add('measuring')
-      const groups = []
-      let top
-      for (const [index, button] of strip.querySelectorAll('button').entries()) {
-        if (button.offsetTop !== top) {
-          top = button.offsetTop
-          groups.push([])
-        }
-        groups.at(-1).push(names[index])
-      }
-      strip.classList.remove('measuring')
-      // Measuring resets horizontal scroll even if the same labels still fit.
-      setPages(groups)
-    }
-    fit()
-    const observer = new ResizeObserver(fit)
-    observer.observe(strip)
-    document.fonts.addEventListener('loadingdone', fit)
-    return () => {
-      observer.disconnect()
-      document.fonts.removeEventListener('loadingdone', fit)
-    }
-  }, [kind, value])
-  React.useLayoutEffect(() => {
-    if (expanded) return
-    const page = row.current.querySelector('.selected')?.parentElement
-    if (page) row.current.scrollLeft = page.offsetLeft
-  }, [expanded, value, pages])
-  return (
-    <div className="category-bar" role="group" aria-label="카테고리 필터">
-      <div className="tabs" ref={row}>
-        {pages.map(names => (
-          <div className="category-page" key={names[0]}>
-            {names.map(name => (
-              <button key={name} type="button" aria-pressed={value === name}
-                className={value === name ? 'selected' : ''} onClick={() => set(name)}>
-                {name}
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
-      <button type="button" className="category-toggle" aria-expanded={expanded} aria-haspopup="dialog"
-        aria-label="카테고리 모두 보기" onClick={() => expand(true)}>
-        <I n="LayoutGrid" s={19} />
-      </button>
-      {expanded && <CategoryPicker kind={kind} value={value} close={() => expand(false)}
-        choose={name => { set(name); expand(false) }} />}
-    </div>
   )
 }
 function Tabs({ choices, value, set }) {

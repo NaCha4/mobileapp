@@ -90,41 +90,50 @@
 .trade-places [aria-pressed=true] { color: var(--accent); background: var(--tint); }
 .reset-search, .school-address { min-height: 44px; padding-inline: 12px; }
 .school-address { align-self: flex-start; font-size: 14px; background: var(--tint); border-radius: 12px; }
-.category-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px;
-  align-items: center;
-  gap: 9px;
-  margin-block: 16px;
-}
-.category-bar .tabs {
-  position: relative;
-  margin: 0;
-  padding: 0;
-  scroll-padding: 0;
-  scroll-snap-type: x mandatory;
-}
-.category-page {
+.browse-search {
   display: flex;
-  flex: 0 0 100%;
+  gap: 10px;
+  margin-bottom: 7px;
+}
+.browse-search .search {
+  flex: 1;
   min-width: 0;
-  gap: inherit;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
 }
-.category-bar .tabs button {
-  flex: 1 0 auto;
-  padding-inline: 12px;
-  min-height: 44px;
-  white-space: nowrap;
-}
-.category-bar .tabs.measuring { flex-wrap: wrap; }
-.category-bar .measuring .category-page { display: contents; }
-.category-bar .category-page:last-child:not(:first-child) button { flex-grow: 0; }
-.category-bar .tabs button:focus-visible { outline-offset: -4px; }
 .category-toggle {
-  height: 44px;
-  border-radius: 50%;
+  flex: 0 0 48px;
+  border-radius: 13px;
   color: var(--accent);
   background: var(--tint);
+}
+.category-toggle[data-active="true"] {
+  color: white;
+  background: var(--primary);
+}
+.heading.filters {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  column-gap: 12px;
+  margin-bottom: 3px;
+}
+.filters .dropdown { margin-left: auto; }
+.category-clear span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px 0 13px;
+  border-radius: 18px;
+  color: var(--accent);
+  background: var(--tint);
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+@media (max-width: 379px) {
+  .category-clear + .dropdown .dropdown-trigger { padding-inline: 8px; gap: 4px; }
+  .category-clear + .dropdown .dropdown-trigger svg:first-child { display: none; }
+}
+@media (max-width: 359px) {
+  .heading.filters { column-gap: 7px; }
+  .category-clear span { font-size: 13px; padding-inline: 9px; gap: 4px; }
 }

@@ -353,6 +353,11 @@ function App() {
           </div>
         </div>
       </header>
+      {d.postsDenied && (
+        <div className="warning" role="alert">
+          로그인은 완료됐지만 게시글을 읽을 권한이 없어요. 운영자에게 문의해 주세요.
+        </div>
+      )}
       {offline && (
         <button className="warning" onClick={refresh}>
           연결이 끊겼어요. 다시 시도
@@ -367,7 +372,7 @@ function App() {
           screens[page] || <Empty title="글을 찾을 수 없어요" />
         )}
       </main>
-      {d.me?.verified && ['home', 'food', 'rent'].includes(page) && (
+      {d.me?.verified && !d.postsDenied && ['home', 'food', 'rent'].includes(page) && (
         <button className="fab" aria-label="글쓰기" onClick={create}>
           <I n="Plus" s={27} />
           <span>글쓰기</span>

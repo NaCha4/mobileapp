@@ -17,6 +17,13 @@ const { getAuth } = scoped('firebase-admin/auth')
 const { getFirestore } = scoped('firebase-admin/firestore')
 const app = initializeApp({projectId:'demo-erica-share'})
 const db = getFirestore(app), auth = getAuth(app)
+// The emulator normally grants the Admin SDK more access than ericaAi has.
+// Expose only direct document references to NPC transactions, never Query.
+const directDb = {
+  collection: name => ({ doc: id => db.collection(name).doc(id) }),
+  getAll: (...args) => db.getAll(...args),
+  runTransaction: callback => db.runTransaction(callback),
+}
 const server = spawn(process.execPath,['server.mjs'],{
   env:{...process.env,BACKEND:'web',PORT:'4276'},stdio:['ignore','pipe','inherit'],
 })
@@ -25,7 +32,7 @@ const calls = [], errors = []
 const api = aiHandler({
   verify:async token => (await auth.verifyIdToken(token)).uid,
   npc:async(uid,b,reply)=>{
-    try { return await npcAction(db,uid,b,reply) }
+    try { return await npcAction(directDb,uid,b,reply) }
     catch(e) { console.log('NPC action failed',b.action,e.name,e.code || e.status); throw e }
   },
   getKey:()=>'', send:async (_,options)=>{
@@ -96,6 +103,10 @@ try {
   const ua=(await read(a)).u, ub=(await read(b)).u
   assert.equal((await read(a)).posts.filter(p=>p.npc).length,20)
   await Promise.all([join(a,food.id),join(b,food.id)])
+  const index = host => db.doc('npcBoard/'+host+'/private/rooms')
+  assert.deepEqual(new Set((await index(food.host).get()).get('owners')),new Set([ua,ub]))
+  const publicBoard = JSON.stringify((await db.doc('npcBoard/'+food.host).get()).data())
+  assert.ok(!publicBoard.includes(ua) && !publicBoard.includes(ub))
   assert.equal(calls.length,0)
   assert.equal((await board())[0].id,food.id)
   const bid=food.id+'_'+ub
@@ -104,7 +115,8 @@ try {
     const db=getFirestore()
     const denied=async f=>{try{await f()}catch(e){if(e.code==='permission-denied')return}throw Error('NPC access control failed')}
     await denied(()=>getDocs(query(collection(db,'npcTrades'),where('owner','==',id.split('_').slice(1).join('_')))))
-    for(const path of ['npcBoard/npc01','npcTrades/'+id])
+    await denied(()=>getDocs(collection(db,'npcBoard/npc01/private')))
+    for(const path of ['npcBoard/npc01','npcTrades/'+id,'npcBoard/npc01/private/rooms'])
       await denied(()=>writeBatch(db).set(doc(db,path),{stage:'done'}).commit())
   },bid)
   await assert.rejects(npcAction(db,ua,task('accept',{pid:food.id,revision:1})),{status:409})
@@ -118,6 +130,7 @@ try {
   await b.getByText('모집이 마감됐어요.').waitFor()
   assert.equal(await b.getByLabel('메시지 입력').count(),0)
   assert.notEqual((await board())[0].id,food.id)
+  assert.deepEqual((await index(food.host).get()).get('owners'),[])
   await step(a,'모의 결제 · 8,500원')
   await step(a,'음식 수령 확인')
   await button(a,'후기 남기기').waitFor()
@@ -131,6 +144,8 @@ try {
   await sheet.getByLabel('대여료',{exact:true}).fill('4000')
   await button(sheet,'조건 보내기').click()
   await a.getByText(/예산이 조금 넘어요/).waitFor()
+  // Simulate a production negotiation that predates the private index.
+  await index(rent.host).delete()
   await step(a,'거래 수락')
   for (const label of ['모의 입금 확인 · 7,500원','물품 전달 확인','반납 요청','반납 확인','모의 보증금 반환 · 5,000원']) await step(a,label)
   await button(a,'후기 남기기').waitFor()
@@ -141,7 +156,7 @@ try {
   assert.deepEqual(errors,[])
   console.log('NPC counteroffer, rental through deposit return and reload OK')
   const id=posts[2].id
-  const action=(u,a,rev,extra={})=>npcAction(db,u,task(a,{pid:id,revision:rev,...extra}),async()=>({text:'좋아요',ready:true}))
+  const action=(u,a,rev,extra={})=>npcAction(directDb,u,task(a,{pid:id,revision:rev,...extra}),async()=>({text:'좋아요',ready:true}))
   for (const u of [ua,ub]) {
     await action(u,'join',0)
     await action(u,'chat',1,{text:'거래할게요'})

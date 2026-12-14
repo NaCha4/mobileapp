@@ -8,6 +8,13 @@ const check = (ok, status = 400) => {
 const text = (s, max) => typeof s === 'string' && s.trim().length && s.length <= max
 const amount = n => Number.isSafeInteger(n) && n >= 0 && n <= 1000000
 const finished = p => ['cancel', 'done'].includes(p.stage)
+// Private subdocuments are never returned with the member-visible board.
+const roomIndex = slotRef => slotRef.collection('private').doc('rooms')
+function replaceSlot(tx, ref, now, previous) {
+  const next = nextSlot(ref.id, now, previous)
+  tx.set(ref, next)
+  tx.set(roomIndex(ref), { pid: next.post.id, owners: [] })
+}
 const messages = {
   pay: '두 명이 모였어요. 거래 진행에서 모의 정산을 확인해 주세요.',
   pickup: '모의 주문이 끝났어요. 수령 확인을 누르면 반띵이 완료돼요.',
@@ -151,7 +158,7 @@ export async function npcAction(db, uid, body, respond) {
       const now = Date.now()
       for (const row of rows) {
         const slot = row.data()
-        if (!slot || slot.post.at <= now) tx.set(row.ref, nextSlot(row.id, now, slot))
+        if (!slot || slot.post.at <= now) replaceSlot(tx, row.ref, now, slot)
       }
     })
     return { ok: true }
@@ -161,6 +168,7 @@ export async function npcAction(db, uid, body, respond) {
   const trades = db.collection('npcTrades')
   const ref = trades.doc(pid + '_' + uid)
   const slotRef = slots.doc(host)
+  const index = roomIndex(slotRef)
   function available(slot) {
     check(slot?.post.id === pid && slot.post.at > Date.now(),409)
   }
@@ -181,9 +189,11 @@ export async function npcAction(db, uid, body, respond) {
   return db.runTransaction(async tx => {
     if (action === 'join') {
       const limit = db.collection('npcLimits').doc(uid)
-      const [slotDoc, quota, prefs, existing] = await tx.getAll(slotRef, limit, db.collection('people').doc(uid),ref)
+      const [slotDoc, quota, prefs, existing, rooms] = await tx.getAll(slotRef, limit, db.collection('people').doc(uid), ref, index)
       const slot = slotDoc.data(), now = Date.now()
       available(slot)
+      const owners = rooms.get('pid') === pid ? rooms.get('owners') : []
+      if (!owners.includes(uid)) tx.set(index, { pid, owners: [...owners, uid] })
       if (existing.exists) return { deal: requireOwner(existing.data()) }
       check(body.revision === 0)
       check((slot.inquiries || 0) < 100,429)
@@ -214,10 +224,17 @@ export async function npcAction(db, uid, body, respond) {
       available(slot)
       if (action === 'accept') {
         check(deal.post.talked && deal.post.suggestion && body.revision === deal.post.revision,409)
-        // Append without reading the contents of anybody else's private chat.
-        const others = await tx.get(trades.where('pid','==',pid).select('owner','lastAt'))
-        for (const doc of others.docs) {
-          if (doc.id === ref.id) continue
+        // The production identity can batch-get known documents but cannot
+        // list a collection. A sole pre-index caller already owns the only room.
+        const rooms = await tx.get(index)
+        const owners = new Set(rooms.get('pid') === pid ? rooms.get('owners') : [])
+        owners.add(uid)
+        check(owners.size === slot.inquiries, 409)
+        owners.delete(uid)
+        const refs = [...owners].map(owner => trades.doc(pid + '_' + owner))
+        const others = refs.length ? await tx.getAll(...refs, {fieldMask:['owner','lastAt']}) : []
+        for (const doc of others) {
+          check(doc.exists && doc.id === pid + '_' + doc.get('owner'), 409)
           const room = slot.post.kind === 'rent' ? doc.get('owner') : ''
           const lastAt = Math.max(Date.now(), (doc.get('lastAt') || 0) + 1)
           const closing = message(pid,host,host,room,closingLine(host),lastAt,
@@ -225,7 +242,7 @@ export async function npcAction(db, uid, body, respond) {
           tx.update(doc.ref,{ 'post.stage':'cancel', 'post.lost':true, 'post.revision':FieldValue.increment(1),
             'post.suggestion':FieldValue.delete(), history:FieldValue.arrayUnion(closing), lastAt })
         }
-        tx.set(slotRef,nextSlot(host,Date.now(),slot))
+        replaceSlot(tx,slotRef,Date.now(),slot)
       }
     }
     move(deal,body,reply)

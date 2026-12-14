@@ -53,6 +53,8 @@
 
 ## 발표용 배포와 종료
 
-공개 로그인 함수는 `functions:otp:emailOtp` 하나입니다. 승인된 배포에서만 이 대상을 지정합니다. 운영 프로젝트는 `mobileapp-5651a`입니다. Firebase Auth의 이메일 링크 제공자와 GitHub Pages 승인 도메인은 OTP 검증 뒤 Firebase 세션을 만드는 데 필요합니다. 함수에는 키 파일 없이 전용 실행 계정을 연결합니다. Firestore 문서 권한은 컬렉션 하나에만 한정되지 않으므로 서버에 사용자 지정 경로를 허용하지 않습니다.
+공개 로그인 함수는 `functions:otp:emailOtp` 하나입니다. 승인된 배포에서만 이 대상을 지정합니다. 운영 프로젝트는 `mobileapp-5651a`입니다. OTP 검증 뒤 Firebase 세션을 만들려면 Firebase Auth의 이메일 링크 제공자와 승인 도메인 `ericashare.site`가 필요합니다. 함수에는 키 파일 없이 전용 실행 계정을 연결합니다. Firestore 문서 권한은 컬렉션 하나에만 한정되지 않으므로 서버에 사용자 지정 경로를 허용하지 않습니다.
+
+GitHub Pages는 `www.ericashare.site`와 기존 사이트를 `https://ericashare.site/`로 연결합니다. OTP와 AI 함수의 CORS 허용 목록은 `functions/web-origins.mjs`에서 관리합니다. 이전에 열어 둔 페이지를 위해 기존 `https://nacha4.github.io`도 유지합니다.
 
 발표가 끝나면 발송용 Google 앱 비밀번호를 취소합니다. 별도 승인 후 함수와 사용하지 않는 비밀값, 전용 권한, 빌드 이미지, 공개 사이트를 정리합니다. Firestore 문서와 계정 삭제에는 별도 데이터 삭제 승인이 필요합니다. `purgeAt`이 있어도 TTL 정책을 켜지 않으면 자동 삭제되지 않습니다.

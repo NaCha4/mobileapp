@@ -8,9 +8,9 @@ import { chatSource } from './ai-chat.mjs'
 import nodemailer from 'nodemailer'
 import { otpEmail } from './otp-email.mjs'
 import { createOtp, otpHandler } from './otp.mjs'
+import { siteUrl, webOrigins } from './web-origins.mjs'
 
 const settings = defineJsonSecret('ERICA_OTP_CONFIG')
-const origin = 'https://nacha4.github.io'
 const app = initializeApp()
 const aiKey = defineSecret('OPENAI_API_KEY')
 export const ericaAi = onRequest({
@@ -53,10 +53,10 @@ function buildHandler() {
       ...otpEmail(code),
     }),
     issueLink: (address) => getAuth(app).generateSignInWithEmailLink(address, {
-      url: origin + '/mobileapp/', handleCodeInApp: true,
+      url: siteUrl, handleCodeInApp: true,
     }),
   })
-  return otpHandler(origin, verify, '/')
+  return otpHandler(webOrigins, verify, '/')
 }
 
 export const emailOtp = onRequest({

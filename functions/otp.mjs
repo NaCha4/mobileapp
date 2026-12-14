@@ -62,12 +62,15 @@ export function createOtp({ db, key, send, issueLink, now = Date.now }) {
   }
 }
 
-export function otpHandler(origin, verify, path = '/otp') {
+export function otpHandler(origins, verify, path = '/otp') {
+  const allowed = new Set(Array.isArray(origins) ? origins : [origins])
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Type', 'application/json')
     res.setHeader('X-Content-Type-Options', 'nosniff')
-    if (req.url !== path || req.headers.origin !== origin) return res.writeHead(403).end()
+    const origin = req.headers.origin
+    res.setHeader('Vary', 'Origin')
+    if (req.url !== path || !allowed.has(origin)) return res.writeHead(403).end()
     res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Access-Control-Allow-Methods', 'POST')
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type')

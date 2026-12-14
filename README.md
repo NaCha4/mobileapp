@@ -18,7 +18,7 @@ Node.js 24 환경에서 `node server.mjs`를 실행하고 [앱](http://127.0.0.1
 
 프로필을 처음 만들 때 AI 기능 및 글쓰기 이용약관을 안내합니다. 주문 사진 AI 인식은 별도 설정 없이 사진을 선택할 때 시작합니다.
 
-`main`에 푸시하면 [GitHub Actions](.github/workflows/pages.yml)가 `public/`의 정적 파일만 [GitHub Pages](https://nacha4.github.io/mobileapp/)에 게시합니다. 서버 코드와 Firebase 함수·규칙은 이 워크플로에서 배포하지 않습니다.
+`main`에 푸시하면 [GitHub Actions](.github/workflows/pages.yml)가 `public/`의 정적 파일만 [에리카쉐어](https://ericashare.site/)에 게시합니다. 서버 코드와 Firebase 함수·규칙은 이 워크플로에서 배포하지 않습니다.
 
 `public/otp-config.js`는 서울 리전의 Firebase Functions `emailOtp`를 가리킵니다. 빈 문자열로 설정하면 기존 이메일 링크로 로그인하며 다른 브라우저에서 링크를 열면 이메일을 다시 묻습니다. 이미 발송한 로그인 링크는 OTP 화면 배포 후에도 처리합니다.
 

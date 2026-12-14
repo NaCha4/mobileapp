@@ -1,3 +1,5 @@
+import { webOrigins } from './web-origins.mjs'
+
 // The client chooses an operation, never instructions, model, tools or conversation history.
 const string = { type: ['string', 'null'] }, number = { type: ['integer', 'null'] }
 const fields = { items: string, place: string, at: string, end: string, price: number, deposit: number }
@@ -189,8 +191,10 @@ export function aiHandler({ verify, getKey, readChat, send = fetch, now = Date.n
   const users = new Map(), hourly = new Map()
   return async (req, res) => {
     res.set('Cache-Control', 'no-store')
-    if (req.get('origin') !== 'https://nacha4.github.io') return res.sendStatus(403)
-    res.set('Access-Control-Allow-Origin', 'https://nacha4.github.io')
+    const origin = req.get('origin')
+    res.set('Vary', 'Origin')
+    if (!webOrigins.includes(origin)) return res.sendStatus(403)
+    res.set('Access-Control-Allow-Origin', origin)
     res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type')
     res.set('Access-Control-Allow-Methods', 'HEAD, POST, OPTIONS')
     if (req.method === 'OPTIONS' || req.method === 'HEAD') return res.status(204).end()

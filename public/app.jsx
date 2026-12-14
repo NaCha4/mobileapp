@@ -51,7 +51,7 @@ function Detail() {
   const role = users[p.host]
   const join = async () => {
     const ok = await run('join', {}, food ? '파티에 참여했어요.' : '대여 의사를 전달했어요.')
-    if (ok && !food) chat(u)
+    if (ok) chat(food ? '' : u)
   }
   return (
     <div className="narrow stack">
@@ -309,7 +309,17 @@ function Progress() {
           {p.at < Date.now() && (
             <b className="red">예정 시간이 지났어요. 상대방과 진행 여부를 확인하세요.</b>
           )}
-          <b>{p.account}</b>
+          <div className="flex">
+            <b>{p.account}</b>
+            <button type="button" className="end accent copy-account" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(p.account)
+                say('계좌를 복사했어요.')
+              } catch {
+                say('계좌를 길게 눌러 복사해 주세요.')
+              }
+            }}>계좌 복사</button>
+          </div>
           <p>{money(amount)} · 앱 밖에서 직접 송금해 주세요. 송금 표시만으로 돈이 이체되지 않아요.</p>
           {payer
             ? p.paid[u]
@@ -574,6 +584,9 @@ function Sheet({ type: t }) {
                   name="actual"
                   defaultValue={p.subtotal + p.delivery - p.discount}
                 />
+                <label>배달 예정 시간 (선택)
+                  <input name="eta" maxLength={40} placeholder="예) 오후 6시 30분" />
+                </label>
                 <Upload onFile={set} />
                 {image && <img className="proof" src={image} />}
                 <Privacy />
@@ -908,68 +921,25 @@ function Activity() {
       </button>
       <Tabs choices={{ now: '진행 중', done: '종료' }} value={tab} set={set} />
       {list.map((x) => (
-        <Row
-          key={x.id}
-          x={x}
-          hint={
-            x.host === u
-              ? x.kind === 'food'
-                ? '파티장'
-                : '요청자'
-              : x.kind === 'food'
-                ? '파티원'
-                : x.members.includes(u)
-                  ? '물건 소유자'
-                  : '대여 문의'
-          }
-        />
-      ))}
-      {!list.length && <Empty title="거래 내역이 없어요" sub="참여한 반띵과 대여가 여기에 모여요." />}
-    </div>
-  )
-}
-function Chat() {
-  const { p, u, room, users, run, messages } = useApp(),
-    [text, set] = use(''),
-    last = ref()
-  const list = messages.filter((m) => m.pid === p.id && m.room === (room || ''))
-  effect(() => {
-    last.current?.scrollIntoView({ block: 'end' })
-  }, [list.length])
-  return (
-    <div className="narrow stack">
-      <button className="strip" onClick={() => go('detail/' + p.id)}>
-        {p.title}
-        <span>{status(p)}</span>
-      </button>
-      {p.account && <small>입금 계좌 · {p.account}</small>}
-      {list.length === 0 && <Empty title="대화를 시작해 보세요" icon="MessageCircle" />}
-      {list.map((m) => (
-        <div className={'bubble ' + (u === m.from ? 'mine' : '')} key={m.id}>
-          <small>
-            {users[m.from].name} · {date(m.at)}
-          </small>
-          <p>{m.text}</p>
+        <div key={x.id}>
+          <Row
+            x={x}
+            hint={
+              x.host === u
+                ? x.kind === 'food'
+                  ? '파티장'
+                  : '요청자'
+                : x.kind === 'food'
+                  ? '파티원'
+                  : x.members.includes(u)
+                    ? '물건 소유자'
+                    : '대여 문의'
+            }
+          />
+          <ActivityChat post={x} />
         </div>
       ))}
-      <div ref={last} />
-      <form
-        className="dock"
-        onSubmit={async (e) => {
-          e.preventDefault()
-          if (text.trim() && (await run('chat', { text, room }))) set('')
-        }}
-      >
-        <input
-          value={text}
-          placeholder="메시지 입력"
-          maxLength={600}
-          onChange={(e) => set(e.target.value)}
-        />
-        <Btn type="submit" aria-label="보내기">
-          <I n="Send" />
-        </Btn>
-      </form>
+      {!list.length && <Empty title="거래 내역이 없어요" sub="참여한 반띵과 대여가 여기에 모여요." />}
     </div>
   )
 }
@@ -1306,7 +1276,7 @@ function Settings() {
             새 알림 배지
             <i className="switch-track end" aria-hidden="true" />
           </button>
-          <small className="badge-help">이 기기에서 읽지 않은 알림을 종 아이콘에 표시해요.</small>
+          <small className="badge-help">이 기기에서 새 알림과 읽지 않은 채팅 수를 표시해요.</small>
         </section>
       )}
       {admin && (
@@ -1354,7 +1324,7 @@ function Settings() {
   )
 }
 function Alerts() {
-  const { alerts, act, posts, u } = useApp()
+  const { alerts, act, posts, chats } = useApp()
   effect(() => {
     act('seen')
   }, [alerts.length])
@@ -1363,8 +1333,9 @@ function Alerts() {
       {alerts.length === 0 && <Empty title="새 알림이 없어요" icon="Bell" />}
       {alerts.map((a) => {
         const x = posts.find((p) => p.id === a.pid)
+          const chat = chats.find((c) => c.pid === a.pid && c.room === a.room)
         return (
-          <button className="line" key={a.id} onClick={() => go(x ? 'detail/' + x.id : 'profile')}>
+            <button className="line" key={a.id} onClick={() => chat ? openChat(chat) : go(x ? 'detail/' + x.id : 'profile')}>
             <span>
               {a.text}
               <div className="meta">{date(a.at)}</div>

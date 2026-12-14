@@ -1,0 +1,195 @@
+const openChat = (chat) => go('chat/' + chat.pid + '/' + chat.room)
+const chatPeer = (chat, p, u) => p.host === u ? chat.room : p.host
+const chatTitle = (chat, p, { u, users }) => chat.room
+  ? users[chatPeer(chat, p, u)]?.name || '대여 문의'
+  : p.title + ' · ' + p.members.length + '명'
+const chatStatus = (c, p) => c.room && c.closed && p.members[1] !== c.room
+  ? '문의 종료' : c.room && p.stage === 'open' ? '대여 문의' : status(p)
+
+function chatText(m, p, users) {
+  if (!m) return p.kind === 'food' ? '파티원과 대화를 시작해 보세요.' : '대여 조건을 이야기해 보세요.'
+  const name = users[m.from]?.name || '한양인'
+  switch (m.event) {
+    case 'join':
+      if (m.room) return name + '님이 대여를 제안했어요.'
+      return name + '님이 참여했어요.' + (m.stage === 'pay' ? ' 모두 모였어요. 입금을 진행해 주세요.' : '')
+    case 'choose': return '거래 상대가 정해졌어요. 대여 조건을 확인해 주세요.'
+    case 'received': return '모두 입금했어요. 파티장이 주문할 차례예요.'
+    case 'order': return '주문이 인증됐어요.' + (m.eta ? ' 배달 예정 · ' + m.eta : '')
+    case 'pickup': return '수령 안내' + (p.notice ? ' · ' + p.notice : '가 도착했어요.')
+    default: return m.text
+  }
+}
+
+function ChatBadge({ count }) {
+  if (!count) return null
+  return <span className="chat-count" aria-label={'안 읽은 메시지 ' + count + '개'}>{count > 99 ? '99+' : count}</span>
+}
+function ActivityChat({ post }) {
+  const { chats } = useApp()
+  const rooms = chats.filter((c) => c.pid === post.id)
+  if (!rooms.length) return null
+  const active = rooms.filter((c) => !c.closed)
+  const direct = rooms.length === 1 ? rooms[0] : active.length === 1 ? active[0] : null
+  return (
+    <button className="activity-chat flex" onClick={() => direct ? openChat(direct) : go('chats/' + post.id)}>
+      <I n="MessageCircle" s={17} />
+      {direct ? (direct.room ? '거래 채팅' : '파티 채팅') : '문의 채팅 ' + rooms.length + '개'}
+      <ChatBadge count={direct ? direct.unread : rooms.reduce((n, c) => n + c.unread, 0)} />
+    </button>
+  )
+}
+
+function Inbox() {
+  const data = useApp()
+  const { posts, pid, chats, users, u, chatUnavailable = [] } = data
+  const [query, search] = use(''), [kind, filter] = use('all'), [archive, toggle] = use(false)
+  const byId = new Map(posts.map((p) => [p.id, p]))
+  const matching = chats.filter((c) => {
+    const p = byId.get(c.pid)
+    if (!p || (pid && pid !== c.pid) || (kind !== 'all' && p.kind !== kind)) return false
+    const names = c.room ? chatTitle(c, p, data) : p.members.map((id) => users[id]?.name).join(' ')
+    return (p.title + ' ' + names).toLowerCase().includes(query.trim().toLowerCase())
+  })
+  const active = matching.filter((c) => !c.closed)
+  const closed = matching.filter((c) => c.closed)
+  const list = archive ? closed : active
+  return (
+    <div className="narrow inbox">
+      <div className="search">
+        <I n="Search" s={20} />
+        <input type="search" aria-label="채팅 검색" placeholder="거래 제목, 닉네임 검색"
+          value={query} onChange={(e) => search(e.target.value)} />
+      </div>
+      <Tabs choices={{ all: '전체', food: '반띵', rent: '대여' }} value={kind} set={filter} />
+      {archive && <button className="archive-link flex" onClick={() => toggle(false)}>
+        <I n="ChevronLeft" s={17} /> 진행 중인 채팅
+      </button>}
+      {list.map((c) => {
+        const p = byId.get(c.pid)
+        const peer = users[chatPeer(c, p, u)]
+        return (
+          <button key={c.id} className="chat-row" onClick={() => openChat(c)}>
+            {c.room && peer ? <Avatar user={peer} /> : <Picture x={p} />}
+            <span className="grow">
+              <span className="flex">
+                <b>{chatTitle(c, p, data)}</b>
+                <small className="end">{date(c.at).replace('오늘 ', '')}</small>
+              </span>
+              <span className="flex">
+                <span className="preview">{chatUnavailable.includes(c.id) ? '대화를 불러오지 못했어요.' : chatText(c.last, p, users)}</span>
+                <ChatBadge count={c.unread} />
+              </span>
+              <span className="chat-caption"><strong>{c.room ? '대여' : '반띵'}</strong>
+                {c.room ? p.title + ' · ' : ''}{chatStatus(c, p)}
+              </span>
+            </span>
+          </button>
+        )
+      })}
+      {!list.length && <Empty icon="MessageCircle"
+        title={query ? '검색 결과가 없어요' : archive ? '종료된 채팅이 없어요' : '진행 중인 채팅이 없어요'}
+        sub={!query && !archive ? '반띵에 참여하거나 대여를 제안하면 채팅이 시작돼요.' : ''} />}
+      {!archive && closed.length > 0 && (
+        <button className="archive-link flex" onClick={() => toggle(true)}>
+          <I n="Archive" s={18} /> 종료된 채팅 {closed.length}
+          <ChatBadge count={closed.reduce((n, c) => n + c.unread, 0)} />
+          <I n="ChevronRight" s={17} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function ChatDeal({ chat }) {
+  const { p, users, u, show } = useApp()
+  const [expanded, toggle] = use(false)
+  const inquiry = chat.room && p.stage === 'open'
+  const choose = inquiry && u === p.host && left(p) > 0
+  return (
+    <div className="chat-deal">
+      <div className="flex">
+        <button className="flex grow" onClick={() => go('detail/' + p.id)}>
+          <Picture x={p} />
+          <span className="grow">
+            <b>{p.title}</b>
+            <small>{chatStatus(chat, p)} · {chat.room ? '대여료 ' : '1인 '}{money(p.price)}</small>
+          </span>
+        </button>
+        {choose && <button className="deal-toggle" onClick={() => show({
+          action: 'choose', target: chat.room, title: users[chat.room].name + '님을 선택할까요?',
+          text: '다른 분과의 문의는 종료돼요.',
+        })}>상대 선택</button>}
+        {!chat.closed && !inquiry && (
+          <button className="deal-toggle flex" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
+            {expanded ? '접기' : '거래 진행'}<I n={expanded ? 'ChevronUp' : 'ChevronDown'} s={16} />
+          </button>
+        )}
+      </div>
+      {expanded && !chat.closed && !inquiry && (
+        <div className="chat-progress">
+          <Progress />
+          {p.proof && <details><summary>주문 인증 보기</summary><Proof pid={p.id} /></details>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Chat({ chat }) {
+  const { p, u, users, run, messages, me, chatUnavailable = [] } = useApp()
+  const [text, set] = use(''), [sending, wait] = use(false)
+  const last = ref()
+  const list = messages.filter((m) => m.pid === p.id && m.room === chat.room)
+  const latest = list.at(-1)
+  const blocked = (chat.room ? [chatPeer(chat, p, u)] : p.members).some((id) => me.blocked.includes(id))
+  effect(() => {
+    if (!latest) return
+    function read() {
+      if (document.hidden) return
+      last.current?.scrollIntoView({ block: 'end' })
+      if (latest.at <= chat.seen) return
+      // A receipt should never dismiss a transaction sheet or lock the send button.
+      request({ action: 'readChat', pid: p.id, room: chat.room, mid: latest.id })
+        .then(() => window.dispatchEvent(new Event('firebase-data')))
+        .catch(() => {}) // The room may have changed before the receipt reached the server.
+    }
+    const frame = requestAnimationFrame(read)
+    document.addEventListener('visibilitychange', read)
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('visibilitychange', read)
+    }
+  }, [latest?.id, chat.seen])
+  if (chatUnavailable.includes(chat.id)) return <Empty title="대화를 불러올 수 없어요" icon="Lock" />
+  return (
+    <div className="narrow stack conversation">
+      <ChatDeal chat={chat} />
+      {!list.length && <Empty title="대화를 시작해 보세요" icon="MessageCircle" />}
+      {list.map((m) => m.event ? (
+        <p className="chat-event" key={m.id}>{chatText(m, p, users)}</p>
+      ) : (
+        <div className={'bubble ' + (u === m.from ? 'mine' : '')} key={m.id}>
+          <small>{users[m.from]?.name} · {date(m.at)}</small>
+          <p>{m.text}</p>
+        </div>
+      ))}
+      <div ref={last} className="chat-end" />
+      {chat.closed || blocked ? (
+        <div className="dock chat-closed">{chat.closed ? '종료된 채팅이에요.' : '차단한 사용자와는 대화할 수 없어요.'}</div>
+      ) : (
+        <form className="dock" onSubmit={async (e) => {
+          e.preventDefault()
+          if (!text.trim() || sending) return
+          wait(true)
+          const sent = await run('chat', { text, room: chat.room })
+          if (sent) set((current) => current === text ? '' : current)
+          wait(false)
+        }}>
+          <input value={text} placeholder="메시지 입력" maxLength={600} onChange={(e) => set(e.target.value)} />
+          <Btn type="submit" aria-label="보내기" disabled={sending || !text.trim()}><I n="Send" /></Btn>
+        </form>
+      )}
+    </div>
+  )
+}

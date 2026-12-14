@@ -1,6 +1,6 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
-import { transactionModel } from './domain.js'
+import { transactionModel, roomId, roomKeys } from './domain.js'
 import {
   initializeApp,
   getAuth,
@@ -92,6 +92,14 @@ function watch(key, target) {
         refresh()
       },
       (error) => {
+        if (key.startsWith('room/') && error.code === 'permission-denied') {
+          // A leave or a revocation can reach this listener before the post snapshot.
+          w.data = []
+          w.denied = true
+          resolve()
+          refresh()
+          return
+        }
         // A rejected listing subscription must not block account access or retry every 4s.
         if (key === 'posts' && error.code === 'permission-denied') {
           w.data = []
@@ -208,6 +216,7 @@ async function read() {
   await Promise.all([
     watch('profiles', group('profiles')),
     watch('posts', group('posts')),
+    watch('reads', group('people', u, 'chatReads')),
     watch('alerts', query(group('alerts'), where('to', '==', u))),
     watch(
       staff ? 'staffReports' : 'reports',
@@ -234,6 +243,9 @@ async function read() {
   )
   const [screen, pid, key] = location.hash.slice(1).split('/')
   const active = new Set()
+  me.chatReads = Object.fromEntries((value('reads') || []).map((r) => [r.id, r.at]))
+  state.previews = []
+  state.chatUnavailable = []
   for (const p of state.posts) {
     p.paid = {}
     const member = p.members.includes(u)
@@ -243,14 +255,21 @@ async function read() {
       await watch(ref, secret(pid))
       Object.assign(p, structuredClone(value(ref) || {}))
     }
-    if (screen === 'chat' && p.id === pid && !p.deleted) {
-      const can = p.kind === 'food' ? member : p.offers.includes(key) && (u === p.host || u === key)
-      if (can) {
-        const ref = 'room/' + pid + '/' + (key || 'party')
-        active.add(ref)
-        await watch(ref, room(pid, p.kind === 'food' ? '' : key))
-        state.messages = [...(value(ref) || [])].sort((a, b) => a.at - b.at)
-      }
+    for (const k of roomKeys(p, u)) {
+      const id = roomId(p.id, k)
+      const open = screen === 'chat' && p.id === pid && (key || '') === k
+      // Inactive rooms only need the last read message and newer arrivals.
+      const since = open ? 0 : me.chatReads[id] || 0
+      const ref = 'room/' + id + '/' + since
+      active.add(ref)
+      const messages = room(p.id, k)
+      const loading = watch(ref, since ? query(messages, where('at', '>=', since)) : messages)
+      if (open) await loading
+      else loading.catch(refresh)
+      if (watched.get(ref)?.denied) state.chatUnavailable.push(id)
+      const rows = value(ref) || []
+      for (const m of rows) state.previews.push(m)
+      if (open) state.messages = [...rows].sort((a, b) => a.at - b.at)
     }
     if (member && !['done', 'cancel'].includes(p.stage)) {
       const when = p.stage === 'using' ? p.end : p.at
@@ -308,8 +327,12 @@ async function apply(state, u, b) {
       })
     }
   }
-  const n = state.alerts.length
+  const n = state.alerts.length, count = state.messages.length
   const created = model(state, storeProof, a === 'create' ? b.key : null).change(u, b)
+  if (state.messages.length > count) {
+    const m = state.messages.at(-1)
+    toWrite.set(doc(room(m.pid, m.room), m.id), m)
+  }
   if (['seen', 'like', 'block'].includes(a)) {
     const field = { seen: 'seen', like: 'likes', block: 'blocked' }[a]
     toWrite.update(path('people', u), { [field]: state.users[u][field] })
@@ -323,10 +346,11 @@ async function apply(state, u, b) {
     toWrite.set(path('reports', r.id), r)
   } else if (a === 'resolve') {
     toWrite.update(path('reports', b.rid), { result: state.reports.find((x) => x.id === b.rid).result })
-  } else if (a === 'chat') {
-    const m = state.messages.at(-1)
-    toWrite.set(doc(room(m.pid, m.room), m.id), m)
-  } else {
+  } else if (a === 'readChat') {
+    const { pid, room: key, mid } = b
+    const id = roomId(pid, key)
+    toWrite.set(path('people', u, 'chatReads', id), { pid, room: key, mid, at: state.users[u].chatReads[id] })
+  } else if (a !== 'chat') {
     const p = state.posts.find((x) => x.id === (created || b.pid))
     const [listing, data] = split(p)
     const update = { ...listing, action: a, actor: u, target: b.target || '' }
@@ -370,7 +394,7 @@ async function perform(body) {
   const created = body ? await apply(state, u, body) : undefined
   const data = body ? await read() : state
   if (!data || current !== u) return blank()
-  return { ...model(data).view(u), backend: 'web', postsDenied: data.postsDenied, created }
+  return { ...model(data).view(u), backend: 'web', postsDenied: data.postsDenied, chatUnavailable: data.chatUnavailable, created }
 }
 let pending = Promise.resolve()
 export function request(body) {

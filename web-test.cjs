@@ -290,7 +290,9 @@ let otpServer, app
     await b.page.goto(origin + '/#food')
     const search = b.page.getByRole('searchbox')
     await search.fill(tag)
-    await b.page.waitForFunction(() => document.querySelectorAll('.row').length === 2)
+    await b.page.waitForFunction(() => document.querySelectorAll('.row').length === 2, null, {
+      polling: 200, timeout: 14000,
+    })
     const first = b.page.locator('.row h3').first()
     const sort = b.page.getByRole('combobox', { name: '정렬' })
     await sort.click()
@@ -325,9 +327,18 @@ let otpServer, app
     await f(b, 'like')
     assert.ok((await b.request()).me.likes.includes(f.pid))
     await f(b, 'join')
-    await a.page.goto(origin + '/#chat/' + f.pid + '/')
+    await a.page.goto(origin + '/#chats')
     await f(b, 'chat', { text: '안녕하세요' })
+    await a.page.locator('nav .chat-count').filter({ hasText: '1' }).waitFor()
+    await a.page.locator('.chat-row').filter({ hasText: '안녕하세요' }).click()
     await a.page.locator('.bubble p').filter({ hasText: '안녕하세요' }).first().waitFor()
+    await a.page.locator('nav .chat-count').waitFor({ state: 'detached' })
+    await a.page.getByRole('button', { name: '거래 진행' }).click()
+    await a.page.getByRole('button', { name: '계좌 복사' }).waitFor()
+    await a.page.goto(origin + '/#chats')
+    await a.page.reload()
+    await a.page.locator('.chat-row').filter({ hasText: '안녕하세요' }).waitFor()
+    assert.equal(await a.page.locator('nav .chat-count').count(), 0)
     assert.ok((await a.request()).alerts.some((x) => x.pid === f.pid && x.text.includes('메시지')))
     await a.page.goto(origin + '/#detail/' + f.pid)
     await assert.rejects(() => f(b, 'sent', { amount: 1 }), /금액/)
@@ -337,12 +348,19 @@ let otpServer, app
     const image =
       'data:image/jpeg;base64,' +
       require('fs').readFileSync('public/photos/pizza.jpg').toString('base64')
-    await f(a, 'order', { actual: 16000, image })
+    await f(a, 'order', { actual: 16000, image, eta: '오후 6시' })
     await b.page.locator('img.proof').waitFor({ state: 'attached' })
     await b.page.waitForFunction(() => document.querySelector('img.proof')?.naturalWidth > 0)
     await f(a, 'pickup', { notice: '수령해주세요' })
     await f(b, 'confirm')
     await f(a, 'confirm')
+    await b.page.goto(origin + '/#chats')
+    await b.page.getByRole('button', { name: /종료된 채팅/ }).click()
+    await b.page.locator('.chat-row').filter({ hasText: tag + ' 피자' }).click()
+    await b.page.getByText('종료된 채팅이에요.').waitFor()
+    await b.page.locator('.chat-event').filter({ hasText: '오후 6시' }).waitFor()
+    assert.equal(await b.page.getByPlaceholder('메시지 입력').count(), 0)
+    await assert.rejects(() => f(b, 'chat', { text: '종료 후' }), /종료/)
     await f(a, 'review', { target: b.u, stars: 5, text: '좋아요' })
     assert.equal((await b.request()).users[b.u].score, '5.0')
     await a.page.goto(origin + '/#profile/' + b.u)
@@ -443,17 +461,48 @@ let otpServer, app
     await c.page.goto(origin + '/#chat/' + inquiries.pid + '/' + c.u)
     await c.request({ action: 'chat', pid: inquiries.pid, room: c.u, text: '문의 B' })
     await c.page.getByText('문의 B', { exact: true }).waitFor()
+    assert.ok(!(await c.request()).chats.some((x) => x.pid === inquiries.pid && x.room === b.u))
     assert.equal(
       (await c.request()).messages.some((m) => m.text === '문의 A'),
       false,
     )
-    await a.page.goto(origin + '/#chat/' + inquiries.pid + '/' + b.u)
+    await a.page.goto(origin + '/#chats')
+    await a.page.getByLabel('채팅 검색').fill(tag + ' 문의')
+    await a.page.locator('.chat-row').filter({ hasText: '문의 B' }).waitFor()
+    await a.page.locator('.chat-row').filter({ hasText: '문의 A' }).click()
     await a.page.getByText('문의 A', { exact: true }).waitFor()
     assert.equal(
       (await a.request()).messages.some((m) => m.text === '문의 B'),
       false,
     )
-    console.log('대여 다중 문의 채팅 분리 OK')
+    await a.page.getByRole('button', { name: '상대 선택' }).click()
+    await a.page.getByRole('button', { name: '확인', exact: true }).click()
+    await c.page.getByText('종료된 채팅이에요.').waitFor()
+    await a.page.getByRole('button', { name: '거래 진행' }).click()
+    await a.page.getByRole('button', { name: '조건 제안·수정' }).waitFor()
+    await assert.rejects(() => c.request({ action: 'chat', pid: inquiries.pid, room: c.u, text: '종료 후' }), /종료/)
+    // Bypass the UI and transaction model to check the actual Firestore boundary.
+    await c.page.evaluate(async ({ pid, host, own, other }) => {
+      const { getFirestore, getDocs, getDoc, collection, doc, setDoc } = await import('/vendor/firebase.js')
+      const db = getFirestore()
+      const messages = (key) => collection(db, 'posts', pid, 'rooms', key, 'messages')
+      const denied = async (operation) => {
+        try {
+          await operation()
+          throw Error('unexpected chat access')
+        } catch (e) {
+          if (e.code !== 'permission-denied') throw e
+        }
+      }
+      await denied(() => getDocs(messages(other)))
+      await denied(() => getDoc(doc(db, 'people', host, 'chatReads', pid + ':' + other)))
+      const msg = { id: 'forbidden', host, pid, from: own, room: own, at: Date.now(), text: 'test' }
+      await denied(() => setDoc(doc(messages(own), msg.id), msg))
+      await denied(() => setDoc(doc(messages(other), msg.id), { ...msg, room: other }))
+      await denied(() => setDoc(doc(db, 'people', own, 'chatReads', pid + ':' + own),
+        { pid, room: own, mid: 'missing', at: Date.now() }))
+    }, { pid: inquiries.pid, host: a.u, own: c.u, other: b.u })
+    console.log('대여 문의 분리, 읽음 기록, 미선정 문의 종료 및 직접 접근 차단 OK')
     await c.page.goto(origin + '/#chat/' + r.pid + '/' + b.u)
     await assert.rejects(
       () => c.request({ action: 'chat', room: b.u, pid: r.pid, text: '비참여자' }),

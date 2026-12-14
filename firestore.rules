@@ -20,6 +20,11 @@ service cloud.firestore {
   function text(x,n){return x is string && x.size()>0 && x.size()<=n;}
   function changed(keys){return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);}
   function post(pid){return get(/databases/$(database)/documents/posts/$(pid)).data;}
+  function canChat(p,room){
+   return !p.get('deleted',false) && (p.kind=='food'
+     ? room=='party' && uid() in p.members
+     : room in p.offers && (uid()==p.host || uid()==room));
+  }
   function next(pid){return getAfter(/databases/$(database)/documents/posts/$(pid)).data;}
   function payment(pid){return get(/databases/$(database)/documents/posts/$(pid)/private/data).data;}
   function settled(pid){return getAfter(/databases/$(database)/documents/posts/$(pid)/private/data).data;}
@@ -47,6 +52,20 @@ service cloud.firestore {
    allow create, update: if school() && uid()==id && request.resource.data.email==request.auth.token.email
      && request.resource.data.keys().hasOnly(['email','likes','blocked','seen'])
      && request.resource.data.likes is list && request.resource.data.blocked is list && request.resource.data.seen is int;
+   match /chatReads/{key} {
+    function validRead(d){
+     let r=d.room==''?'party':d.room;
+     let p=post(d.pid);
+     return d.keys().hasOnly(['pid','room','mid','at']) && text(d.pid,128) && text(d.mid,128)
+       && d.room is string && key==d.pid+':'+d.room && d.at is int
+       && (p.kind=='food')==(d.room=='') && canChat(p,r)
+       && get(/databases/$(database)/documents/posts/$(d.pid)/rooms/$(r)/messages/$(d.mid)).data.at==d.at;
+    }
+    allow read: if uid()==id && member();
+    allow create: if uid()==id && member() && validRead(request.resource.data);
+    allow update: if uid()==id && member() && validRead(request.resource.data)
+      && request.resource.data.at>=resource.data.at;
+   }
   }
   match /reports/{id} {
    allow read: if member() && (staff() || resource.data.from==uid());
@@ -199,16 +218,31 @@ service cloud.firestore {
       && request.resource.data.count in [1,2,3];
    }
    match /rooms/{room}/messages/{mid} {
-    function canChat(p){
-     return isFood(p)?room=='party' && uid() in p.members:room in p.offers && (uid()==p.host || uid()==room);
+    function event(p,n,m){
+     return m.keys().hasOnly(['id','pid','host','room','from','at','event','stage','revision','eta'])
+       && n.revision==p.revision+1 && m.revision==n.revision && m.stage==n.stage
+       && mid==pid+'-event-'+string(n.revision)
+       && n.actor==uid() && m.event==n.action && canChat(n,room)
+       && (m.event=='join' && (isFood(n) || room==uid())
+         || m.event=='choose' && room==n.members[1]
+         || isFood(n) && (m.event in ['order','pickup'] || m.event=='received' && n.stage=='order'))
+       && (m.eta=='' || m.event=='order' && text(m.eta,40));
     }
     function send(p,m){
-     return canChat(p) && !p.get('deleted',false) && m.pid==pid && m.from==uid() && m.host==p.host
-      && m.room==(isFood(p)?'':room) && text(m.text,600) && m.at is int
+     return m.keys().hasOnly(['id','pid','host','room','from','at','text'])
+      && !mid.matches('.*-event-[0-9]+') && canChat(p,room) && !(p.stage in ['done','cancel'])
+      && (isFood(p) || p.stage=='open' || p.members[1]==room)
+      && text(m.text,600) && m.text.matches('(?s).*\\S.*')
       && (isFood(p)?allowed(p.host):allowed(uid()==p.host?room:p.host));
     }
-    allow read: if member() && canChat(post(pid));
-    allow create: if member() && send(post(pid),request.resource.data);
+    function valid(p,m){
+     return m.id==mid && m.pid==pid && m.from==uid() && m.host==p.host
+      && m.room==(isFood(p)?'':room) && m.at is int
+      && m.at>=request.time.toMillis()-300000 && m.at<=request.time.toMillis()+300000
+      && ('event' in m ? event(p,next(pid),m) : send(p,m));
+    }
+    allow read: if member() && canChat(post(pid),room);
+    allow create: if member() && valid(post(pid),request.resource.data);
    }
   }
  }

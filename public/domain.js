@@ -14,14 +14,45 @@ const num = (v, min = 0, max = 10000000) => {
   return v
 }
 const done = (p) => ['done', 'cancel'].includes(p.stage)
-const audience = (p) => [...p.members, ...p.offers]
+const audience = (p) => p.stage === 'open' ? [...p.members, ...p.offers] : p.members
+// A party belongs to its current members. Each rental offer has a separate room.
+export function roomKeys(p, u) {
+  if (!u || p.deleted) return []
+  if (p.kind === 'food') return p.members.includes(u) ? [''] : []
+  return p.host === u ? p.offers : p.offers.filter((id) => id === u)
+}
+export const roomId = (pid, room) => pid + ':' + room
+const closed = (p, key) => done(p) || (p.kind === 'rent' && p.stage !== 'open' && p.members[1] !== key)
+
+function inbox(state, u) {
+  const chats = new Map()
+  for (const p of state.posts) {
+    for (const room of roomKeys(p, u)) {
+      const id = roomId(p.id, room)
+      chats.set(id, {
+        id, pid: p.id, room, closed: closed(p, room), at: p.created,
+        seen: state.users[u].chatReads?.[id] || 0, unread: 0,
+      })
+    }
+  }
+  for (const m of state.previews || state.messages) {
+    const chat = chats.get(roomId(m.pid, m.room))
+    if (!chat) continue
+    if (!chat.last || m.at >= chat.at) {
+      chat.last = m
+      chat.at = m.at
+    }
+    if (!m.event && m.from !== u && m.at > chat.seen) chat.unread++
+  }
+  return [...chats.values()].sort((a, b) => b.at - a.at)
+}
 export function transactionModel(
   state,
   { admin, demo = false, id = () => crypto.randomUUID(), storeProof },
 ) {
-  function notify(ids, p, text, except) {
+  function notify(ids, p, text, except, room) {
     for (const to of new Set(ids))
-      if (to && to !== except) state.alerts.unshift({ to, id: id(), pid: p?.id, text, at: Date.now() })
+      if (to && to !== except) state.alerts.unshift({ to, id: id(), pid: p?.id, text, at: Date.now(), room })
   }
   const blocked = (a, b) => state.users[a]?.blocked.includes(b) || state.users[b]?.blocked.includes(a)
   function view(u) {
@@ -56,6 +87,7 @@ export function transactionModel(
       me,
       users,
       admin: admin(u),
+      chats: inbox(state, u),
       now: Date.now(),
       posts: state.posts
         .filter((p) => !p.deleted || p.members.includes(u))
@@ -74,9 +106,7 @@ export function transactionModel(
           }
         }),
       messages: state.messages.filter((m) =>
-        m.room
-          ? m.room === u || m.host === u
-          : state.posts.some((p) => p.id === m.pid && p.members.includes(u)),
+        state.posts.some((p) => p.id === m.pid && roomKeys(p, u).includes(m.room)),
       ),
       alerts: state.alerts.filter((a) => a.to === u).slice(0, 100),
       reports: state.reports.filter((r) => admin(u) || r.from === u),
@@ -206,14 +236,23 @@ export function transactionModel(
       tell('신고가 접수됐어요.', Object.keys(users).filter(admin))
       return
     }
-    if (a === 'chat') {
+    if (a === 'chat' || a === 'readChat') {
       const room = food ? '' : host ? b.room : u
-      check(food ? inside : p.offers.includes(room) && (host || room === u), '대화에 참여할 수 없어요.')
+      check(roomKeys(p, u).includes(room) && (b.room ?? room) === room, '대화에 참여할 수 없어요.')
+      if (a === 'readChat') {
+        const m = state.messages.find((x) => x.pid === p.id && x.room === room && x.id === b.mid)
+        check(m, '메시지를 찾을 수 없어요.')
+        const id = roomId(p.id, room)
+        me.chatReads ??= {}
+        me.chatReads[id] = Math.max(me.chatReads[id] || 0, m.at)
+        return
+      }
       const ids = food ? p.members : [p.host, room]
       check(!ids.some((x) => blocked(u, x)), '차단한 사용자와는 대화할 수 없어요.')
+      check(!closed(p, room), '종료된 채팅이에요.')
       const text = str(b.text, 600)
       state.messages.push({ id: id(), from: u, host: p.host, room, pid: p.id, text, at: Date.now() })
-      tell(me.name + '님의 새 메시지', ids)
+      notify(ids, p, p.title + ' · ' + me.name + '님의 새 메시지', u, room)
       return
     }
     check(b.revision === p.revision, '거래 상태가 바뀌었어요. 최신 내용을 확인해 주세요.', 409)
@@ -242,7 +281,7 @@ export function transactionModel(
       check(!food && host && open && p.offers.includes(b.target) && !blocked(u, b.target))
       p.members.push(b.target)
       p.stage = 'terms'
-      tell('거래 상대가 결정됐어요.')
+      tell('거래 상대가 결정됐어요.', p.offers)
     } else {
       check(inside, '참여자만 이용할 수 있어요.', 403)
       const amount = food ? p.price : p.price + p.deposit
@@ -405,6 +444,15 @@ export function transactionModel(
       }
     }
     p.revision++
+    // Event labels are rendered from the committed action, never from user text.
+    if (['join', 'choose', 'order', 'pickup'].includes(a) || (a === 'received' && is('order'))) {
+      const room = food ? '' : a === 'join' ? u : b.target
+      state.messages.push({
+        id: p.id + '-event-' + p.revision, from: u, host: p.host, pid: p.id, room, at: Date.now(),
+        event: a, stage: p.stage, revision: p.revision,
+        eta: a === 'order' ? str(b.eta ?? '', 40, false) : '',
+      })
+    }
   }
 
   return { view, change }

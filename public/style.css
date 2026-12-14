@@ -258,7 +258,7 @@ nav button {
   position: absolute;
   inset: 7px auto 7px var(--inset);
   width: calc((100% - 2 * var(--inset)) / var(--tabs));
-  padding: 0 11px;
+  padding: 0 clamp(2px, 1.3vw, 7px);
   pointer-events: none;
   transform: translateX(calc(var(--index) * 100%));
   transition: transform 0.32s cubic-bezier(0.5, 0, 0.2, 1);
@@ -1177,6 +1177,134 @@ body:has(dialog[open]) {
   background: #fff1dd;
   padding: 10px;
 }
+.chat-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 20px;
+  background: #de355c;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+}
+nav .chat-count {
+  position: absolute;
+  top: 1px;
+  left: calc(50% + 5px);
+  height: 17px;
+  min-width: 17px;
+  font-size: 10px;
+}
+.chat-heading {
+  min-width: 0;
+  max-width: 100%;
+}
+.chat-heading .icon {
+  flex: none;
+}
+.chat-heading h1, .chat-row b, .preview, .chat-caption, .chat-deal b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chat-row {
+  display: flex;
+  width: 100%;
+  gap: 14px;
+  align-items: center;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.chat-row .avatar, .chat-row .pic, .chat-row .tile {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  object-fit: cover;
+}
+.chat-row .pic, .chat-row .tile { border-radius: 17px; }
+.chat-row b { font-size: 17px; }
+.chat-row small { font-size: 12px; flex: none; }
+.preview {
+  color: var(--sub);
+  font-size: 15px;
+  margin: 5px 0 7px;
+  flex: 1;
+}
+.chat-caption {
+  color: var(--sub);
+  font-size: 13px;
+}
+.chat-caption strong {
+  display: inline-block;
+  background: var(--tint);
+  padding: 3px 6px;
+  color: var(--accent);
+  margin-right: 6px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.activity-chat, .archive-link, .deal-toggle {
+  justify-content: center;
+  color: var(--accent);
+  background: var(--bg);
+  font-weight: 650;
+  font-size: 14px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 13px;
+}
+.activity-chat, .archive-link {
+  width: 100%;
+  margin-top: 14px;
+}
+.deal-toggle {
+  background: var(--tint);
+  gap: 3px;
+  flex: none;
+}
+.chat-deal {
+  position: sticky;
+  top: 65px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0 14px;
+  z-index: 2;
+}
+@media (min-width: 800px) {
+  .chat-deal { top: 80px; }
+  .bar:has(.chat-heading) .chat-heading { max-width: 198px; }
+}
+.chat-deal button.grow { text-align: left; }
+.chat-deal .tile, .chat-deal .pic {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  flex: none;
+  object-fit: cover;
+}
+.chat-deal small { display: block; margin-top: 3px; font-size: 13px; }
+.chat-progress {
+  margin-top: 12px;
+  max-height: min(45dvh, 360px);
+  overflow-y: auto;
+}
+.chat-progress b { white-space: normal; overflow: visible; }
+.copy-account { flex: none; min-height: 44px; }
+.chat-event, .chat-closed {
+  color: var(--sub);
+  font-size: 14px;
+  text-align: center;
+  word-break: keep-all;
+  justify-content: center;
+}
+.chat-closed { min-height: 58px; }
+.chat-end { scroll-margin-bottom: 88px; }
 .bubble {
   align-self: flex-start;
   max-width: 82%;

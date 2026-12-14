@@ -5,6 +5,7 @@ const nav = [
   ['home', 'House', '홈'],
   ['food', 'Pizza', '반띵'],
   ['rent', 'Package', '대여'],
+  ['chats', 'MessageCircle', '채팅'],
   ['activity', 'UserRound', '내 활동'],
 ]
 const titles = {
@@ -25,6 +26,7 @@ const titles = {
   admin: '운영 관리',
   reports: '신고 내역',
   chat: '채팅',
+  chats: '채팅',
 }
 const stages = {
   open: '모집 중',
@@ -370,18 +372,23 @@ function App() {
         <Btn onClick={refresh}>다시 시도</Btn>
       </div>
     )
+  const chats = d.chats || []
+  const chat = chats.find((c) => c.pid === pid && c.room === (room || ''))
+  const unreadChats = chats.reduce((total, c) => total + c.unread, 0)
   const p = d.posts.find((x) => x.id === pid),
     pendingApproval = !d.demo && d.me && !d.me.verified,
     accountPage = ['profile', 'reviews', 'listings', 'settings', 'account', 'blocked', 'reports', 'admin'].includes(page),
     activeTab = nav.findIndex(([key]) => key === (accountPage ? 'activity' : page)),
-    main = activeTab >= 0 && !accountPage,
+    main = activeTab >= 0 && !accountPage && !(page === 'chats' && pid),
     unread = d.alerts.some((a) => a.at > d.me?.seen) && badgeEnabled(d.u)
   const guard = (fn) =>
     !d.me ? go('login') : !d.me.verified ? (say('ERICA 인증 후 이용할 수 있어요.'), go('profile')) : fn()
   const run = (action, b = {}, m) => act(action, { pid, revision: p?.revision, ...b }, m)
   const create = () => guard(() => (page === 'home' ? show('create') : go('new/' + page)))
   const title =
-    (page === 'profile' && pid && pid !== d.u ? '프로필' : titles[page]) ||
+    (page === 'profile' && pid && pid !== d.u ? '프로필'
+      : page === 'chat' && chat ? chatTitle(chat, p, d)
+      : page === 'chats' && pid ? '거래별 채팅' : titles[page]) ||
     (page === 'new' || page === 'edit'
       ? page === 'edit'
         ? '공고 수정'
@@ -399,7 +406,8 @@ function App() {
     likes: <Browse />,
     activity: <Activity />,
     detail: p && <Detail />,
-    chat: p && <Chat />,
+    chats: <Inbox />,
+    chat: chat ? <Chat chat={chat} /> : <Empty title="참여할 수 없는 채팅이에요" icon="Lock" />,
     new: <Editor />,
     edit: p && <Editor />,
     login: <Login />,
@@ -415,7 +423,7 @@ function App() {
   }
   const need =
     (!d.demo && !d.me) ||
-    ((accountPage || ['new', 'edit', 'alerts', 'chat', 'activity', 'likes'].includes(page)) &&
+    ((accountPage || ['new', 'edit', 'alerts', 'chat', 'chats', 'activity', 'likes'].includes(page)) &&
       !d.me)
   if (need && window.ericaWeb)
     return (
@@ -426,7 +434,7 @@ function App() {
       </ctx.Provider>
     )
   return (
-    <ctx.Provider value={{ ...d, p, page, pid, room, guard, run, act, say, show, toast }}>
+    <ctx.Provider value={{ ...d, chats, p, page, pid, room, guard, run, act, say, show, toast }}>
       <header>
         <div className="bar">
           {pendingApproval ? (
@@ -437,7 +445,7 @@ function App() {
               에리카쉐어
             </button>
           ) : (
-            <div className="flex">
+            <div className={'flex' + (page === 'chat' ? ' chat-heading' : '')}>
               {!main && <Icon n="ChevronLeft" label="뒤로" onClick={back} />}
               <h1>{title}</h1>
             </div>
@@ -457,11 +465,17 @@ function App() {
                 <button
                   key={key}
                   className={index === activeTab ? 'active' : ''}
+                  aria-label={label}
+                  aria-description={key === 'chats' && unreadChats && badgeEnabled(d.u)
+                    ? '읽지 않은 메시지 ' + unreadChats + '개' : undefined}
                   aria-current={index === activeTab ? 'page' : undefined}
-                  onClick={() => (page === key ? scrollTo(0, 0) : go(key))}
+                  onClick={() => (route === key ? scrollTo(0, 0) : go(key))}
                 >
                   <I n={n} s={23} />
                   {label}
+                  {key === 'chats' && unreadChats > 0 && badgeEnabled(d.u) && (
+                    <ChatBadge count={unreadChats} />
+                  )}
                 </button>
               ))}
             </nav>
@@ -469,7 +483,7 @@ function App() {
           <div className="flex">
             {main && !pendingApproval && (
               <>
-                <Icon n="Search" label="검색" onClick={() => go('search')} />
+                {page !== 'chats' && <Icon n="Search" label="검색" onClick={() => go('search')} />}
                 {page !== 'activity' && (
                   <span className={unread ? 'dot' : ''}>
                     <Icon n="Bell" label="알림" onClick={() => go('alerts')} />

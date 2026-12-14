@@ -185,6 +185,32 @@ main,
   width: 24px;
   height: 24px;
 }
+.bar .theme-toggle {
+  display: grid;
+  place-items: center;
+}
+.theme-toggle svg {
+  grid-area: 1 / 1;
+}
+[data-theme='light'] .theme-toggle svg:last-child {
+  opacity: 0;
+  transform: rotate(-100deg) scale(0.3);
+}
+[data-theme='dark'] .theme-toggle svg:first-child {
+  opacity: 0;
+  transform: rotate(100deg) scale(0.3);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .theme-toggle svg {
+    transition: transform 0.42s cubic-bezier(0.3, 0, 0.2, 1.2), opacity 0.25s ease;
+  }
+  :root:has(.theme-toggle),
+  header:has(.theme-toggle),
+  header:has(.theme-toggle) nav,
+  .account :is(h3, small, .account-item, .account-item span, .account-item > svg, .switch-track, .panel, .logout) {
+    transition: background-color 0.32s, color 0.32s, border-color 0.32s, box-shadow 0.32s, opacity 0.15s;
+  }
+}
 .bar .brand {
   min-height: 44px;
   font-weight: 700;
@@ -1243,12 +1269,7 @@ textarea {
   white-space: normal;
   word-break: break-word;
 }
-.account-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.account-actions .logout {
+.account .logout {
   background: var(--surface);
   border: 1px solid var(--control-line);
   color: var(--ink);

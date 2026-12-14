@@ -143,6 +143,16 @@ const Icon = ({ n, label, onClick }) => (
     <I n={n} />
   </button>
 )
+function ThemeToggle() {
+  const dark = React.useSyncExternalStore(ericaTheme.subscribe, ericaTheme.current) === 'dark'
+  const label = dark ? '라이트 모드로 전환' : '다크 모드로 전환'
+  return (
+    <button type="button" className="icon theme-toggle" title={label} aria-label={label} onClick={ericaTheme.toggle}>
+      <I n="Moon" />
+      <I n="Sun" />
+    </button>
+  )
+}
 function Empty({ title = '아직 등록된 글이 없어요', sub, icon = 'Inbox', children }) {
   return (
     <div className="empty">
@@ -656,6 +666,7 @@ function App() {
             {page === 'activity' && (
               <Icon n="Settings" label="설정" onClick={() => go('settings')} />
             )}
+            {!need && page === 'settings' && <ThemeToggle />}
             {!need && page === 'profile' && (!pid || pid === d.u) && (
               <button className="edit-profile accent" onClick={() => show({ action: 'name', title: '프로필 편집' })}>
                 편집

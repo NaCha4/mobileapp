@@ -163,8 +163,6 @@ function Settings() {
       say('이 기기에서 알림 설정을 저장할 수 없어요.')
     }
   }
-  const dark = React.useSyncExternalStore(ericaTheme.subscribe, ericaTheme.current) === 'dark'
-  const nextTheme = dark ? '라이트 모드' : '다크 모드'
   return (
     <div className="narrow stack account">
       <section aria-label="내 계정">
@@ -213,17 +211,11 @@ function Settings() {
           />
         </div>
       )}
-      <div className="account-actions">
-        <Btn kind="sub" aria-label={nextTheme + '로 전환'} onClick={ericaTheme.toggle}>
-          <I n={dark ? 'Sun' : 'Moon'} s={18} />
-          {nextTheme}
-        </Btn>
-        <Btn kind="logout" onClick={async () => {
-          if (await act('logout')) go('login')
-        }}>
-          로그아웃
-        </Btn>
-      </div>
+      <Btn kind="logout" onClick={async () => {
+        if (await act('logout')) go('login')
+      }}>
+        로그아웃
+      </Btn>
     </div>
   )
 }

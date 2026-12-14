@@ -91,8 +91,8 @@ function Sheet({ type: t }) {
       setSubmitting(true)
       try {
         const route = location.hash
-        const ok = await run('clearChat', { room: t.room, at: t.at }, '대화를 삭제했어요.')
-        if (ok && location.hash === route) location.replace('#chats')
+        const ok = await act('clearChat', { pid: t.pid, room: t.room, at: t.at }, '대화를 삭제했어요.')
+        if (ok && location.hash === route && route.startsWith('#chat/')) location.replace('#chats')
       } finally {
         setSubmitting(false)
       }

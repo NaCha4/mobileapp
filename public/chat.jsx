@@ -21,14 +21,72 @@ function chatText(m, p, users) {
   }
 }
 
+function clearChatPrompt(chat) {
+  return {
+    action: 'clearChat', title: '대화를 삭제할까요?',
+    text: '내 채팅 목록에서 이 방을 지워요. 새 메시지가 오면 그때부터 다시 보여요. 서버의 대화 원본과 상대방의 기록, 거래 내역은 유지돼요.',
+    pid: chat.pid, room: chat.room, at: chat.at,
+  }
+}
+
 function ClearChatButton({ chat }) {
   const { show, chatUnavailable = [] } = useApp()
   if (!chat.at || (chat.clearedAt && !chat.last) || chatUnavailable.includes(chat.id)) return null
-  return <button type="button" className="clear-chat" onClick={() => show({
-    action: 'clearChat', title: '대화를 삭제할까요?',
-    text: '내 채팅 목록에서 이 방을 지워요. 새 메시지가 오면 그때부터 다시 보여요. 서버의 대화 원본과 상대방의 기록, 거래 내역은 유지돼요.',
-    room: chat.room, at: chat.at,
-  })}>대화 삭제</button>
+  return <button type="button" className="clear-chat" onClick={() => show(clearChatPrompt(chat))}>대화 삭제</button>
+}
+
+function SwipeChat({ chat, open, reveal, disabled, children }) {
+  const { show } = useApp()
+  const gesture = ref(null)
+  const [offset, slide] = use(null)
+  const width = 68 // Slide the 54px thumbnail and its 14px gap out of view.
+  function start(e) {
+    if (!e.isPrimary || e.button !== 0 || disabled) return
+    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  function move(e) {
+    const g = gesture.current
+    if (g?.id !== e.pointerId) return
+    const dx = e.clientX - g.x, dy = e.clientY - g.y
+    if (!g.axis) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return
+      g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+    }
+    if (g.axis === 'x') slide(Math.max(0, Math.min(width, (open ? width : 0) - dx)))
+  }
+  function finish(e) {
+    const g = gesture.current
+    if (g?.id !== e.pointerId) return
+    g.id = null
+    slide(null)
+    if (e.type === 'pointerup' && g.axis === 'x') {
+      const dx = e.clientX - g.x
+      reveal((open ? dx < 26 : dx < -36) ? chat.id : null)
+    }
+  }
+  return (
+    <div className="chat-swipe" data-open={open} style={{ '--reveal': width + 'px' }}>
+      <div className="chat-track" style={offset == null ? undefined :
+        { transform: 'translateX(-' + offset + 'px)', transition: 'none' }}>
+        <button type="button" className="chat-row" onPointerDown={start} onPointerMove={move}
+          onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
+          onDragStart={e => e.preventDefault()}
+          onKeyDown={e => { if (!disabled && e.key === 'Delete') reveal(chat.id) }}
+          onClick={e => {
+            if (e.detail && gesture.current?.axis) return
+            if (open) reveal(null)
+            else openChat(chat)
+          }}>
+          {children}
+        </button>
+        {!disabled && <button type="button" className="swipe-delete" disabled={!open} aria-hidden={!open}
+          onClick={() => { reveal(null); show(clearChatPrompt(chat)) }}>
+          <I n="Trash2" s={21} />삭제
+        </button>}
+      </div>
+    </div>
+  )
 }
 
 function ActivityChat({ post }) {
@@ -50,6 +108,21 @@ function Inbox() {
   const data = useApp()
   const { posts, pid, chats, users, u, chatUnavailable = [] } = data
   const [query, search] = useScreenValue('query',''), [kind, filter] = useScreenValue('kind','all'), [archive, toggle] = useScreenValue('archive',false)
+  const [revealed, reveal] = use(null)
+  effect(() => {
+    if (!revealed) return
+    function outside(e) {
+      if (!e.target.closest('.chat-swipe[data-open="true"]')) reveal(null)
+    }
+    function escape(e) { if (e.key === 'Escape') reveal(null) }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [revealed])
+  effect(() => reveal(null), [query, kind, archive])
   const byId = new Map(posts.map((p) => [p.id, p]))
   const matching = chats.filter((c) => {
     if (c.clearedAt && !c.last) return false
@@ -77,7 +150,8 @@ function Inbox() {
         const p = byId.get(c.pid)
         const peer = users[chatPeer(c, p, u)]
         return (
-          <button key={c.id} className="chat-row" onClick={() => openChat(c)}>
+          <SwipeChat key={c.id} chat={c} open={revealed === c.id} reveal={reveal}
+            disabled={!c.at || chatUnavailable.includes(c.id)}>
             {c.room && peer ? <Avatar user={peer} /> : <Picture x={p} />}
             <span className="grow">
               <span className="flex">
@@ -92,7 +166,7 @@ function Inbox() {
                 {c.room || p.npc ? p.title + ' · ' : ''}{chatStatus(c, p)}
               </span>
             </span>
-          </button>
+          </SwipeChat>
         )
       })}
       {!list.length && <Empty icon="MessageCircle"

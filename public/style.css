@@ -1440,13 +1440,44 @@ nav .chat-count {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.chat-swipe {
+  overflow: clip;
+  border-bottom: 1px solid var(--line);
+}
+.chat-track {
+  position: relative;
+}
+.chat-swipe[data-open="true"] .chat-track {
+  transform: translateX(calc(-1 * var(--reveal)));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-track { transition: transform 180ms ease-out; }
+}
+.swipe-delete {
+  position: absolute;
+  inset: 10px auto 10px calc(100% + 8px);
+  width: calc(var(--reveal) - 8px);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 5px;
+  border-radius: 15px;
+  background: #c32c43;
+  color: #fff;
+  font-weight: 650;
+  font-size: 14px;
+}
+.chat-track .swipe-delete:disabled { opacity: 1; }
+.chat-track button:focus-visible { outline-offset: -3px; }
 .chat-row {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
   display: flex;
   width: 100%;
   gap: 14px;
   align-items: center;
   padding: 18px 0;
-  border-bottom: 1px solid var(--line);
   text-align: left;
 }
 .chat-row .avatar, .chat-row .pic, .chat-row .tile {

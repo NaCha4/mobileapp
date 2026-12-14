@@ -275,7 +275,8 @@ export function transactionModel(
       if (a === 'clearChat') {
         // Only clear through the message visible when the confirmation opened.
         const id = roomId(p.id, room)
-        check(b.room === room && (b.at === p.created || state.messages.some(m =>
+        const history = state.previews || state.messages
+        check(b.room === room && (b.at === p.created || history.some(m =>
           m.pid === p.id && m.room === room && m.at === b.at)), '대화가 변경됐어요. 다시 확인해 주세요.', 409)
         me.chatClears ??= {}
         me.chatClears[id] = Math.max(clearedAt(me, id), b.at)

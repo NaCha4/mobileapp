@@ -90,3 +90,24 @@
 .trade-places [aria-pressed=true] { color: var(--accent); background: var(--tint); }
 .reset-search, .school-address { min-height: 44px; padding-inline: 12px; }
 .school-address { align-self: flex-start; font-size: 14px; background: var(--tint); border-radius: 12px; }
+.category-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  align-items: start;
+  gap: 8px;
+  margin-block: 16px;
+}
+.category-bar .tabs {
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+.category-bar .tabs button { min-height: 42px; }
+.category-bar .tabs button:focus-visible { outline-offset: -4px; }
+.category-bar[data-expanded="true"] .tabs { flex-wrap: wrap; }
+.category-toggle {
+  height: 42px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--tint);
+}

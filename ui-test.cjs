@@ -322,6 +322,48 @@ const server = spawn(process.execPath, ['server.mjs'], {
       throw Error('Navigation should respect reduced motion')
     console.log('layout OK')
     await page.setViewportSize({ width: 320, height: 640 })
+    for (const [kind, count, examples] of [
+      ['food', 16, [['짜장면', '중식'], ['마라샹궈', '마라탕'], ['쌀국수', '아시안'],
+        ['보쌈', '족발·보쌈'], ['삼겹살', '고기·구이'], ['한솥', '도시락'], ['아메리카노 2잔', '카페·디저트']]],
+      ['rent', 12, [['전공책', '도서'], ['삼각대', '촬영장비'], ['배드민턴 라켓', '스포츠'], ['전동 드릴', '공구'],
+        ['면접 정장', '의류·잡화'], ['통기타', '악기'], ['피크닉 돗자리', '캠핑·야외'], ['보드게임', '게임·취미']]],
+    ]) {
+      const food = kind === 'food'
+      await page.goto('http://127.0.0.1:4275/#new/' + kind)
+      const item = page.getByLabel(food ? '메뉴와 수량' : '물품과 구성품')
+      for (const [text, name] of examples) {
+        await item.fill(text)
+        assert.equal(await category.innerText(), name)
+      }
+      await category.click()
+      assert.equal(await page.getByRole('option').count(), count)
+      await category.press('Escape')
+      if (food) {
+        await page.getByLabel('메뉴 합계 (원)').fill('8000')
+        await page.getByPlaceholder('은행명, 계좌번호, 예금주').fill('테스트 계좌')
+      } else await click('무료 대여')
+      await page.getByLabel(food ? '수령 장소' : '거래 장소').fill('학생회관')
+      await click('내용 확인')
+      await click('등록하기')
+      const [title, selected] = examples.at(-1)
+      await page.waitForURL(/#detail\//)
+      await page.getByRole('heading', { name: title, exact: true }).waitFor()
+      await page.goto('http://127.0.0.1:4275/#' + kind)
+      await click('카테고리 모두 보기')
+      const filters = page.getByRole('group', { name: '카테고리 필터' })
+      assert.equal(await filters.locator('.tabs button').count(), count + 1)
+      assert.ok(await filters.evaluate(el => el.scrollWidth <= el.clientWidth))
+      await shot('categories-' + kind)
+      await filters.getByRole('button', { name: selected, exact: true }).click()
+      await page.getByRole('button', { name: '카테고리 모두 보기' }).waitFor()
+      await page.locator('.row h3').filter({ hasText: title }).waitFor()
+      assert.equal(await page.locator('.row h3').count(), 1)
+      assert.ok(await filters.locator('.selected').evaluate(el => {
+        const r = el.getBoundingClientRect(), bounds = el.parentElement.getBoundingClientRect()
+        return r.left >= bounds.left - 1 && r.right <= bounds.right + 1
+      }))
+    }
+    console.log('New categories, automatic suggestions, registration and filtering OK')
     await click('내 활동')
     await click('설정')
     const actions = page.locator('.account > .account-actions:last-child')

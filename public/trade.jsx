@@ -8,14 +8,19 @@ const tradeLabels = {
 const filled = value => value != null && String(value).trim() !== ''
 const hourMs = 3600000
 const validDuration = ms => ms >= 60000 && ms <= 90 * 24 * hourMs
-function suggestCategory(kind, title, items) {
-  const text = [items, title].join(' ').replace(/\s+/g, '')
-  const direct = cats[kind].find(c => c !== '기타' && text.includes(c))
-  if (direct) return direct
-  const hints = kind === 'food'
-    ? [['일식', /초밥|돈[까가]스|라멘/], ['양식', /파스타|리조또/], ['분식', /떡볶이|김밥/], ['한식', /찌개|국밥|비빔밥/]]
-    : [['학습용품', /계산기|전공책|교재|필기구|문구류/], ['전자기기', /충전기|배터리|케이블|젠더|노트북|이어폰|카메라/], ['생활용품', /우산|돗자리|담요/]]
-  return hints.find(([,pattern]) => pattern.test(text))?.[0] || '기타'
+function suggestCategory(kind, title, items, fallback) {
+  // The first item is usually the main one. The AI may only know an older, broader label.
+  const text = [items, title].map(s => (s || '').replace(/\s+/g, '')).join(' ')
+  let best = cats[kind].includes(fallback) ? fallback : '기타'
+  let first = Infinity
+  for (const name of cats[kind]) {
+    const index = categoryCatalog[kind][name].match?.exec(text)?.index
+    if (index < first) {
+      best = name
+      first = index
+    }
+  }
+  return best
 }
 
 function useTrade(initial, save) {

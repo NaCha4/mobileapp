@@ -106,11 +106,12 @@ function Home() {
   )
 }
 function Picture({ x }) {
+  const icon = categoryCatalog[x.kind]?.[x.category]?.icon || x.photo
   return /^[a-z]+$/.test(x.photo) ? (
     <img className="pic" src={'./photos/' + x.photo + '.jpg'} alt="" />
   ) : (
-    <div className={'tile ' + x.photo}>
-      <I n={x.photo} s={32} />
+    <div className={'tile ' + icon}>
+      <I n={icon} s={32} />
     </div>
   )
 }
@@ -226,13 +227,7 @@ function Browse() {
           }}
         />
       )}
-      {cats[kind] && (
-        <Tabs
-          choices={Object.fromEntries(['전체', ...cats[kind]].map((c) => [c, c]))}
-          set={setC}
-          value={cat}
-        />
-      )}
+      {cats[kind] && <CategoryBar key={kind} kind={kind} value={cat} set={setC} />}
       <div className="heading filters">
         <label className="flex">
           <input type="checkbox" checked={only} onChange={() => toggle(!only)} />
@@ -261,6 +256,27 @@ function Browse() {
         />
       )}
     </>
+  )
+}
+function CategoryBar({ kind, value, set }) {
+  const [expanded, expand] = use(false)
+  const bar = ref()
+  React.useLayoutEffect(() => {
+    if (expanded) return
+    const selected = bar.current.querySelector('.selected')
+    if (!selected) return
+    const row = selected.parentElement
+    row.scrollLeft = selected.offsetLeft - (row.clientWidth - selected.offsetWidth) / 2
+  }, [expanded, value])
+  return (
+    <div className="category-bar" ref={bar} role="group" aria-label="카테고리 필터" data-expanded={expanded}>
+      <Tabs choices={Object.fromEntries(['전체', ...cats[kind]].map(c => [c, c]))}
+        value={value} set={name => { set(name); expand(false) }} />
+      <button type="button" className="category-toggle" aria-expanded={expanded}
+        aria-label={expanded ? '카테고리 접기' : '카테고리 모두 보기'} onClick={() => expand(!expanded)}>
+        <I n={expanded ? 'ChevronUp' : 'ChevronDown'} s={20} />
+      </button>
+    </div>
   )
 }
 function Tabs({ choices, value, set }) {

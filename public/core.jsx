@@ -46,10 +46,42 @@ const stages = {
   cancel: '취소됨',
   refund: '환불 확인',
 }
-const cats = {
-  food: ['피자', '치킨', '버거', '일식', '양식', '샐러드', '한식', '분식', '기타'],
-  rent: ['전자기기', '학습용품', '생활용품', '기타'],
+// Keep the picker, filters, text suggestions and fallback artwork on one list.
+const categoryCatalog = {
+  food: {
+    피자: { match: /피자|pizza/i },
+    치킨: { match: /치킨(?!버거)|닭강정|후라이드|chicken/i },
+    버거: { match: /버거|맥도날드|맘스터치|burger/i },
+    일식: { match: /일식|초밥|스시|돈[까가]스|라멘|우동|규동|가츠동/ },
+    양식: { match: /양식|파스타|리조또|스파게티|스테이크/ },
+    샐러드: { match: /샐러드|포케|샐러디/ },
+    한식: { match: /한식|찌개|국밥|비빔밥|제육|냉면|순두부/, icon: 'Soup' },
+    분식: { match: /분식|떡볶이|김밥|순대(?!국)|튀김|라면/, icon: 'CookingPot' },
+    중식: { match: /중식|중국집|[짜자]장면?|짬뽕|탕수육|양꼬치|깐풍기/, icon: 'Soup' },
+    마라탕: { match: /마라탕|마라[샹상]궈|꿔바로우/, icon: 'Flame' },
+    아시안: { match: /아시안|쌀국수|팟타이|분짜|반미|태국음식|베트남음식|인도커리/, icon: 'CookingPot' },
+    '족발·보쌈': { match: /족발|보쌈/, icon: 'Drumstick' },
+    '고기·구이': { match: /고기·?구이|삼겹살|목살|곱창|막창|갈비|불고기|바베큐|바비큐/, icon: 'Beef' },
+    도시락: { match: /도시락|한솥/, icon: 'UtensilsCrossed' },
+    '카페·디저트': { match: /카페|디저트|커피|라떼|아메리카노|버블티|케이크|도넛|와플|빙수|마카롱|아이스크림|베이커리/, icon: 'Coffee' },
+    기타: {},
+  },
+  rent: {
+    전자기기: { match: /전자기기|충전기|배터리|케이블|젠더|노트북|이어폰|태블릿|아이패드|마우스|키보드|멀티탭/ },
+    학습용품: { match: /학습용품|계산기|필기구|문구류|필통|형광펜|컴퍼스/ },
+    생활용품: { match: /생활용품|우산|담요|다리미|청소기|헤어드라이기/ },
+    도서: { match: /도서(?!관)|전공[책서]|교재|문제집|참고서|소설책|교과서/, icon: 'BookOpen' },
+    촬영장비: { match: /촬영장비|카메라|삼각대|짐벌|촬영조명|렌즈|고프로|캠코더|dslr/i, icon: 'Camera' },
+    스포츠: { match: /스포츠|운동용품|축구공|농구공|배구공|농구화|축구화|배드민턴|라켓|탁구채|야구글러브|요가매트/, icon: 'Volleyball' },
+    공구: { match: /공구|드라이버|드릴|망치|펜치|렌치|줄자|니퍼|글루건/, icon: 'Wrench' },
+    '의류·잡화': { match: /의류|잡화|정장|넥타이|재킷|자켓|셔츠|구두|가방|캐리어|졸업가운|학사모/, icon: 'Shirt' },
+    악기: { match: /악기|통기타|일렉기타|어쿠스틱기타|베이스기타|바이올린|피아노|우쿨렐레|드럼|플루트/, icon: 'Music' },
+    '캠핑·야외': { match: /캠핑|야외용품|텐트|돗자리|침낭|아이스박스|랜턴|피크닉/, icon: 'Tent' },
+    '게임·취미': { match: /게임|취미|닌텐도|플레이스테이션|퍼즐|콘솔/, icon: 'Gamepad2' },
+    기타: {},
+  },
 }
+const cats = { food: Object.keys(categoryCatalog.food), rent: Object.keys(categoryCatalog.rent) }
 const money = (n) => Number(n || 0).toLocaleString('ko-KR') + '원'
 function matchesQuery(query, fields) {
   if (!query.trim()) return true

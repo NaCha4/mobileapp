@@ -834,7 +834,7 @@ function Editor() {
   const input = tradeInput(v, change)
   const bill = food && splitBill(v)
   const title = v.title?.trim() || v.items?.trim().slice(0, 45) || ''
-  const category = sources.category ? v.category : suggestCategory(kind, title, v.items)
+  const category = sources.category === 'manual' ? v.category : suggestCategory(kind, title, v.items, v.category)
   const places = [...new Set(posts.filter(x => x.host === u && !x.deleted && x.place)
     .sort((a,b) => b.created - a.created).map(x => x.place))].slice(0, 3)
   effect(() => {

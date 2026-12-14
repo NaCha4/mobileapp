@@ -10,7 +10,9 @@
   --bg: #f4f6fa;
   --line: #edf0f4;
   --pad: 20px;
-  --nav: calc(67px + env(safe-area-inset-bottom));
+  --nav-height: 64px;
+  --nav-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  --nav: calc(var(--nav-height) + var(--nav-bottom));
   font:
     16px Pretendard,
     sans-serif;
@@ -203,26 +205,59 @@ main,
   border: 1px solid white;
 }
 nav {
-  display: flex;
+  --inset: 6px;
+  display: grid;
+  grid-template-columns: repeat(var(--tabs), 1fr);
   position: fixed;
-  bottom: 0;
+  bottom: var(--nav-bottom);
   left: 0;
   right: 0;
-  background: white;
-  border-top: 1px solid var(--line);
-  height: var(--nav);
-  padding-bottom: env(safe-area-inset-bottom);
+  margin: auto;
+  width: calc(100% - 32px);
+  max-width: 448px;
+  height: var(--nav-height);
+  padding: 0 var(--inset);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 88%);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: 0 0 0 1px var(--line), 0 6px 24px #161c2926;
   color: #828b99;
+  -webkit-user-select: none;
+  user-select: none;
 }
 nav button {
-  flex: 1;
+  position: relative;
+  border-radius: inherit;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 3px;
   flex-direction: column;
-  font-size: 12px;
-  font-weight: 570;
+  font-size: 11px;
+  transition: color 0.25s, opacity 0.15s;
+}
+.tab-indicator {
+  position: absolute;
+  inset: 7px auto 7px var(--inset);
+  width: calc((100% - 2 * var(--inset)) / var(--tabs));
+  padding: 0 11px;
+  pointer-events: none;
+  transform: translateX(calc(var(--index) * 100%));
+  transition: transform 0.32s cubic-bezier(0.5, 0, 0.2, 1);
+}
+.tab-indicator span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #dbe5ff;
+  animation: tab-chew 0.42s cubic-bezier(0.3, 0, 0.3, 1);
+}
+@keyframes tab-chew {
+  0%, 100% { transform: scale(1); }
+  38% { transform: scale(1.34, 0.8); }
+  72% { transform: scale(0.93, 1.07); }
+  88% { transform: scale(1.02, 0.99); }
 }
 main {
   padding-top: 8px;
@@ -866,22 +901,16 @@ body:has(dialog[open]) {
     --nav: 0px;
   }
   .bar {
+    position: relative;
     height: 80px;
   }
   nav {
-    position: static;
-    border: 0;
-    height: auto;
-    gap: 30px;
+    position: absolute;
+    inset: 0;
+    width: calc(100% - 400px);
   }
-  nav button {
-    flex-direction: row;
-    flex: none;
-    font-size: 16px;
-    gap: 7px;
-  }
-  nav svg {
-    width: 20px;
+  .bar h1 {
+    font-size: 19px;
   }
   .slide0 .b1,
   .slide1 .b0 {
@@ -992,28 +1021,6 @@ input,
 textarea,
 select {
   scroll-margin-block: 85px;
-}
-@media (min-width: 800px) {
-  .bar {
-    position: relative;
-  }
-  nav {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    width: max-content;
-  }
-  .bar h1 {
-    font-size: 19px;
-  }
-}
-@media (min-width: 800px) and (max-width: 930px) {
-  nav {
-    gap: 16px;
-  }
-  nav svg {
-    display: none;
-  }
 }
 
 .access {
@@ -1219,6 +1226,7 @@ select {
   .login-actions { padding-top: 6px; padding-bottom: calc(env(safe-area-inset-bottom) + 10px); }
 }
 @media (prefers-reduced-motion: reduce) {
+  nav button, .tab-indicator, .tab-indicator span,
   .login-form *, .login-body .login-code, .login-body > .login-field, .login-body .brand {
     animation: none;
     transition: none;

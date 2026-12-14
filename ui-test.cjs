@@ -37,8 +37,11 @@ const server = spawn(process.execPath, ['server.mjs'], {
     await shot('wide')
     await page.setViewportSize({ width: 360, height: 800 })
     const click = async (name) => page.getByRole('button', { name, exact: true }).first().click()
+    const selectedTab = (name) =>
+      page.locator('nav [aria-current="page"]').filter({ hasText: name }).waitFor()
     await page.locator('.food h3').first().click()
     await page.waitForSelector('.dock')
+    await page.locator('nav').waitFor({ state: 'hidden' })
     await shot('detail')
     await click('파티 참여하기')
     await click('확인')
@@ -95,6 +98,7 @@ const server = spawn(process.execPath, ['server.mjs'], {
     await page.waitForSelector('.bubble')
     await page.goto('http://127.0.0.1:4275/#activity')
     await click('프로필 설정')
+    await selectedTab('내 활동')
     await click('민준')
     await page.locator('.row h3').filter({ hasText: '젠더' }).click()
     await click('상대 선택')
@@ -156,11 +160,24 @@ const server = spawn(process.execPath, ['server.mjs'], {
       await page.setViewportSize({ width, height: 820 })
       for (const dest of ['홈', '반띵', '대여', '내 활동']) {
         await click(dest)
+        await selectedTab(dest)
         await page.waitForTimeout(90)
         if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
           throw Error('overflow ' + width + dest)
       }
+      await page.locator('nav').evaluate(async (bar) => {
+        await Promise.all(bar.getAnimations({ subtree: true }).map((animation) => animation.finished))
+        const tab = bar.querySelector('[aria-current="page"]').getBoundingClientRect()
+        const pill = bar.querySelector('.tab-indicator span').getBoundingClientRect()
+        if (Math.abs(tab.x + tab.width / 2 - pill.x - pill.width / 2) > 1)
+          throw Error('Misaligned tab indicator at ' + innerWidth)
+      })
     }
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await click('홈')
+    await selectedTab('홈')
+    if (await page.locator('nav').evaluate((bar) => bar.getAnimations({ subtree: true }).length))
+      throw Error('Navigation should respect reduced motion')
     console.log('layout OK')
   } finally {
     await b.close()

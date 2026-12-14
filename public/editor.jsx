@@ -322,6 +322,7 @@ function Editor() {
           </div>
         </>
       )}
+      {!food && !edit && <MatchPanel draft item={{...v,title,category,at:Date.parse(v.at),end:Date.parse(v.end)}}/>}
       <Btn type="submit" disabled={reading || writing}>
         {preview ? (edit ? '수정 완료' : '등록하기') : '내용 확인'}
       </Btn>

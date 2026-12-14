@@ -12,6 +12,7 @@ const titles = {
   home: '홈',
   food: '음식 반띵',
   rent: '물품 대여',
+  inventory: '내 물건 관리',
   activity: '내 활동',
   search: '검색',
   alerts: '알림',
@@ -104,7 +105,7 @@ const ended = (p) => ['done', 'cancel'].includes(p.stage)
 // listing's deadline and revision intact for expiration and server checks.
 const offered = p => !!(p.npc && p.stage === 'open' && p.suggestion)
 const currentTerms = p => offered(p) ? { ...p, ...p.suggestion } : p
-const priceLabel = p => p.kind === 'food' ? '1인' : offered(p) ? '협의가' : '대여료'
+const priceLabel = p => p.kind === 'food' ? '1인' : p.lend ? p.period : offered(p) ? '협의가' : '대여료'
 const left = (p) => Math.ceil((p.at - Date.now()) / 60000)
 const remain = (p) =>
   left(p) < 1
@@ -114,7 +115,7 @@ const remain = (p) =>
       : left(p) < 1440
         ? Math.floor(left(p) / 60) + '시간 남음'
         : Math.floor(left(p) / 1440) + '일 남음'
-const status = (p) => (p.lost || p.expired || p.stage === 'closed' || (p.stage === 'open' && left(p) < 1)
+const status = (p) => p.lend ? stockStatus(p) : (p.lost || p.expired || p.stage === 'closed' || (p.stage === 'open' && left(p) < 1)
   ? '모집 마감' : p.npc && p.stage === 'open' && p.members.length > 1 ? '협의 중' : stages[p.stage])
 const go = (path) => {
   if (location.hash === '#' + path) return
@@ -379,10 +380,11 @@ function ListSkeleton() {
 // The entry script only defines the login and shared navigation. Fetch each
 // signed-in screen's dependencies once, in parallel with its live data.
 const viewFiles = {
-  new: ['editor', 'trade', 'banks', 'ai'],
-  edit: ['editor', 'trade', 'banks', 'ai'],
+  inventory: ['lending'],
+  new: ['editor', 'trade', 'banks', 'ai', 'lending'],
+  edit: ['editor', 'trade', 'banks', 'ai', 'lending'],
   chat: ['chat', 'app', 'trade', 'banks', 'ai'],
-  detail: ['app', 'trade', 'banks', 'ai'],
+  detail: ['app', 'trade', 'banks', 'ai', 'lending'],
   chats: ['chat'],
   banks: ['banks'],
   activity: ['account', 'chat'],
@@ -560,7 +562,7 @@ function App() {
   const chats = d.chats || []
   const unreadChats = chats.reduce((total, c) => total + c.unread, 0)
   const p = d.posts.find((x) => x.id === pid),
-    accountPage = ['profile', 'reviews', 'listings', 'settings', 'account', 'banks', 'blocked', 'reports', 'admin'].includes(page),
+    accountPage = ['profile', 'reviews', 'listings', 'inventory', 'settings', 'account', 'banks', 'blocked', 'reports', 'admin'].includes(page),
     activeTab = nav.findIndex(([key]) => key === (accountPage ? 'activity' : page)),
     main = activeTab >= 0 && !accountPage && !(page === 'chats' && pid),
     unread = d.alerts.some((a) => a.at > d.me?.seen) && badgeEnabled(d.u)
@@ -570,7 +572,7 @@ function App() {
     (composer && { id:pid + ':' + (room || ''), pid, room:room || '', seen:0, unread:0, closed:false })
   const guard = (fn) => d.me?.verified ? fn() : go('login')
   const run = (action, b = {}, m) => act(action, { pid, revision: p?.revision, ...b }, m)
-  const create = () => guard(() => (page === 'home' ? show('create') : go('new/' + page)))
+  const create = () => guard(() => page === 'food' ? go('new/food') : show(page === 'rent' ? 'createRent' : 'create'))
   const title =
     (page === 'profile' && pid && pid !== d.u ? '프로필'
       : page === 'chat' && chat ? chatTitle(chat, p, d)
@@ -580,10 +582,10 @@ function App() {
         ? '공고 수정'
         : pid === 'food'
           ? '반띵 파티 만들기'
-          : '물건 구하기'
+          : pid === 'lend' ? '물건 빌려주기' : '물건 구하기'
       : p?.kind === 'food'
         ? '반띵 파티'
-        : '대여 요청')
+        : p?.lend ? '빌려드려요' : p?.stockId ? '대여 거래' : '대여 요청')
   const screens = {
     home: () => <Home />,
     food: () => <Browse />,
@@ -591,11 +593,12 @@ function App() {
     search: () => <Browse />,
     likes: () => <Browse />,
     activity: () => <Activity />,
-    detail: () => p ? <Detail /> : pid?.startsWith('npc') && <Empty title="이미 마감된 모집글이에요" />,
+    detail: () => p?.lend ? <StockDetail /> : p ? <Detail /> : pid?.startsWith('npc') && <Empty title="이미 마감된 모집글이에요" />,
+    inventory: () => <Inventory />,
     chats: () => <Inbox />,
     chat: () => chat ? <Chat chat={chat} /> : <Empty title="참여할 수 없는 채팅이에요" icon="Lock" />,
-    new: () => <Editor />,
-    edit: () => p && <Editor />,
+    new: () => pid === 'lend' ? <LendEditor /> : <Editor />,
+    edit: () => p?.lend ? <LendEditor /> : p && <Editor />,
     login: () => <Login />,
     profile: () => <Profile />,
     reviews: () => <Profile />,

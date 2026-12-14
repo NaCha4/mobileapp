@@ -264,7 +264,9 @@ test(
     assert.ok(refreshed.me.likes.includes(pizza.id))
     assert.equal(refreshed.posts.find((x) => x.id === pizza.id).reviews.length, 1)
     assert.equal((await a.proof(pizza.id)).status, 200)
-    assert.ok(refreshed.messages.some((m) => m.text === '비공개'))
+    // The requester cleared this room. Only the other participant should still see the original.
+    assert.ok(!refreshed.messages.some((m) => m.text === '비공개'))
+    assert.ok((await b()).messages.some((m) => m.text === '비공개'))
     assert.ok(refreshed.alerts.length)
     assert.ok(refreshed.reports.some((r) => r.result === '검토 완료'))
   },

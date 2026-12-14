@@ -1,7 +1,7 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
 import { mergeNpc, npcPayload } from './npc-web.js?v=npc2'
-import { transactionModel, roomId, roomKeys } from './domain.js?v=swipe1'
+import { transactionModel, roomId, roomKeys } from './domain.js?v=lending1'
 import {
   initializeApp,
   getAuth,
@@ -391,7 +391,15 @@ async function apply(state, u, b) {
     }
   }
   const n = state.alerts.length, count = state.messages.length
-  const created = model(state, storeProof, a === 'create' ? b.key : null).change(u, b)
+  const stock = before?.stockId && state.posts.find(x => x.id === before.stockId)
+  const version = stock?.revision
+  const created = model(state, storeProof, ['create','listItem'].includes(a) ? b.key : null).change(u, b)
+  if (stock && version !== stock.revision) {
+    toWrite.update(path('posts', stock.id), {
+      slots:stock.slots, slotIndex:stock.slotIndex, revision:stock.revision,
+      action:a === 'agree' ? 'reserve' : 'release', actor:u, target:before.id,
+    })
+  }
   if (state.messages.length > count) {
     const m = state.messages.at(-1)
     toWrite.set(doc(room(m.pid, m.room), m.id), m)

@@ -185,7 +185,7 @@ service cloud.firestore {
    function cancel(p,n){
     let money=payment(pid).paid;
     return only(['stage','checks']) && (uid()==p.host || !isFood(p))
-     && p.stage in ['open','pay','order','delivery','terms','agree','handoff'] && p.checks==[] && n.checks==[]
+     && p.stage in ['open','pay','order','delivery','terms','agree','handoff'] && (p.checks==[] || p.stage=='agree') && n.checks==[]
      && text(settled(pid).reason,200) && n.stage==(money.size()==0?'cancel':'refund');
    }
    function refund(p,n){
@@ -199,10 +199,12 @@ service cloud.firestore {
       n.action=='choose' ? open(p) && uid()==p.host && only(['members','stage']) && n.target in p.offers && allowed(n.target)
         && n.members==[uid(),n.target] && n.stage=='terms'
       : n.action=='terms' ? p.stage in ['terms','agree','pay'] && payment(pid).paid=={} && valid(n)
-        && only(['stage','checks','terms','price','items','place','at','end','deposit'])
+        && only(['stage','checks','terms','price','items','place','at','end','deposit','stockId'])
+        && (n.get('stockId','')==p.get('stockId','') ||
+          (!('stockId' in p) && uid()==p.members[1] && post(n.stockId).lend && post(n.stockId).host==uid()))
         && n.terms==uid() && n.checks==[uid()] && n.stage=='agree'
       : n.action=='agree' ? p.stage=='agree' && p.at>request.time.toMillis() && !(uid() in p.checks)
-        && text(payment(pid).account,70) && only(['stage','checks']) && n.checks==[]
+        && (p.price+p.deposit==0 || text(payment(pid).account,70)) && only(['stage','checks']) && n.checks==[]
         && n.stage==(p.price+p.deposit==0?'handoff':'pay')
       : only(['stage']) && (
         (n.action=='return' && uid()==p.host && p.stage=='using' && n.stage=='return')
@@ -224,8 +226,80 @@ service cloud.firestore {
      && (n.action=='delete' ? !isFood(p) && only(['deleted']) && n.deleted==true
       : valid(n) && only(['title','place','body','at','items','category','cap','subtotal','delivery','discount','end','price','deposit','photo']));
    }
+   // A listing never grants access to a borrower's private transaction.
+   function itemFields(n){
+    return n.lend==true && n.kind=='rent' && n.cap==2 && n.photo=='Package'
+      && text(n.title,45) && text(n.items,250) && text(n.category,14) && text(n.place,45)
+      && n.body is string && n.body.size()<=700 && n.tags is string && n.tags.size()<=110
+      && n.image is string && n.image.size()<=60000 &&
+        (n.image=='' || n.image.matches('data:image/jpeg;base64,/9j/[a-zA-Z0-9+/]+=*'))
+      && n.from is int && n.from>0 && n.at is int && n.at>=n.from+60000
+      && n.at>request.time.toMillis() && n.at<=request.time.toMillis()+31622400000
+      && n.period in ['건당','시간당','하루'] && n.condition in ['새것','양호','사용감 있음']
+      && n.price is int && n.price>=0 && n.price<=10000000
+      && n.deposit is int && n.deposit>=0 && n.deposit<=10000000;
+   }
+   function newItem(n){
+    return n.keys().hasOnly(['id','key','host','members','offers','reviews','checks','actor','action','target',
+      'stage','created','revision','kind','cap','lend','photo','title','items','category','place','body','tags',
+      'image','from','at','period','condition','price','deposit','slots','paused'])
+      && n.key==pid && pid.matches('[a-zA-Z0-9-]{1,48}') && itemFields(n)
+      && n.members==[uid()] && n.offers==[] && n.stage=='open' && n.slots==[] && n.paused==false;
+   }
+   function within(s,d){
+    return s.lend && !s.paused && !s.get('deleted',false) && s.host==d.members[1]
+      && s.from<=d.at && d.end<=s.at && d.end-d.at<=7776000000;
+   }
+   function newBooking(n){
+    let s=post(n.stockId);
+    let prefix=n.stockId+'_'+uid()+'_';
+    let unit=s.period=='시간당'?3600000:86400000;
+    let cost=s.price*(s.period=='건당'?1:int((n.end-n.at+unit-1) / unit));
+    return n.keys().hasOnly(['id','host','members','offers','reviews','checks','actor','action','target',
+      'stage','created','revision','kind','cap','booking','stockId','round','photo','title','items','category',
+      'place','body','at','end','price','deposit'])
+      && n.booking==true && n.round is int && n.round>=0 && pid==prefix+string(n.round)
+      && (n.round==0 || post(prefix+string(n.round-1)).stage in ['done','cancel'])
+      && n.members==[uid(),s.host] && n.offers==[s.host] && uid()!=s.host && allowed(s.host)
+      && n.stage=='terms' && n.kind=='rent' && valid(n) && within(s,n) && n.end>=n.at+60000
+      && n.title==s.title && n.category==s.category && n.items==s.items && n.place==s.place
+      && n.body=='' && n.photo=='Package' && n.deposit==s.deposit && n.price==cost && cost<=10000000
+      && settled(pid)=={'paid':{}};
+   }
+   function held(d){return d.stage in ['pay','handoff','using','return'];}
+   // Both halves of the write must refer to each other. A sorted interval list
+   // allows adjacent, non-overlapping bookings and a constant number of reads.
+   function slotWrite(s,n){
+    let old=post(n.target);
+    let d=next(n.target);
+    let i=n.slotIndex;
+    let slot={'id':n.target,'at':old.at,'end':old.end};
+    return only(['slots','slotIndex']) && old.stockId==pid && d.stockId==pid && d.actor==uid()
+      && d.revision==old.revision+1 && uid() in old.members && old.members[1]==s.host
+      && i is int && i>=0 && n.slots is list &&
+      (n.action=='reserve'
+        ? !held(old) && held(d) && d.action=='agree' && within(s,d)
+          && n.slots.size()==s.slots.size()+1 && n.slots.size()<=256 && i<=s.slots.size()
+          && n.slots[i]==slot && n.slots.removeAll([slot])==s.slots
+          && (i==0 || s.slots[i-1].end<=d.at) && (i==s.slots.size() || d.end<=s.slots[i].at)
+        : n.action=='release' && held(old) && !held(d) && s.slots[i]==slot
+          && n.slots==s.slots.removeAll([slot]));
+   }
+   function syncSlots(p,n){
+    let s=post(p.stockId);
+    let updated=next(p.stockId);
+    return updated.revision==s.revision+1 && updated.target==pid &&
+      updated.action==(held(n)?'reserve':'release');
+   }
+   function itemUpdate(p,n){
+    return n.action in ['reserve','release'] ? slotWrite(p,n)
+      : uid()==p.host && (n.action=='pauseItem' ? only(['paused']) && n.paused==!p.paused
+        : p.slots==[] && (n.action=='delete' ? only(['deleted']) && n.deleted==true
+          : n.action=='editItem' && itemFields(n) && only(['title','items','category','place','body','tags',
+            'image','from','at','period','condition','price','deposit'])));
+   }
    function transition(p,n){
-    return n.action=='join'?join(p,n)
+    return p.get('lend',false)?itemUpdate(p,n):n.action=='join'?join(p,n)
      : uid() in p.members && (
       n.action in ['edit','delete']?edit(p,n)
       : n.action in ['sent','received','reject']?pay(p,n)
@@ -242,9 +316,17 @@ service cloud.firestore {
      && valid(p) && settled(pid).paid=={} && (!isFood(p)||text(settled(pid).account,70));
    }
    allow read: if member();
-   allow create: if member() && !pid.matches('npc[0-9]{2}-.*') && create(request.resource.data);
+   function supply(n){
+    return n.id==pid && n.host==uid() && n.actor==uid() && n.revision==0 && n.created is int &&
+      n.reviews==[] && n.checks==[] && n.target=='' &&
+      (n.action=='listItem'?newItem(n):n.action=='book' && newBooking(n));
+   }
+   allow create: if member() && !pid.matches('npc[0-9]{2}-.*') &&
+     (request.resource.data.action=='create' ? create(request.resource.data) : supply(request.resource.data));
    allow update: if member() && !resource.data.get('deleted',false) && request.resource.data.actor==uid()
-     && request.resource.data.revision==resource.data.revision+1 && transition(resource.data,request.resource.data);
+     && request.resource.data.revision==resource.data.revision+1 && transition(resource.data,request.resource.data)
+     && (!('stockId' in resource.data) || held(resource.data)==held(request.resource.data)
+       || syncSlots(resource.data,request.resource.data));
 
    match /private/data {
     function updateSecret(p,n){

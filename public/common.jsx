@@ -147,12 +147,13 @@ function Sheet({ type: t }) {
           </div>
         )}
         {!submitting && <Icon n="X" label="닫기" onClick={() => show(null)} />}
-        {t === 'create' ? (
+        {t === 'create' || t === 'createRent' ? (
           <>
             <h2>어떤 글을 쓸까요?</h2>
             {[
-              ['Pizza', '반띵 파티 만들기', 'food'],
-              ['Package', '필요한 물건 구하기', 'rent'],
+              ...(t === 'create' ? [['Pizza', '반띵 파티 만들기', 'food']] : []),
+              ['Package', '물건 빌려주기', 'lend'],
+              ['Search', '필요한 물건 구하기', 'rent'],
             ].map(([n, l, k]) => (
               <button className="line" key={k} onClick={() => go('new/' + k)}>
                 <I n={n} />

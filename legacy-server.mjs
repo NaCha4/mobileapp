@@ -409,7 +409,7 @@ const server = createServer(async (req, res) => {
       file === '/bundle.jsx'
         ? (
             await Promise.all(
-              ['core', 'login', 'common', 'editor', 'account', 'feed', 'chat', 'banks', 'ai', 'trade', 'ux', 'app'].map((name) =>
+              ['core', 'login', 'common', 'editor', 'account', 'feed', 'chat', 'banks', 'ai', 'trade', 'ux', 'app', 'lending'].map((name) =>
                 readFile(new URL('./public/' + name + '.jsx', import.meta.url), 'utf8'),
               ),
             )

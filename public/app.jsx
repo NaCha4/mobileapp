@@ -83,6 +83,10 @@ function Detail() {
         </div>
       </div>
       {inside && !ended(p) && <Progress />}
+      {!food && host && open && <MatchPanel item={p}/>}
+      {p.stockId && <button className="line accent" onClick={()=>go('detail/'+p.stockId)}>
+        등록된 물건 보기<I n="ChevronRight" s={18}/>
+      </button>}
       {p.reason && <p>취소 사유 · {p.reason}</p>}
       <div className="deal-summary">
         <div><I n="Clock3" s={18}/><span>{food ? '모집 마감' : '대여 시작'}</span><b>{deadlineText(deal.at)}</b></div>
@@ -129,7 +133,7 @@ function Detail() {
           <Proof pid={p.id} />
         </details>
       )}
-      {!food && host && (
+      {!food && host && !p.booking && (
         <div>
           <h3>대여 문의 {p.offers.length}건</h3>
           {p.offers.map((k) => (
@@ -193,7 +197,7 @@ function Detail() {
         {!p.npc && inside &&
           (host || !food) &&
           ['open', 'pay', 'order', 'delivery', 'terms', 'agree', 'handoff'].includes(p.stage) &&
-          !p.checks.length && (
+          (!p.checks.length || p.stage === 'agree') && (
             <button onClick={() => show({ action: 'cancel', title: '거래 취소', input: '취소 사유' })}>
               거래 취소
             </button>
@@ -330,7 +334,7 @@ function Progress() {
       {p.stage === 'terms' && (
         <>
           {terms}
-          <small>소유자가 계좌와 대여 조건을 제안한 뒤 양쪽이 동의해야 해요.</small>
+          <small>조건에 양쪽이 동의하면 예약돼요. 대여료나 보증금이 있으면 소유자가 계좌를 선택해 주세요.</small>
         </>
       )}
       {p.stage === 'agree' && (
@@ -338,7 +342,7 @@ function Progress() {
           {terms}
           {checked
             ? '상대방의 동의를 기다리고 있어요.'
-            : p.account
+            : p.account || !amount
               ? action('agree', '대여 조건에 동의', {
                   text:
                     date(p.at) +
@@ -430,7 +434,9 @@ function Progress() {
   )
 }
 function Terms() {
-  const { p, u, run, me, page, say, show } = useApp(),
+  const { p, u, run, me, page, say, show, posts, session } = useApp(),
+    inventory = posts.filter(x=>x.lend && x.host===u && !x.deleted && !x.paused && left(x)>0),
+    [stockId, selectItem] = use(p.stockId || inventory.find(x=>x.id===session.screens.get('link/'+p.id))?.id || ''),
     [chosen, choose] = use(null),
     [pending, wait] = use(false),
     revision = ref(p.revision),
@@ -452,7 +458,7 @@ function Terms() {
       return say(issue)
     }
     run('terms', {
-      ...v, revision: revision.current, ...(!p.npc && p.host !== u && { account }),
+      ...v, revision: revision.current, ...(!p.npc && p.host !== u && { account, stockId }),
       price: +v.price, deposit: +v.deposit, at: Date.parse(v.at), end: Date.parse(v.end),
     })
   }
@@ -463,10 +469,13 @@ function Terms() {
       {!p.npc && aiReady() && page === 'chat' && <AiTerms apply={fields => change(fields, 'ai')} onBusy={wait} />}
       {notice}
       {comparison}
+      {!p.npc && p.host !== u && !p.stockId && inventory.length > 0 &&
+        <Dropdown label="내 물건과 예약 연결" value={stockId} onChange={selectItem}
+          options={[['','등록하지 않은 물건'], ...inventory.map(x=>[x.id,x.title])]}/>}
       {input('place', '장소')}
       {input('items', '구성품', 'text', { maxLength: 250 })}
       <RentalFields v={v} change={change} sources={sources} terms />
-      {!p.npc && p.host !== u && <BankPicker key={p.account} value={account} onChange={choose} />}
+      {!p.npc && p.host !== u && +v.price + +v.deposit > 0 && <BankPicker key={p.account} value={account} onChange={choose} />}
       {stale ? <>
         <small className="trade-warning" role="alert">거래 조건이 바뀌었어요. 최신 내용을 확인하고 다시 제안해 주세요.</small>
         <Btn onClick={() => show(null)}>닫고 거래 확인하기</Btn>

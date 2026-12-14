@@ -14,6 +14,38 @@ const num = (v, min = 0, max = 10000000) => {
   return v
 }
 const done = (p) => ['done', 'cancel'].includes(p.stage)
+const day = 86400000
+function itemFields(b) {
+  const from = num(b.from, 1, Date.now() + 365 * day)
+  const at = num(b.at, Math.max(from, Date.now()) + minute, Date.now() + 366 * day)
+  const image = b.image || ''
+  check(!image || (typeof image === 'string' && image.length <= 60000 &&
+    /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(image)), '물품 사진을 확인해 주세요.')
+  check(['건당','시간당','하루'].includes(b.period) && ['새것','양호','사용감 있음'].includes(b.condition))
+  return { kind:'rent', lend:true, cap:2, title:str(b.title,45), items:str(b.items,250),
+    place:str(b.place,45), body:str(b.body,700,false), category:str(b.category,14),
+    image, photo:'Package', tags:str(b.tags || '',110,false), from, at, period:b.period,
+    condition:b.condition, price:num(b.price), deposit:num(b.deposit) }
+}
+function available(stock, at, end, except) {
+  check(stock?.lend && !stock.paused && !stock.deleted && stock.from <= at && end <= stock.at,
+    '물건의 대여 가능 기간을 확인해 주세요.')
+  check(!stock.slots.some(x => x.id !== except && x.at < end && at < x.end),
+    '이미 예약된 시간이에요. 다른 시간을 선택해 주세요.', 409)
+}
+function changeSlot(stock, deal, reserve) {
+  if (reserve) {
+    available(stock, deal.at, deal.end)
+    const i = stock.slots.findIndex(x => x.at >= deal.end)
+    stock.slotIndex = i < 0 ? stock.slots.length : i
+    stock.slots.splice(stock.slotIndex, 0, { id:deal.id, at:deal.at, end:deal.end })
+  } else {
+    stock.slotIndex = stock.slots.findIndex(x => x.id === deal.id)
+    check(stock.slotIndex >= 0, '예약을 다시 확인해 주세요.', 409)
+    stock.slots.splice(stock.slotIndex, 1)
+  }
+  stock.revision++
+}
 // The first entry is the default. A revision protects positional edits across devices.
 function updateBankBook(me, b) {
   const book = me.bankBook || { revision: 0, entries: [] }
@@ -127,7 +159,7 @@ export function transactionModel(
       chats: inbox(state, u),
       now: Date.now(),
       posts: state.posts
-        .filter((p) => !p.deleted || p.members.includes(u))
+        .filter((p) => (!p.deleted && !p.booking) || p.members.includes(u))
         .map((p) => {
           const inside = p.members.includes(u),
             host = p.host === u
@@ -230,10 +262,10 @@ export function transactionModel(
         : [...me.blocked, b.target]
       return
     }
-    if (a === 'create') {
+    if (a === 'create' || a === 'listItem') {
       check(!posts.some((p) => p.host === u && p.key === b.key), '이미 등록한 글이에요.')
       const p = {
-        ...fields(b),
+        ...(a === 'listItem' ? { ...itemFields(b), slots:[], paused:false } : fields(b)),
         id: id(),
         key: str(b.key),
         host: u,
@@ -299,6 +331,38 @@ export function transactionModel(
       return
     }
     check(b.revision === p.revision, '거래 상태가 바뀌었어요. 최신 내용을 확인해 주세요.', 409)
+    if (p.lend) {
+      if (a === 'book') {
+        check(!host && !blocked(u, p.host))
+        const at = num(b.at, Date.now() + 1000, Date.now() + 366 * day)
+        const end = num(b.end, at + minute, at + 90 * day)
+        available(p, at, end)
+        const previous = posts.filter(x => x.booking && x.stockId === p.id && x.host === u)
+        check(previous.every(done), '이미 열린 거래 채팅이 있어요.', 409)
+        const round = previous.length
+        const pid = p.id + '_' + u + '_' + round
+        const unit = p.period === '시간당' ? 3600000 : p.period === '하루' ? day : Infinity
+        const price = num(p.price * Math.max(1, Math.ceil((end-at)/unit)))
+        const deal = { id:pid, stockId:p.id, booking:true, round, kind:'rent', host:u, members:[u,p.host],
+          offers:[p.host], title:p.title, category:p.category, photo:'Package', body:'', cap:2, items:p.items,
+          price, deposit:p.deposit, at, end, place:p.place, paid:{}, stage:'terms', revision:0,
+          created:Date.now(), reviews:[], checks:[] }
+        posts.unshift(deal)
+        notify([p.host],deal,p.title + ' · ' + me.name + '님이 대여를 신청했어요.',u,p.host)
+        return pid
+      }
+      check(host, '소유자만 물건을 관리할 수 있어요.',403)
+      if (a === 'pauseItem') p.paused = !p.paused
+      else {
+        check(!p.slots.length, '확정된 예약이 끝나면 변경할 수 있어요.')
+        if (a === 'editItem') Object.assign(p, itemFields(b))
+        else if (a === 'delete') p.deleted = true
+        else check(false)
+      }
+      p.revision++
+      return
+    }
+    const wasReserved = p.stockId && is('pay','handoff','using','return')
     if (a === 'edit' || a === 'delete') {
       check(host && is('open') && p.members.length === 1, '참여자가 있으면 변경할 수 없어요.')
       if (a === 'delete') {
@@ -353,7 +417,13 @@ export function transactionModel(
             category: p.category,
             body: p.body,
           })
-          if (!host) p.account = str(b.account, 70)
+          if (!host && b.stockId && !p.stockId) {
+            const stock = posts.find(x => x.id === b.stockId)
+            check(stock?.lend && stock.host === u)
+            p.stockId = stock.id
+          }
+          if (p.stockId) available(posts.find(x => x.id === p.stockId), f.at, f.end, p.id)
+          if (!host && f.price + f.deposit) p.account = str(b.account, 70)
           Object.assign(p, f)
           p.terms = u
           p.checks = [u]
@@ -363,16 +433,16 @@ export function transactionModel(
         }
         case 'agree':
           check(
-            !food && is('agree') && p.account && p.at > Date.now(),
+            !food && is('agree') && (p.account || !amount) && p.at > Date.now(),
             '소유자의 입금 계좌와 일정을 확인해 주세요.',
           )
           check(
-            !posts.some(
+            p.stockId || !posts.some(
               (x) =>
                 x !== p &&
                 !x.npc &&
                 x.kind === 'rent' &&
-                !done(x) &&
+                !done(x) && !x.lend && !['terms','agree'].includes(x.stage) &&
                 x.members[1] === owner &&
                 x.items.trim() === p.items.trim() &&
                 x.at < p.end &&
@@ -456,7 +526,7 @@ export function transactionModel(
           check(
             (host || !food) &&
               is('open', 'pay', 'order', 'delivery', 'terms', 'agree', 'handoff') &&
-              !p.checks.length,
+              (!p.checks.length || is('agree')),
           )
           p.stage = Object.keys(p.paid).length ? 'refund' : 'cancel'
           p.reason = str(b.reason, 200)
@@ -486,6 +556,12 @@ export function transactionModel(
         default:
           check(false)
       }
+    }
+    const reserved = p.stockId && is('pay','handoff','using','return')
+    if (Boolean(wasReserved) !== Boolean(reserved)) {
+      const stock = posts.find(x => x.id === p.stockId)
+      check(stock?.lend && stock.host === owner)
+      changeSlot(stock, p, reserved)
     }
     p.revision++
     // Event labels are rendered from the committed action, never from user text.

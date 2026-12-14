@@ -202,7 +202,7 @@ function ChatDeal({ chat, sending }) {
           <Picture x={p} />
           <span className="grow">
             <b>{p.title}</b>
-            <small>{chatStatus(chat, p)} · {priceLabel(p)} {money(currentTerms(p).price)}</small>
+            <small>{p.stockId && (p.host===u ? '빌리기 · ' : '빌려주기 · ')}{chatStatus(chat, p)} · {priceLabel(p)} {money(currentTerms(p).price)}</small>
           </span>
         </button>
         {choose && <button className="deal-toggle" onClick={() => show({

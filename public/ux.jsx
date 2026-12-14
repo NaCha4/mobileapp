@@ -116,6 +116,13 @@ function npcStep(p) {
   })[p.stage] || [null,status(p)]
   return { action, text, mine: !!action }
 }
+function stockStatus(p) {
+  if (p.deleted) return '삭제됨'
+  if (p.paused) return '일시 중지'
+  if (left(p) < 1) return '기간 종료'
+  if (p.slots.some(s => s.at <= Date.now() && s.end > Date.now())) return '예약 시간 중'
+  return p.slots.length ? '예약 있음' : '대여 가능'
+}
 function nextStep(p, u) {
   if (p.npc) return npcStep(p)
   const host = p.host === u
@@ -132,8 +139,8 @@ function nextStep(p, u) {
       return waiting(food ? (p.cap - p.members.length) + '명 더 모집 중' : '대여 문의 대기')
     case 'terms': return act('대여 조건 제안')
     case 'agree':
-      if (!p.account && !host) return act('입금 계좌 등록')
-      return checked || !p.account ? waiting('상대방 확인 대기') : act('대여 조건 확인')
+      if (!p.account && (p.price || p.deposit) && !host) return act('입금 계좌 등록')
+      return checked || (!p.account && (p.price || p.deposit)) ? waiting('상대방 확인 대기') : act('대여 조건 확인')
     case 'pay':
       if (payer) return p.paid[u] ? waiting(p.paid[u] === 'ok' ? '나머지 입금 대기' : '입금 확인 대기')
         : act(money(food ? p.price : p.price + p.deposit) + ' 송금 안내')

@@ -121,9 +121,10 @@ test('suppress repeated fillers without deleting quantities',async()=>{
   assert.equal(await ask('ㅇㅇ 아직 구함','ㅇㅇ 기다릴게'),'기다릴게')
 })
 
-test('five operations use fixed, strict, non-stored requests and bounded outputs', async () => {
+test('AI operations use fixed, strict, non-stored requests and bounded outputs', async () => {
   for (const [body, reply] of [
     [{task:'photo',image},{keywords:['계산기','공학용 계산기']}],
+    [{task:'lendPhoto',image},{name:'공학용 계산기',items:'계산기, 덮개',description:'덮개가 있는 계산기입니다.',keywords:['계산기']}],
     [{task:'receipt',image},{items:'피자 1개',subtotal:12000,delivery:0,total:12000}],
     [draft,{items:'계산기',category:'학습용품',price:3000,place:'학생회관'}],
     [{task:'draft',kind:'food',text:'피자 L 한 판 3명 총 18001원'},{items:'피자 L 한 판',category:'피자',cap:3,total:18001}],
@@ -145,6 +146,13 @@ test('five operations use fixed, strict, non-stored requests and bounded outputs
     if (body.task === 'photo') assert.equal(result.summary,reply.keywords[0])
     assert.doesNotMatch(JSON.stringify(request.input), /010-0000|@example|post1|message1|lender/)
   }
+})
+
+test('lending photo rejects personal data, unsupported prices and ungrounded names',async()=>{
+  for(const reply of [{name:'계산기',description:'연락처 010-1234-5678'},{name:null},{name:'가'.repeat(46)}]) {
+    assert.equal((await setup({reply}).send({task:'lendPhoto',image})).status,422)
+  }
+  assert.equal((await setup().send({task:'lendPhoto',image,price:100})).status,400)
 })
 
 test('reject unlisted operations, extra fields, unbound chat, malformed images and off-topic text before inference', async () => {

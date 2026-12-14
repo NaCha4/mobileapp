@@ -70,10 +70,10 @@ function HomeBanners() {
 }
 function Home() {
   const { posts, me, u, guard } = useApp()
-  const open = posts.filter((p) => p.stage === 'open' && left(p) > 0 && !me?.blocked.includes(p.host))
+  const open = posts.filter((p) => !p.paused && p.stage === 'open' && left(p) > 0 && !me?.blocked.includes(p.host))
   const foods = open.filter((p) => p.kind === 'food').sort((a, b) => a.at - b.at),
     rent = open.filter((p) => p.kind === 'rent')
-  const active = posts.filter((p) => p.members.includes(u) && !ended(p))
+  const active = posts.filter((p) => !p.lend && p.members.includes(u) && !ended(p))
   const priority = priorityDeals(active, u)[0]
   return (
     <>
@@ -96,19 +96,21 @@ function Home() {
           <Empty title="지금 모집 중인 파티가 없어요"><button className="accent reset-search" onClick={() => guard(() => go('new/food'))}>첫 파티 만들기</button></Empty>
         )}
       </Section>
-      <Section title="이런 물건 구해요" link="rent">
+      <Section title="캠퍼스 물품 대여" link="rent">
         <div className="rows">
           {rent.slice(0, 4).map((x) => (
             <Row key={x.id} x={x} />
           ))}
         </div>
-        {!rent.length && <Empty title="지금 올라온 대여 요청이 없어요"><button className="accent reset-search" onClick={() => guard(() => go('new/rent'))}>필요한 물건 구하기</button></Empty>}
+        {!rent.length && <Empty title="지금 올라온 대여 글이 없어요"><button className="accent reset-search" onClick={() => guard(() => go('new/lend'))}>물건 빌려주기</button></Empty>}
       </Section>
     </>
   )
 }
 function Picture({ x }) {
-  const icon = categoryCatalog[x.kind]?.[x.category]?.icon || x.photo
+  if (x.lend && x.image) return <img className="pic" src={x.image} alt="" loading="lazy" />
+  const icon = categoryCatalog[x.kind]?.[x.category]?.icon ||
+    (x.lend && categoryIcons[x.category]) || x.photo
   return /^[a-z]+$/.test(x.photo) ? (
     <img className="pic" src={'./photos/' + x.photo + '.jpg'} alt="" />
   ) : (
@@ -155,16 +157,17 @@ function Row({ x, hint }) {
         <Picture x={x} />
         <div className="grow">
           <div className="meta">
+            {!food && !hint && <span className={x.lend ? 'lend-tag' : 'want-tag'}>{x.lend ? '빌려드려요' : '구해요'}</span>}
             {hint || (
               <>
-                {deal.place} · {date(deal.at)}
+                {deal.place} · {x.lend ? status(x) : date(deal.at)}
               </>
             )}
           </div>
           <h3>{x.title}</h3>
           <div className="price">
-            {food ? '' : <small>{priceLabel(x)}</small>}
-            {money(deal.price)}
+            {food || (!deal.price && x.lend) ? '' : <small>{priceLabel(x)}</small>}
+            {x.lend && !deal.price ? '무료' : money(deal.price)}
             {food && <small>/인</small>}
             <span className="count">{hint ? status(x) : food ? remain(x) : x.category}</span>
           </div>
@@ -177,6 +180,7 @@ function Row({ x, hint }) {
 function Browse() {
   const { page, posts, me, session } = useApp(),
     [q, setQ] = useScreenValue('query', ''),
+    [side, setSide] = useScreenValue('direction', 'all'),
     [cat, setC] = useScreenValue('category', '전체'),
     [pickerOpen, setPickerOpen] = use(false),
     categoryButton = ref(),
@@ -184,9 +188,10 @@ function Browse() {
     [only, toggle] = useScreenValue('open', page !== 'likes'),
     [kind, setK] = useScreenValue('kind', ['food', 'rent'].includes(page) ? page : 'all')
   const initialKind = ['food', 'rent'].includes(page) ? page : 'all'
-  const filtered = q.trim() || cat !== '전체' || kind !== initialKind || only !== (page !== 'likes')
+  const filtered = q.trim() || side !== 'all' || cat !== '전체' || kind !== initialKind || only !== (page !== 'likes')
   function resetSearch() {
     setQ('')
+    setSide('all')
     setC('전체')
     setK(initialKind)
     toggle(page !== 'likes')
@@ -194,13 +199,15 @@ function Browse() {
   }
   const list = posts.filter(
     (p) =>
+      !p.booking && !p.paused &&
+      (side === 'all' || Boolean(p.lend) === (side === 'lend')) &&
       (page !== 'likes' || me.likes.includes(p.id)) &&
       (!only || (p.stage === 'open' && left(p) > 0)) &&
       !p.deleted &&
       !me?.blocked.includes(p.host) &&
       (kind === 'all' || p.kind === kind) &&
       (cat === '전체' || p.category === cat) &&
-      matchesQuery(q, [p.title, p.place, p.items, p.body, p.category, currentTerms(p).place, currentTerms(p).items, p.npcName].filter(Boolean)),
+      matchesQuery(q, [p.title, p.place, p.items, p.body, p.category, p.tags, currentTerms(p).place, currentTerms(p).items, p.npcName].filter(Boolean)),
   )
   list.sort((a, b) =>
     sort === 'new' ? b.created - a.created : sort === 'time' ? a.at - b.at : currentTerms(a).price - currentTerms(b).price,
@@ -247,6 +254,7 @@ function Browse() {
           }}
         />
       )}
+      {page === 'rent' && <Tabs choices={{ all:'전체', lend:'빌려드려요', want:'구해요' }} value={side} set={setSide} />}
       <div className="heading filters">
         <label className="flex">
           <input type="checkbox" checked={only} onChange={() => toggle(!only)} />

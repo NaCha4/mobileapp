@@ -714,6 +714,7 @@ let otpServer, app
       /대화에 참여/,
     )
     assert.equal((await c.request()).messages.length, 0)
+    await require('./lending-web.cjs')(a,b,c,origin)
     await b.request({ action: 'block', target: a.u })
     await assert.rejects(() => b.request({ action: 'chat', pid: f.pid, text: '차단 확인' }), /차단/)
     await b.request({ action: 'block', target: a.u })

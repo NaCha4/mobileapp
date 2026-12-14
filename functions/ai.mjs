@@ -10,6 +10,11 @@ const categories = {
   rent: ['전자기기','학습용품','생활용품','기타'],
 }
 const tasks = {
+  lendPhoto: {
+    keys:['image'],
+    fields:{name:string,items:string,description:string,keywords:{type:'array',items:{type:'string'}}},
+    instruction:'캠퍼스 물품 대여 글 초안. 실물만 허용하고 사람, 서류, 화면, 연락처가 보이는 이미지는 거절한다. name은 물품명과 판독 가능한 모델명 45자 이내, items는 보이는 구성품 목록 120자 이내, description은 보이는 특징 한 문장 120자 이내. keywords는 한국어 물품명과 동의어 5개 이하 각 20자 이내. 시리얼번호, 소유자 정보, 상태나 성능 추측, 가격, 이모지, 특수문자 제외.',
+  },
   photo: {
     keys: ['image'], fields: { keywords: { type: 'array', items: { type: 'string' } } },
     instruction: '캠퍼스에서 빌릴 수 있는 실물 사진만 허용. 사람, 문서, 화면, 문자 위주 이미지는 거절한다. keywords는 짧은 한국어 물품명과 동의어 최대 5개. 설명 금지. 불명확하면 빈 배열.',
@@ -75,7 +80,7 @@ function validate(body) {
   if (typeof task !== 'string' || !Object.hasOwn(tasks, task)) fail(400)
   const { keys } = tasks[task]
   if (Object.keys(body).length !== keys.length + 1 || !keys.every(k => Object.hasOwn(body, k))) fail(400)
-  if (task === 'photo' || task === 'receipt') checkImage(image)
+  if (task === 'photo' || task === 'receipt' || task === 'lendPhoto') checkImage(image)
   else if (task === 'draft') {
     if (!['food','rent'].includes(kind) || typeof text !== 'string' || !text.trim() || text.length > 600) fail(400)
     const clean = normalize(text).replace(/\s+/g, ' ')
@@ -132,7 +137,7 @@ async function sourceFor(body, uid, readChat) {
 
 const compact = (text) => normalize(text).replace(/\s/g, '').toLowerCase()
 const shortName = (text) => /^[\p{L}\p{N} +&().,·/%'×_-]+$/u.test(text) && /\p{L}/u.test(text)
-const limits = { items: 120, place: 45, translation: 1600 }
+const limits = { items: 120, place: 45, translation: 1600, name:45, description:120 }
 function extract(body, source, response) {
   if (response?.status !== 'completed') fail(502)
   const text = response.output?.find((x) => x.type === 'message')?.content?.find((x) => x.type === 'output_text')?.text
@@ -170,12 +175,14 @@ function extract(body, source, response) {
         if (value.length > source[0].text.length * 5 + 40) fail(422)
       } else {
         if (!shortName(value)) fail(422)
-        if (body.task !== 'receipt' && !source.some(m => compact(m.text).includes(compact(value)))) fail(422)
+        if (body.task === 'lendPhoto' && mask(value)!==value) fail(422)
+        if (!['receipt','lendPhoto'].includes(body.task) && !source.some(m => compact(m.text).includes(compact(value)))) fail(422)
       }
       result[key] = mask(value)
     }
   }
   if (body.task === 'receipt' && result.total == null && result.subtotal == null) fail(422)
+  if (body.task === 'lendPhoto' && !result.name) fail(422)
   if (body.task === 'draft') {
     // No unconstrained model-authored title/body is returned to a caller.
     if (!result.items) fail(422)

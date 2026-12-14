@@ -1,7 +1,7 @@
 function Activity() {
   const { me, u, posts, users } = useApp()
   const [selected, set] = useScreenValue('activity','now')
-  const related = posts.filter(p => !p.deleted && (p.members.includes(u) || p.offers.includes(u)))
+  const related = posts.filter(p => !p.deleted && !p.lend && (p.members.includes(u) || p.offers.includes(u)))
   const due = priorityDeals(related,u)
   const reviews = related.filter(p => reviewDue(p,u))
   const tab = (selected === 'review' && !reviews.length) || (selected === 'due' && !due.length) ? 'now' : selected
@@ -19,6 +19,10 @@ function Activity() {
             한양대 이메일 인증 완료 · 매너 {users[u].score || '평가 전'}
           </small>
         </div>
+        <I n="ChevronRight" />
+      </button>
+      <button className="line" onClick={() => go('inventory')}>
+        <I n="Package" />내 물건 관리 {posts.filter(p => p.lend && !p.deleted && p.host === u).length}개
         <I n="ChevronRight" />
       </button>
       <button className="line" onClick={() => go('likes')}>
@@ -41,11 +45,11 @@ function Activity() {
               x.host === u
                 ? x.kind === 'food'
                   ? '파티장'
-                  : '요청자'
+                  : ended(x) ? '빌린 물건' : '빌리는 중'
                 : x.kind === 'food'
                   ? '파티원'
                   : x.members.includes(u)
-                    ? '물건 소유자'
+                    ? ended(x) ? '빌려준 물건' : '빌려주는 중'
                     : '대여 문의'
             }
           />

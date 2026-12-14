@@ -1,13 +1,15 @@
 // JSX is transformed in the browser by Babel Standalone.
 async function boot() {
+  // Pages caches static assets. Keep JSX and the Firebase adapter on the same release.
+  const version = location.hostname === 'nacha4.github.io' ? new URL(document.currentScript.src).search : ''
   const sources = await Promise.all(
     ['core', 'feed', 'chat', 'banks', 'ai', 'app'].map(async (name) => {
-      const r = await fetch('./' + name + '.jsx')
+      const r = await fetch('./' + name + '.jsx' + version, { cache: 'no-cache' })
       if (!r.ok) throw Error(name)
       return r.text()
     }),
   )
-  if (!window.legacyAPI) window.ericaWeb = await import('./firebase-web.js')
+  if (!window.legacyAPI) window.ericaWeb = await import('./firebase-web.js' + version)
   const script = document.createElement('script')
   script.textContent = Babel.transform(sources.join('\n'), {
     presets: ['react'],

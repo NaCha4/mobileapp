@@ -104,7 +104,7 @@ function Detail() {
         data={
           food
             ? {
-                '주문 예정': date(p.at),
+                ...foodSchedule(p.at),
                 '수령 장소': p.place,
                 '주문 메뉴': p.items,
                 '메뉴 합계': money(p.subtotal),
@@ -506,6 +506,8 @@ function Sheet({ type: t }) {
   return (
     <dialog
       ref={dialog}
+      className={t.action === 'deadline' ? 'deadline-sheet' : undefined}
+      aria-labelledby={t.action === 'deadline' ? 'deadline-heading' : undefined}
       onCancel={() => show(null)}
       onClick={(e) => {
         if (e.target === dialog.current) show(null)
@@ -532,6 +534,8 @@ function Sheet({ type: t }) {
               </button>
             ))}
           </>
+        ) : t.action === 'deadline' ? (
+          <DeadlinePicker value={t.value} onChange={t.onChange} />
         ) : t === 'terms' ? (
           <Terms />
         ) : (
@@ -652,6 +656,142 @@ function Upload({ onFile, avatar = false, onBusy, onReceipt, reading = false }) 
     </label>
   )
 }
+const deadlineSteps = [10, 20, 30, 60]
+const dayKey = (at) => local(at).slice(0, 10)
+const deadlineClock = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit', hour12: true })
+function deadlineText(at) {
+  const now = new Date()
+  const today = dayKey(+now)
+  const tomorrow = dayKey(now.setDate(now.getDate() + 1))
+  const day = dayKey(at)
+  const label = day === today ? '오늘' : day === tomorrow ? '내일' :
+    new Date(at).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })
+  return label + ' ' + deadlineClock.format(at)
+}
+function foodSchedule(at) {
+  return { '모집 마감': deadlineText(at), '주문 예정': '인원 모집 및 입금 확인 후' }
+}
+function FoodDeadline({ value, onChange }) {
+  const { show } = useApp()
+  const at = Date.parse(value)
+  const now = Date.now()
+  const valid = at > now + 1000
+  return (
+    <div className="deadline" role="group" aria-label="모집 마감">
+      <b>언제까지 모집할까요?</b>
+      <div className="deadline-options">
+        {deadlineSteps.map((minutes) => (
+          <button key={minutes} type="button"
+            aria-pressed={value === local(now + minutes * 60000)}
+            onClick={() => onChange(local(Date.now() + minutes * 60000))}>
+            {minutes === 60 ? '1시간' : minutes + '분'} 후
+          </button>
+        ))}
+      </div>
+      <button type="button" className="deadline-open flex" aria-haspopup="dialog"
+        onClick={() => show({ action: 'deadline', value: at, onChange })}>
+        <I n="Clock3" s={20} />
+        <span aria-live="polite">{valid ? deadlineText(at) : '마감 시간을 다시 선택해 주세요'}</span>
+        <I n="ChevronRight" s={18} />
+      </button>
+      <small>인원이 모두 모이면 일찍 마감돼요.</small>
+    </div>
+  )
+}
+function TimeWheel({ label, options, value, format, onChange }) {
+  const wheel = ref()
+  const index = options.indexOf(value)
+  const id = React.useId()
+  // Keep touch momentum intact when the selected row changes during a scroll.
+  React.useLayoutEffect(() => {
+    const el = wheel.current
+    function align() {
+      const height = el.firstElementChild.offsetHeight
+      if (Math.round(el.scrollTop / height) !== index) el.scrollTop = index * height
+    }
+    if (el.offsetHeight) return align()
+    // The parent dialog opens after its children mount.
+    const frame = requestAnimationFrame(align)
+    return () => cancelAnimationFrame(frame)
+  }, [index])
+  return (
+    <div className="time-wheel" role="listbox" tabIndex={0} ref={wheel}
+      aria-label={label} aria-activedescendant={id + index}
+      onScroll={(e) => {
+        const el = e.currentTarget
+        const next = options[Math.round(el.scrollTop / el.firstElementChild.offsetHeight)]
+        if (next !== undefined && next !== value) onChange(next)
+      }}
+      onKeyDown={(e) => {
+        const target = { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: options.length - 1 }[e.key]
+        if (target === undefined) return
+        e.preventDefault()
+        if (options[target] !== undefined) onChange(options[target])
+      }}>
+      {options.map((option, i) => (
+        <div key={option} id={id + i} role="option" aria-selected={option === value}
+          onClick={() => onChange(option)}>{format(option)}</div>
+      ))}
+    </div>
+  )
+}
+function DeadlinePicker({ value, onChange }) {
+  const { show, say } = useApp()
+  const step = 5 * 60000
+  const now = Date.now()
+  const min = Math.ceil((now + 1000) / step) * step
+  const max = Math.floor((now + 366 * 86400000) / step) * step
+  const [pick, select] = use(() => Math.ceil((value || min) / step) * step)
+  const at = Math.min(max, Math.max(min, pick))
+  const day = dayKey(at), today = dayKey(now)
+  const tomorrow = new Date(now)
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  const days = [today, dayKey(+tomorrow)]
+  const hour = new Date(at).getHours(), minute = new Date(at).getMinutes()
+  const period = Math.floor(hour / 12)
+  const first = day === dayKey(min) ? new Date(min) : new Date(day + 'T00:00')
+  const last = day === dayKey(max) ? new Date(max) : new Date(day + 'T23:55')
+  const hours = Array.from({ length: last.getHours() - first.getHours() + 1 }, (_, i) => first.getHours() + i)
+  const periods = [...new Set(hours.map((h) => Math.floor(h / 12)))]
+  const minutes = Array.from({ length: 12 }, (_, i) => i * 5).filter((m) =>
+    (hour > first.getHours() || m >= first.getMinutes()) && (hour < last.getHours() || m <= last.getMinutes()))
+  function choose(date, h, m) {
+    const next = new Date(date + 'T00:00')
+    select(Math.min(max, Math.max(min, next.setHours(h, m))))
+  }
+  function confirm() {
+    if (at <= Date.now() + 1000) return say('마감 시간을 다시 확인해 주세요.')
+    onChange(local(at))
+    show(null)
+  }
+  return (
+    <div className="deadline-picker stack">
+      <h2 id="deadline-heading">모집 마감 시간 설정</h2>
+      <div className="deadline-options">
+        {days.map((date, i) => (
+          <button key={date} type="button" aria-pressed={date === day} disabled={date < dayKey(min)}
+            onClick={() => choose(date, hour, minute)}>{i ? '내일' : '오늘'}</button>
+        ))}
+        <label className={days.includes(day) ? '' : 'chosen'}>
+          <I n="CalendarDays" s={16} /> 날짜 선택
+          <input type="date" aria-label="날짜 선택" min={dayKey(min)} max={dayKey(max)} value={day}
+            onChange={(e) => {
+              if (e.target.value && e.target.validity.valid) choose(e.target.value, hour, minute)
+            }} />
+        </label>
+      </div>
+      <div className="time-wheels">
+        <TimeWheel label="오전 또는 오후" options={periods} value={period}
+          format={(v) => v ? '오후' : '오전'} onChange={(v) => choose(day, v * 12 + hour % 12, minute)} />
+        <TimeWheel label="시" options={hours.filter((h) => Math.floor(h / 12) === period)} value={hour}
+          format={(v) => (v % 12 || 12) + '시'} onChange={(v) => choose(day, v, minute)} />
+        <TimeWheel label="분" options={minutes} value={minute}
+          format={(v) => String(v).padStart(2, '0') + '분'} onChange={(v) => choose(day, hour, v)} />
+      </div>
+      <Btn onClick={confirm}>{deadlineText(at)}에 마감</Btn>
+    </div>
+  )
+}
 function Editor() {
   const { p, u, pid, page, act, say, me } = useApp(),
     revision = ref(p?.revision),
@@ -698,7 +838,7 @@ function Editor() {
           kind,
           category: cats[kind][0],
           cap: 2,
-          at: local(Date.now() + 3600000),
+          at: local(Date.now() + (food ? 30 : 60) * 60000),
           end: local(Date.now() + 14400000),
           delivery: 0,
           discount: 0,
@@ -769,6 +909,11 @@ function Editor() {
   )
   async function submit(e) {
     e.preventDefault()
+    if (food && !(Date.parse(v.at) > Date.now() + 1000)) {
+      previewSet(false)
+      requestAnimationFrame(() => document.querySelector('.deadline-open')?.focus())
+      return say('마감 시간이 지났어요. 다시 선택해 주세요.')
+    }
     if (food && (!Number.isFinite(total) || total <= 0 || total !== +v.total))
       return say('메뉴 합계 + 배달비 − 할인과 총액이 일치해야 해요.')
     if (!preview) {
@@ -802,7 +947,7 @@ function Editor() {
           <Details
             data={{
               장소: v.place,
-              일정: date(+new Date(v.at)) + (food ? '' : ' ~ ' + date(+new Date(v.end))),
+              ...(food ? foodSchedule(Date.parse(v.at)) : { 일정: date(+new Date(v.at)) + ' ~ ' + date(+new Date(v.end)) }),
               내용: v.items,
               ...(food
                 ? {
@@ -864,8 +1009,14 @@ function Editor() {
               {input('deposit', '보증금 (원)', 'number')}
             </div>
           )}
-          {input('at', food ? '모집 마감 및 주문 예정' : '대여 시작', 'datetime-local')}
-          {!food && input('end', '반납 예정', 'datetime-local')}
+          {food ? (
+            <FoodDeadline value={v.at} onChange={(at) => change({ at })} />
+          ) : (
+            <>
+              {input('at', '대여 시작', 'datetime-local')}
+              {input('end', '반납 예정', 'datetime-local')}
+            </>
+          )}
           {input('place', food ? '수령 장소' : '거래 장소')}
           <label>
             상세 설명

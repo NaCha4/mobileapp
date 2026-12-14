@@ -791,6 +791,129 @@ textarea {
     background: var(--bg);
   }
 }
+.deadline {
+  display: grid;
+  gap: 10px;
+}
+.deadline b {
+  font-size: 16px;
+}
+.deadline small {
+  font-size: 13px;
+}
+.deadline-options {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+}
+.deadline-options button,
+.deadline-options label,
+.deadline-open {
+  border: 1px solid var(--control-line);
+  border-radius: 12px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.deadline-options [aria-pressed="true"],
+.deadline-options .chosen {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.deadline-open {
+  padding: 0 14px;
+  min-height: 52px;
+  gap: 10px;
+  text-align: left;
+  font-size: 16px;
+}
+.deadline-open svg:first-child { color: var(--accent); }
+.deadline-open svg:last-child { color: var(--sub); margin-left: auto; }
+.deadline-sheet .sheet::before {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 4px;
+  background: var(--control-line);
+  border-radius: 4px;
+  margin: -16px auto 18px;
+}
+.deadline-picker h2 { margin: 0; }
+.deadline-options label {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+}
+.deadline-options input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  height: 100%;
+  opacity: 0;
+}
+.deadline-options input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.deadline-options label:focus-within,
+.time-wheel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.time-wheels {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  --row: 44px;
+}
+.time-wheels::before {
+  content: '';
+  position: absolute;
+  inset: var(--row) 0;
+  border-radius: 12px;
+  background: var(--tint);
+}
+.time-wheel {
+  position: relative;
+  height: calc(3 * var(--row));
+  padding-block: var(--row);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.time-wheel::-webkit-scrollbar { display: none; }
+.time-wheel [role="option"] {
+  display: grid;
+  place-items: center;
+  height: var(--row);
+  scroll-snap-align: center;
+  color: var(--sub);
+  font-size: 18px;
+  cursor: pointer;
+}
+.time-wheel [aria-selected="true"] {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 20px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .deadline-sheet[open] { animation: deadline-up .28s cubic-bezier(.2,.8,.2,1); }
+}
+@keyframes deadline-up {
+  from { transform: translateY(100%); opacity: 0; }
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

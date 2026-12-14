@@ -412,7 +412,7 @@ function Terms() {
   )
 }
 function Sheet({ type: t }) {
-  const { show, run, p, say, toast } = useApp(),
+  const { show, run, p, say, toast, me, act } = useApp(),
     revision = ref(p?.revision),
     dialog = ref(),
     [image, set] = use('')
@@ -428,6 +428,7 @@ function Sheet({ type: t }) {
     }
     if (t.submit) return t.submit()
     const data = Object.fromEntries(new FormData(e.target))
+    if (t.action === 'name') return act('name', { name: data.name }, '저장했어요.')
     for (const k of ['amount', 'actual', 'stars']) if (k in data) data[k] = +data[k]
     if (t.amount != null && data.amount !== t.amount)
       return say('금액이 일치하지 않아요. 다시 확인해 주세요.')
@@ -472,6 +473,9 @@ function Sheet({ type: t }) {
         ) : (
           <form className="stack" onSubmit={submit}>
             <h2>{t.title}</h2>
+            {t.action === 'name' && (
+              <Field label="닉네임" name="name" maxLength={12} defaultValue={me.name} />
+            )}
             {t.text && <p>{t.text}</p>}
             {t.input && (
               <label>
@@ -514,7 +518,7 @@ function Sheet({ type: t }) {
                 <Privacy />
               </>
             )}
-            <Btn type="submit">확인</Btn>
+            <Btn type="submit">{t.action === 'name' ? '저장' : '확인'}</Btn>
           </form>
         )}
       </div>
@@ -1128,34 +1132,57 @@ function Login() {
     </form>
   )
 }
-function Profile() {
-  const { me, u, users, act, demo, admin, backend } = useApp(),
-    [name, set] = use(me.name)
+function ProfileItem({ icon, children, onClick }) {
   return (
-    <div className="narrow stack">
-      <h2>{me.name}님</h2>
-      <p>
-        {me.email} · {me.verified ? 'ERICA 인증 완료' : '운영자 소속 확인 대기'}
-      </p>
-      <Field label="닉네임" maxLength={12} value={name} onChange={(e) => set(e.target.value)} />
-      <Btn onClick={() => act('name', { name }, '저장했어요.')}>저장</Btn>
-      {me.verified ? (
-        <Btn kind="sub" onClick={() => go('reports')}>
-          내 신고 내역
-        </Btn>
-      ) : (
-        <p className="muted">이메일 인증이 끝났어요. 운영자가 ERICA 소속을 확인하면 서비스를 이용할 수 있어요.</p>
-      )}
+    <button className="account-item" onClick={onClick}>
+      <span><I n={icon} s={18} /></span>
+      {children}
+      <I n="ChevronRight" s={18} />
+    </button>
+  )
+}
+function Profile() {
+  const { me, u, users, act, show, demo, admin, backend } = useApp()
+  return (
+    <div className="narrow stack account">
+      <div className="account-hero">
+        <span className="avatar" aria-hidden="true">{Array.from(me.name)[0] || <I n="UserRound" s={42} />}</span>
+        <h2>{me.name}님</h2>
+        <span className="flex">
+          <I n={me.verified ? 'BadgeCheck' : 'Clock'} s={17} />
+          {me.verified ? 'ERICA 인증 완료' : '운영자 소속 확인 대기'}
+        </span>
+        <small>{me.email}</small>
+        {!me.verified && (
+          <p className="muted">이메일 인증이 끝났어요. 운영자가 ERICA 소속을 확인하면 서비스를 이용할 수 있어요.</p>
+        )}
+      </div>
+      <section aria-label="내 계정">
+        <h3>내 계정</h3>
+        <ProfileItem icon="Pencil" onClick={() => show({ action: 'name', title: '닉네임 변경' })}>
+          닉네임 변경
+        </ProfileItem>
+        {me.verified && (
+          <ProfileItem icon="Flag" onClick={() => go('reports')}>내 신고 내역</ProfileItem>
+        )}
+      </section>
       {admin && (
-        <Btn kind="sub" onClick={() => go('admin')}>
-          운영 관리
-        </Btn>
+        <section aria-label="운영">
+          <h3>운영</h3>
+          <ProfileItem icon="ShieldCheck" onClick={() => go('admin')}>운영 관리</ProfileItem>
+        </section>
       )}
-      {me.blocked.map((k) => (
-        <button className="line" key={k} onClick={() => act('block', { target: k })}>
-          {users[k].name} · 차단 해제
-        </button>
-      ))}
+      {me.blocked.length > 0 && (
+        <section aria-label="차단 목록">
+          <h3>차단 목록</h3>
+          {me.blocked.map((k) => (
+            <button className="account-item" key={k} onClick={() => act('block', { target: k })}>
+              {users[k].name}
+              <small className="end accent">차단 해제</small>
+            </button>
+          ))}
+        </section>
+      )}
       {demo && (
         <div className="panel stack">
           <b>
@@ -1180,14 +1207,6 @@ function Profile() {
           />
         </div>
       )}
-      <button
-        className="muted"
-        onClick={async () => {
-          if (await act('logout')) go('login')
-        }}
-      >
-        로그아웃
-      </button>
     </div>
   )
 }

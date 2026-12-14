@@ -1,4 +1,5 @@
 import config from './firebase-config.js'
+import otpUrl from './otp-config.js'
 import { transactionModel } from './domain.js'
 import {
   initializeApp,
@@ -44,7 +45,7 @@ const mailKey = 'erica.login.email'
 const link = () => isSignInWithEmailLink(auth, location.href)
 const address = (s) => {
   const email = s.trim().toLowerCase()
-  if (!/^[a-z0-9._+-]+@hanyang\.ac\.kr$/.test(email)) throw err('한양대 이메일을 입력해 주세요.')
+  if (!/^[a-z0-9._+-]{1,64}@hanyang\.ac\.kr$/.test(email)) throw err('한양대 이메일을 입력해 주세요.')
   return email
 }
 const blank = () => ({
@@ -58,6 +59,7 @@ const blank = () => ({
   alerts: [],
   reports: [],
   link: link(),
+  otp: Boolean(otpUrl) && !link(),
   loginError,
 })
 let loginError = '',
@@ -90,6 +92,14 @@ function watch(key, target) {
         refresh()
       },
       (error) => {
+        // A rejected listing subscription must not block account access or retry every 4s.
+        if (key === 'posts' && error.code === 'permission-denied') {
+          w.data = []
+          w.denied = true
+          resolve()
+          refresh()
+          return
+        }
         if (watched.get(key) === w) watched.delete(key)
         reject(error)
       },
@@ -104,8 +114,37 @@ onAuthStateChanged(auth, (user) => {
     refresh()
   }
 })
-async function finish(email) {
-  await signInWithEmailLink(auth, address(email), location.href)
+async function otpRequest(body) {
+  const url = new URL(otpUrl)
+  if (url.protocol !== 'https:' && !(local && url.hostname === '127.0.0.1'))
+    throw err('인증 서버 주소를 확인해 주세요.')
+  const email = address(body.email)
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: body.action, email, code: body.code, id: body.id }),
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    signal: AbortSignal.timeout(30000),
+  })
+  const data = await response.json()
+  if (!response.ok) {
+    const message = {
+      limited: '30초 후 재발급할 수 있어요. 10분에 최대 4회까지 가능해요.',
+      invalid: '코드가 틀렸거나 만료됐어요. 5회 틀리면 새 코드를 받아 주세요.',
+      delivery: '메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.',
+    }[data.error]
+    throw err(message || '인증 서비스에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.')
+  }
+  if (body.action === 'code' && data.sent && data.id && data.remaining > 0)
+    return { sent: true, id: data.id, remaining: data.remaining }
+  if (body.action === 'login' && data.link && isSignInWithEmailLink(auth, data.link))
+    return finish(email, data.link)
+  throw err('인증을 완료하지 못했어요. 코드를 다시 받아 주세요.')
+}
+async function finish(email, url = location.href) {
+  await signInWithEmailLink(auth, address(email), url)
   localStorage.removeItem(mailKey)
   loginError = ''
   history.replaceState(null, '', location.pathname + '#profile')
@@ -176,6 +215,7 @@ async function read() {
     staff ? watch('emails', group('people')) : null,
   ])
   if (current !== u) return null
+  state.postsDenied = watched.get('posts')?.denied
   for (const p of value('profiles') || []) {
     if (p.id !== u)
       state.users[p.id] = {
@@ -304,6 +344,7 @@ async function perform(body) {
     return blank()
   }
   if (body?.action === 'code') {
+    if (otpUrl && !link()) return otpRequest(body)
     const email = address(body.email)
     await sendSignInLinkToEmail(auth, email, {
       url: new URL('./', location.href).href,
@@ -313,7 +354,8 @@ async function perform(body) {
     return { sent: true }
   }
   if (body?.action === 'login') {
-    await finish(body.email)
+    if (otpUrl && !link()) await otpRequest(body)
+    else await finish(body.email)
     body = null
   }
   if (link()) return blank()
@@ -323,7 +365,7 @@ async function perform(body) {
   const created = body ? await apply(state, u, body) : undefined
   const data = body ? await read() : state
   if (!data || current !== u) return blank()
-  return { ...model(data).view(u), backend: 'web', created }
+  return { ...model(data).view(u), backend: 'web', postsDenied: data.postsDenied, created }
 }
 let pending = Promise.resolve()
 export function request(body) {
@@ -339,14 +381,18 @@ export function request(body) {
         'Firebase 승인 도메인에 ' + location.hostname + '을 추가해 주세요.',
       'auth/too-many-requests': '요청이 많아요. 잠시 후 다시 시도해 주세요.',
       'auth/invalid-action-code': '만료되었거나 이미 사용한 링크예요.',
+      'auth/invalid-credential': '인증 정보가 일치하지 않아요. 이메일을 확인하고 다시 시도해 주세요.',
+      'auth/expired-action-code': '인증 시간이 지났어요. 다시 인증해 주세요.',
       'permission-denied':
-        '권한이 없거나 거래가 변경됐어요. Firestore 규칙과 인증 상태를 확인해 주세요.',
+        !body || body.action === 'login'
+          ? '이메일 인증은 완료됐지만 계정 데이터를 불러올 권한이 없어요. 운영자에게 문의해 주세요.'
+          : '요청한 작업을 할 권한이 없어요. 계정과 거래 상태를 확인해 주세요.',
       unavailable: 'Firebase 연결을 확인해 주세요.',
     }[e.code]
     console.warn('Firebase', e.code || e.name)
     throw err(
       message || 'Firebase 요청을 완료하지 못했어요. 설정과 연결을 확인해 주세요.',
-      e.code === 'permission-denied' ? 409 : 503,
+      e.code === 'permission-denied' ? (body?.pid ? 409 : 403) : 503,
     )
   })
 }

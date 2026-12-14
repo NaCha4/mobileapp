@@ -9,3 +9,12 @@ node_modules/
 serviceAccount*.json
 .env.*
 !.env.example
+firebase-service-account*.json
+*.service-account.json
+service-account.json
+firebase-adminsdk.json
+*-private-key.json
+*.pem
+*.key
+*.p12
+*.pfx

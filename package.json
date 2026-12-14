@@ -7,6 +7,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
+    "start:otp": "node otp-server.mjs",
     "test": "node --test tests.mjs",
     "test:ui": "node ui-test.cjs",
     "test:web": "node web-test.cjs",

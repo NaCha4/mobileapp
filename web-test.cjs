@@ -9,8 +9,55 @@ const origin = 'http://127.0.0.1:4276',
   project = 'demo-erica-share'
 const seed = Date.now()
 const adminEmail = 'chief' + seed + '@hanyang.ac.kr'
+let otpServer, app
 ;(async () => {
   await require('node:events').once(server.stdout, 'data')
+  // Never use production credentials or deliver real mail from this test.
+  process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099'
+  process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080'
+  const { createOtp, otpHandler } = await import('./otp.mjs')
+  app = require('firebase-admin/app').initializeApp({ projectId: project })
+  const db = require('firebase-admin/firestore').getFirestore(app)
+  const auth = require('firebase-admin/auth').getAuth(app)
+  const inbox = new Map()
+  let clock = Date.now()
+  const verify = createOtp({
+    db, now: () => clock, key: crypto.randomUUID(),
+    send: (email, code) => inbox.set(email, code),
+    issueLink: (email) => auth.generateSignInWithEmailLink(email, {
+      url: origin + '/', handleCodeInApp: true,
+    }),
+  })
+  otpServer = require('node:http').createServer(otpHandler(origin, verify))
+  otpServer.listen(0, '127.0.0.1')
+  await require('node:events').once(otpServer, 'listening')
+  const endpoint = 'http://127.0.0.1:' + otpServer.address().port + '/otp'
+  assert.equal((await fetch(endpoint, { method: 'POST' })).status, 403)
+  const testEmail = 'otp' + seed + '@hanyang.ac.kr'
+  const send = (email = testEmail) => verify({ action: 'code', email }, 'test')
+  const check = (id, code) => verify({ action: 'login', email: testEmail, id, code }, 'test')
+  assert.equal((await send('test@example.org')).status, 400)
+  const first = (await send()).data
+  assert.deepEqual(Object.keys(first).sort(), ['id', 'remaining', 'sent'])
+  assert.equal(first.remaining, 180000)
+  const original = inbox.get(testEmail)
+  assert.equal((await send()).status, 429)
+  clock += 31000
+  const second = (await send()).data
+  assert.equal((await check(first.id, original)).status, 400)
+  const wrong = inbox.get(testEmail) === '000000' ? '111111' : '000000'
+  for (let i = 0; i < 5; i++) assert.equal((await check(second.id, wrong)).status, 400)
+  assert.equal((await check(second.id, inbox.get(testEmail))).status, 400)
+  clock += 31000
+  const third = (await send()).data
+  clock += 180000
+  assert.equal((await check(third.id, inbox.get(testEmail))).status, 400)
+  const fourth = (await send()).data
+  const race = await Promise.all([1, 2].map(() => check(fourth.id, inbox.get(testEmail))))
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 400])
+  clock += 31000
+  assert.equal((await send()).status, 429)
+  console.log('OTP expiry, retry limits, resend, concurrent replay OK')
   const patch = await fetch(
     'http://127.0.0.1:8080/v1/projects/' + project + '/databases/(default)/documents/settings/roles',
     {
@@ -22,39 +69,65 @@ const adminEmail = 'chief' + seed + '@hanyang.ac.kr'
   assert.ok(patch.ok)
   const browser = await chromium.launch({ headless: true, channel: 'chrome' })
   try {
-    async function login(email) {
+    async function login(email, otp = true, denyPosts = false) {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+      await page.route('**/otp-config.js', (route) => route.fulfill({
+        contentType: 'text/javascript', body: 'export default ' + JSON.stringify(otp ? endpoint : ''),
+      }))
+      if (denyPosts) {
+        // Exercise the restricted listing path without modifying even the emulator's rules.
+        await page.route('**/firebase-web.js', async (route) => {
+          const response = await route.fetch()
+          const body = (await response.text()).replace("group('posts')", "group('_emailOtp')")
+          await route.fulfill({ response, body })
+        })
+      }
       page.setDefaultTimeout(8000)
       page.on('pageerror', (e) => {
-        console.log('page failed', e.message)
+        console.log('page failed', e.name)
         process.exitCode = 1
-      })
-      page.on('console', (m) => {
-        if (['warning', 'error'].includes(m.type())) console.log(m.text().slice(0, 210))
       })
       page.on('request', (r) => {
         if (r.url() === origin + '/api') throw Error('legacy API called')
       })
       await page.goto(origin)
       await page.getByPlaceholder('id@hanyang.ac.kr').fill(email)
-      await page.getByRole('button', { name: '로그인 링크 받기' }).click()
-      await page.getByText('메일함을 확인해 주세요').waitFor()
-      const codes = await (
-        await fetch('http://127.0.0.1:9099/emulator/v1/projects/' + project + '/oobCodes')
-      ).json()
-      const code = codes.oobCodes.find((x) => x.email === email)
-      const link = new URL(code.oobLink)
-      link.host = '127.0.0.1:4276'
-      link.pathname = '/'
-      await page.goto(link.href)
+      if (otp) {
+        await page.getByRole('button', { name: '인증 코드 받기' }).click()
+        const field = page.getByPlaceholder('숫자 6자리')
+        await field.waitFor()
+        await field.fill(inbox.get(email))
+        await page.getByRole('button', { name: '인증하기' }).click()
+      } else {
+        await page.getByRole('button', { name: '로그인 링크 받기' }).click()
+        await page.getByText('메일함을 확인해 주세요').waitFor()
+        const codes = await (
+          await fetch('http://127.0.0.1:9099/emulator/v1/projects/' + project + '/oobCodes')
+        ).json()
+        const code = codes.oobCodes.find((x) => x.email === email)
+        const link = new URL(code.oobLink)
+        link.host = '127.0.0.1:4276'
+        link.pathname = '/'
+        // Simulate the mail app opening a browser without the saved address.
+        await page.evaluate(() => localStorage.removeItem('erica.login.email'))
+        await page.goto(link.href)
+        await page.getByPlaceholder('id@hanyang.ac.kr').fill(email)
+        await page.getByRole('button', { name: '인증 완료' }).click()
+      }
       await page.waitForSelector('.panel, input[maxlength="12"]')
       const request = async (body) => page.evaluate((b) => window.ericaWeb.request(b), body)
       const state = await request()
       console.log('signed in', state.admin, state.me?.verified)
       return { page, request, u: state.u }
     }
+    const existing = await login(adminEmail, false, true)
+    await existing.page.getByRole('alert').filter({ hasText: '게시글을 읽을 권한' }).waitFor()
+    assert.equal((await existing.request()).postsDenied, true)
+    console.log('Email re-entry with denied listing access OK')
+    await existing.page.close()
     const a = await login(adminEmail),
       b = await login('guest' + seed + '@hanyang.ac.kr')
+    assert.equal(a.u, existing.u)
     assert.ok((await a.request()).admin)
     assert.equal((await b.request()).me.verified, false)
     await a.request({ action: 'verifyCampus', target: b.u, allow: true })
@@ -311,8 +384,12 @@ const adminEmail = 'chief' + seed + '@hanyang.ac.kr'
     await b.page.reload({ waitUntil: 'load' })
     await b.page.getByText('변경함님', { exact: true }).waitFor()
     await b.page.getByRole('button', { name: '로그아웃' }).click()
-    await b.page.getByRole('button', { name: '로그인 링크 받기' }).waitFor()
+    await b.page.getByRole('button', { name: '인증 코드 받기' }).waitFor()
     assert.equal((await b.request()).u, null)
+    clock += 31000
+    const returning = await login('guest' + seed + '@hanyang.ac.kr')
+    assert.equal(returning.u, b.u)
+    assert.equal((await returning.request()).me.name, '변경함')
     console.log('WEB SDK OK')
   } finally {
     await browser.close()
@@ -322,4 +399,8 @@ const adminEmail = 'chief' + seed + '@hanyang.ac.kr'
     console.error(e.stack)
     process.exitCode = 1
   })
-  .finally(() => server.kill())
+  .finally(async () => {
+    server.kill()
+    otpServer?.close()
+    if (app) await require('firebase-admin/app').deleteApp(app)
+  })

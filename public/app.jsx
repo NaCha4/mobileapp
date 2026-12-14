@@ -968,20 +968,34 @@ function EmailLogin() {
       <Btn type="submit" disabled={busy}>
         {busy ? '처리 중…' : link ? '인증 완료' : sent ? '링크 다시 받기' : '로그인 링크 받기'}
       </Btn>
-      {link && <a href="./">새 로그인 링크 받기</a>}
+      {link && <a href="./">처음부터 다시 인증하기</a>}
     </form>
   )
 }
 function Login() {
-  if (window.ericaWeb) return <EmailLogin />
-  const { demo, act, say } = useApp(),
+  const { otp } = useApp()
+  return window.ericaWeb && !otp ? <EmailLogin /> : <CodeLogin />
+}
+function CodeLogin() {
+  const { demo, act, say, otp } = useApp(),
     [email, set] = use(''),
     [code, change] = use(''),
-    [sent, save] = use(null)
+    [sent, save] = use(null),
+    [busy, wait] = use(false),
+    [seconds, countdown] = use(0)
+  effect(() => {
+    if (!sent || !otp) return
+    const tick = () => countdown(Math.max(0, Math.ceil((sent.deadline - Date.now()) / 1000)))
+    tick()
+    const timer = setInterval(tick, 1000)
+    return () => clearInterval(timer)
+  }, [sent, otp])
   async function send() {
+    wait(true)
     const r = await act('code', { email })
+    wait(false)
     if (r) {
-      save(r)
+      save({ ...r, deadline: Date.now() + (r.remaining ?? 180000) })
       change('')
       say(demo ? '데모용 코드를 만들었어요.' : '인증 메일을 보냈어요.')
     }
@@ -991,14 +1005,25 @@ function Login() {
       className="narrow stack"
       onSubmit={async (e) => {
         e.preventDefault()
+        if (busy) return
         if (!sent) await send()
-        else if (await act('login', { email, code })) go('profile')
+        else {
+          wait(true)
+          if (await act('login', { email, code, id: sent.id })) go('profile')
+          wait(false)
+        }
       }}
     >
-      <h2>한양대 이메일로 시작해요</h2>
-      <p>이메일 인증 후 ERICA 소속 확인을 거쳐 거래할 수 있어요.</p>
+      <h2>{sent ? '인증 코드를 입력해 주세요' : '한양대 이메일로 시작해요'}</h2>
+      <p>
+        {sent
+          ? '학교 메일로 받은 숫자 6자리를 입력하세요. 다시 받으면 이전 코드는 만료돼요.'
+          : '처음이면 회원가입, 이미 가입했다면 로그인돼요. 거래는 ERICA 소속 확인 후 가능해요.'}
+      </p>
       <Field
         type="email"
+        autoComplete="email"
+        disabled={busy}
         placeholder="id@hanyang.ac.kr"
         label="학교 이메일"
         value={email}
@@ -1010,19 +1035,28 @@ function Login() {
       {sent && (
         <>
           <Field
-            label="인증 코드 6자리 · 3분 내 입력"
+            key={sent.id}
+            label={otp ? '인증 코드 · ' + (seconds
+              ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+              : '만료됨') : '인증 코드 6자리 · 3분 내 입력'}
+            autoFocus
+            autoComplete="one-time-code"
             inputMode="numeric"
             pattern="[0-9]{6}"
+            placeholder="숫자 6자리"
+            disabled={busy}
             value={code}
-            onChange={(e) => change(e.target.value)}
+            onChange={(e) => change(e.target.value.replace(/\D/g, '').slice(0, 6))}
           />
           {sent.hint && <p>데모 코드 {sent.hint}</p>}
-          <button type="button" className="blue" onClick={send}>
-            코드 재발급
+          <button type="button" className="blue" onClick={send} disabled={busy || (otp && seconds > 150)}>
+            {otp && seconds > 150 ? (seconds - 150) + '초 후 다시 받기' : '코드 재발급'}
           </button>
         </>
       )}
-      <Btn type="submit">{sent ? '인증하기' : '인증 코드 받기'}</Btn>
+      <Btn type="submit" disabled={busy || Boolean(sent && (code.length !== 6 || (otp && !seconds)))}>
+        {busy ? '처리 중…' : sent ? '인증하기' : '인증 코드 받기'}
+      </Btn>
       {demo && (
         <Btn
           kind="sub"

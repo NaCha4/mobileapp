@@ -1,9 +1,9 @@
 const openChat = (chat) => go('chat/' + chat.pid + '/' + chat.room)
 const chatPeer = (chat, p, u) => p.host === u ? chat.room : p.host
-const chatTitle = (chat, p, { u, users }) => chat.room
+const chatTitle = (chat, p, { u, users }) => p.npc ? p.npcName + ' · AI' : chat.room
   ? users[chatPeer(chat, p, u)]?.name || '대여 문의'
   : p.title + ' · ' + p.members.length + '명'
-const chatStatus = (c, p) => c.room && c.closed && p.members[1] !== c.room
+const chatStatus = (c, p) => p.npc && p.stage === 'open' ? '조건 협의 중' : c.room && c.closed && p.members[1] !== c.room
   ? '문의 종료' : c.room && p.stage === 'open' ? '대여 문의' : status(p)
 
 function chatText(m, p, users) {
@@ -47,8 +47,9 @@ function Inbox() {
     const names = c.room ? chatTitle(c, p, data) : p.members.map((id) => users[id]?.name).join(' ')
     return matchesQuery(query, [p.title, names, p.place, p.items])
   })
-  const active = matching.filter((c) => !c.closed)
-  const closed = matching.filter((c) => c.closed)
+  const archived = c => c.closed && !(c.unread && byId.get(c.pid).lost)
+  const active = matching.filter(c => !archived(c))
+  const closed = matching.filter(archived)
   const list = archive ? closed : active
   return (
     <div className="narrow inbox">
@@ -106,6 +107,9 @@ function ChatDeal({ chat }) {
   const inquiry = chat.room && p.stage === 'open'
   const choose = inquiry && u === p.host && left(p) > 0
   const step = nextStep(p,u)
+  effect(() => {
+    if (p.lost || p.expired) show(null)
+  }, [p.lost, p.expired])
   return (
     <div className="chat-deal">
       <div className="flex">
@@ -121,8 +125,12 @@ function ChatDeal({ chat }) {
           text: '다른 분과의 문의는 종료돼요.',
         })}>상대 선택</button>}
       </div>
-      {!inquiry && (!chat.room || p.members.includes(chat.room)) && <DealSteps post={p} />}
-      {!chat.closed && !inquiry && (
+      {p.npc && <small className="npc-label">AI 모의 거래 · 실제 송금과 만남은 없어요</small>}
+      {p.npc && !chat.closed && <NpcProgress />}
+      {p.npc && p.stage === 'done' && !p.reviews.length &&
+        <button className="deal-toggle" onClick={() => show({ action:'review', target:p.host, title:'거래 후기 남기기' })}>후기 남기기</button>}
+      {!inquiry && (!chat.room || p.members.includes(chat.room)) && (!p.npc || !['open','cancel'].includes(p.stage)) && <DealSteps post={p} />}
+      {!p.npc && !chat.closed && !inquiry && (
         <button className={'step-button' + (step.mine ? ' next' : '')} aria-expanded={expanded}
           aria-label={expanded ? '접기' : '거래 진행'} aria-description={step.text} onClick={() => toggle(!expanded)}>
           <b>{step.text}</b>
@@ -145,6 +153,10 @@ function Chat({ chat }) {
   const last = ref(), composer = ref()
   const list = messages.filter((m) => m.pid === p.id && m.room === chat.room)
   const latest = list.at(-1)
+  const [outgoing, pendingText] = use('')
+  effect(() => {
+    if (outgoing) last.current?.scrollIntoView({block:'end'})
+  }, [outgoing])
   const blocked = (chat.room ? [chatPeer(chat, p, u)] : p.members).some((id) => me.blocked.includes(id))
   const starters = p.kind === 'food'
     ? ['수령 장소를 자세히 알려 주실 수 있나요?', '몇 시쯤 주문할 예정인가요?']
@@ -180,10 +192,18 @@ function Chat({ chat }) {
         <div className={'bubble ' + (u === m.from ? 'mine' : '')} key={m.id}>
           <small>{users[m.from]?.name} · {date(m.at)}</small>
           <p>{m.text}</p>
-          {aiReady() && <AiTranslation message={m} />}
+          {p.npc && m.translation && <details><summary>한국어 번역</summary>{m.translation}</details>}
+          {!p.npc && aiReady() && <AiTranslation message={m} />}
         </div>
       ))}
-      {!blocked && !chat.closed && !text && !list.some(m => !m.event) && !(p.kind === 'food' && p.host === u) &&
+      {outgoing && <><div className="bubble mine"><p>{outgoing}</p></div>
+        <small role="status" className="npc-typing">{p.npcName}님이 입력 중…</small></>}
+      {p.npc && !blocked && !chat.closed && !text && !sending && p.stage === 'open' && !p.suggestion &&
+        <div className="trade-places" role="group" aria-label="AI 거래 대화 예시">
+          {['이 조건으로 거래하고 싶어요.', starters[1]].map(line =>
+            <button key={line} onClick={() => { set(line); composer.current.focus() }}>{line}</button>)}
+        </div>}
+      {!p.npc && !blocked && !chat.closed && !text && !list.some(m => !m.event) && !(p.kind === 'food' && p.host === u) &&
         <div className="trade-places" role="group" aria-label="첫 메시지 예시">
           {starters.map(line => <button type="button" key={line} onClick={() => {
             set(line)
@@ -192,14 +212,18 @@ function Chat({ chat }) {
         </div>}
       <div ref={last} className="chat-end" />
       {chat.closed || blocked ? (
-        <div className="dock chat-closed">{chat.closed ? '종료된 채팅이에요.' : '차단한 사용자와는 대화할 수 없어요.'}</div>
+        <div className="dock chat-closed">{p.lost || p.expired ? '모집이 마감됐어요.' : chat.closed ? '종료된 채팅이에요.' : '차단한 사용자와는 대화할 수 없어요.'}</div>
       ) : (
         <form className="dock" onSubmit={async (e) => {
           e.preventDefault()
           if (!text.trim() || sending) return
           wait(true)
+          if (p.npc) { pendingText(text); set('') }
           const sent = await run('chat', { text, room: chat.room })
-          if (sent) set((current) => current === text ? '' : current)
+          if (p.npc) {
+            pendingText('')
+            if (!sent) set(current => current || text)
+          } else if (sent) set((current) => current === text ? '' : current)
           wait(false)
         }}>
           <input ref={composer} value={text} aria-label="메시지 입력" placeholder="메시지 입력" enterKeyHint="send"

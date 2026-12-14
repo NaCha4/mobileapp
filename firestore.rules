@@ -28,6 +28,13 @@ service cloud.firestore {
   function next(pid){return getAfter(/databases/$(database)/documents/posts/$(pid)).data;}
   function payment(pid){return get(/databases/$(database)/documents/posts/$(pid)/private/data).data;}
   function settled(pid){return getAfter(/databases/$(database)/documents/posts/$(pid)/private/data).data;}
+  // NPC listings contain only generated public data. Only the server writes.
+  match /npcBoard/{slot} {
+   allow read: if member();
+  }
+  match /npcTrades/{trade} {
+   allow read: if member() && resource.data.owner == uid();
+  }
   match /settings/roles {
    allow get: if school();
   }
@@ -216,7 +223,7 @@ service cloud.firestore {
      && valid(p) && settled(pid).paid=={} && (!isFood(p)||text(settled(pid).account,70));
    }
    allow read: if member();
-   allow create: if member() && create(request.resource.data);
+   allow create: if member() && !pid.matches('npc[0-9]{2}-.*') && create(request.resource.data);
    allow update: if member() && !resource.data.get('deleted',false) && request.resource.data.actor==uid()
      && request.resource.data.revision==resource.data.revision+1 && transition(resource.data,request.resource.data);
 

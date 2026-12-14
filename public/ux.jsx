@@ -106,7 +106,20 @@ function CategoryPicker({ kind, value, choose, close }) {
 
 // One role-aware description is shared by the home, activity and chat screens.
 // Links open the existing action/confirmation flow. They never submit a transaction.
+function npcStep(p) {
+  const [action, text] = ({
+    open: p.suggestion ? ['accept','거래 수락'] : [null,'채팅으로 조건 협의'],
+    pay: p.kind === 'food' ? ['sent','모의 결제 · ' + money(p.price)] : ['received','모의 입금 확인 · ' + money(p.price + p.deposit)],
+    pickup: ['confirm','음식 수령 확인'],
+    handoff: ['confirm','물품 전달 확인'],
+    using: ['return','반납 요청'],
+    return: ['confirm','반납 확인'],
+    deposit: ['deposit','모의 보증금 반환 · ' + money(p.deposit)],
+  })[p.stage] || [null,status(p)]
+  return { action, text, mine: !!action }
+}
 function nextStep(p, u) {
+  if (p.npc) return npcStep(p)
   const host = p.host === u
   const food = p.kind === 'food'
   const payer = food ? !host : host

@@ -1,6 +1,7 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
-import { transactionModel, roomId, roomKeys } from './domain.js?v=email1'
+import { mergeNpc, npcPayload } from './npc-web.js?v=npc1'
+import { transactionModel, roomId, roomKeys } from './domain.js?v=npc1'
 import {
   initializeApp,
   getAuth,
@@ -69,6 +70,7 @@ let loginError = '',
   staff = false
 const watched = new Map()
 let refreshTimer
+let nextNpcSync = 0
 function refresh() {
   clearTimeout(refreshTimer)
   refreshTimer = setTimeout(() => window.dispatchEvent(new Event('firebase-data')), 70)
@@ -76,6 +78,7 @@ function refresh() {
 function stop() {
   for (const w of watched.values()) w.stop()
   watched.clear()
+  nextNpcSync = 0
   current = ''
   starting = null
   staff = false
@@ -105,7 +108,7 @@ function watch(key, target) {
           return
         }
         // A rejected listing subscription must not block account access or trigger a retry loop.
-        if ((key.startsWith('posts') || key === 'banks') && error.code === 'permission-denied') {
+        if ((key.startsWith('posts') || key.startsWith('npc') || key === 'banks') && error.code === 'permission-denied') {
           w.data = []
           w.denied = true
           resolve()
@@ -235,6 +238,8 @@ async function read(action) {
   const posts = group('posts')
   const home = screen === 'home' && (!action || action === 'like') && !watched.has('posts')
   const required = []
+  required.push(watch('npcBoard',group('npcBoard')),
+    watch('npcTrades',query(group('npcTrades'),where('owner','==',u))))
   if (home) {
     // Render the open feed first. Include the user's own closed rooms and
     // active trades as those snapshots arrive, without reading all history.
@@ -347,6 +352,14 @@ async function read(action) {
       watched.delete(k)
     }
   state.alerts.sort((a, b) => b.at - a.at)
+  if (!state.postsDenied && !watched.get('npcBoard')?.denied && !watched.get('npcTrades')?.denied) {
+    const slots = value('npcBoard') || []
+    if (!local && Date.now() >= nextNpcSync && (slots.length < 20 || slots.some(s => s.post.at <= Date.now()))) {
+      nextNpcSync = Date.now() + 30000
+      askAi({ task:'npc', action:'sync' }).catch(() => { nextNpcSync = Date.now() + 10000 })
+    }
+    mergeNpc(state,u,slots,value('npcTrades') || [])
+  }
   return state
 }
 function model(state, storeProof, creationKey) {
@@ -440,7 +453,28 @@ async function perform(body) {
   const state = await read(body?.action),
     u = current
   if (!state || !u) return blank()
-  const created = body ? await apply(state, u, body) : undefined
+  let created
+  if (body?.pid?.match(/^npc\d\d-/) && !['like','block','report'].includes(body.action)) {
+    try {
+      const { deal } = await askAi(npcPayload(body))
+      // The HTTP acknowledgement can arrive before the live snapshot.
+      if (deal && current === u) {
+        const w = watched.get('npcTrades')
+        const existing = w?.data?.find(d => d.pid === deal.pid)
+        if (w && (!existing || existing.post.revision < deal.post.revision))
+          w.data = [...w.data.filter(d => d.pid !== deal.pid),deal]
+      }
+    } catch (e) {
+      const message = {
+        409:'모집이 마감됐거나 조건이 바뀌었어요. 최신 대화를 확인해 주세요.',
+        422:'거래에 관한 내용만 보내 주세요. 계좌나 연락처는 제외해 주세요.',
+        429:'요청이 많아요. 잠시 후 다시 시도해 주세요.',
+        400:'금액과 거래 일정을 확인해 주세요.',
+        403:'이 AI 거래에 참여할 수 없어요.',
+      }[e.status]
+      throw err(message || 'AI 거래에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.',e.status || 503)
+    }
+  } else if (body) created = await apply(state, u, body)
   const data = body ? await read() : state
   if (!data || current !== u) return blank()
   return { ...model(data).view(u), backend: 'web', viewRoute: data.viewRoute, justRegistered: data.registered,
@@ -450,9 +484,9 @@ let pending = Promise.resolve()
 const aiUrl = 'https://asia-northeast3-mobileapp-5651a.cloudfunctions.net/ericaAi'
 export const aiAvailable = !local
 export async function askAi(data) {
-  if (local || !auth.currentUser) throw err('학교 계정 로그인 후 이용해 주세요.')
+  if ((local && data.task !== 'npc') || !auth.currentUser) throw err('학교 계정 로그인 후 이용해 주세요.')
   const token = await auth.currentUser.getIdToken()
-  const r = await fetch(aiUrl, {
+  const r = await fetch(local ? '/npc' : aiUrl, {
     method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify(data),

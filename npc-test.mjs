@@ -1,0 +1,174 @@
+// Runs exclusively against Auth + Firestore emulators. Model responses are local fixtures.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { chromium } from 'playwright-core'
+import { createRequire } from 'node:module'
+import { aiHandler } from './functions/ai.mjs'
+import { npcAction } from './functions/npc.mjs'
+import { closingLine, npcIds } from './functions/npc-catalog.mjs'
+
+assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080')
+assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099')
+// FieldValue transforms must come from the same Firestore package as the transaction.
+const scoped = createRequire(new URL('./functions/index.mjs',import.meta.url))
+const { initializeApp, deleteApp } = scoped('firebase-admin/app')
+const { getAuth } = scoped('firebase-admin/auth')
+const { getFirestore } = scoped('firebase-admin/firestore')
+const app = initializeApp({projectId:'demo-erica-share'})
+const db = getFirestore(app), auth = getAuth(app)
+const server = spawn(process.execPath,['server.mjs'],{
+  env:{...process.env,BACKEND:'web',PORT:'4276'},stdio:['ignore','pipe','inherit'],
+})
+const origin = 'http://127.0.0.1:4276'
+const calls = [], errors = []
+const api = aiHandler({
+  verify:async token => (await auth.verifyIdToken(token)).uid,
+  npc:async(uid,b,reply)=>{
+    try { return await npcAction(db,uid,b,reply) }
+    catch(e) { console.log('NPC action failed',b.action,e.name,e.code || e.status); throw e }
+  },
+  getKey:()=>'', send:async (_,options)=>{
+    const request = JSON.parse(options.body)
+    calls.push(request)
+    const fields = Object.fromEntries(request.text.format.schema.required.map(k=>[k,null]))
+    const text = JSON.stringify({...fields,reply:'좋아요! 제안한 조건을 확인해 주세요.', offer:true,declined:false})
+    return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]})}
+  },
+})
+const task = (action, extra) => ({task:'npc',action,...extra})
+const button = (page,name) => page.getByRole('button',{name,exact:true})
+const read = page => page.evaluate(()=>window.ericaWeb.request())
+let browser
+async function member(n) {
+  const page = await browser.newPage({viewport:{width:390,height:844}})
+  page.setDefaultTimeout(15000)
+  page.on('pageerror',e=>errors.push(e.name))
+  await page.route('**/npc',async route=>{
+    const req = route.request(), headers = await req.allHeaders()
+    await api({method:'POST',body:req.postDataJSON(),is:()=>true,
+      get:k=>k==='origin'?'https://ericashare.site':headers[k]}, {
+      set(){},sendStatus:status=>route.fulfill({status,body:''}),
+      json:json=>route.fulfill({json}),
+    })
+  })
+  const email = 'npc-test-' + n + '-' + Date.now() + '@hanyang.ac.kr'
+  const link = new URL(await auth.generateSignInWithEmailLink(email,{url:origin+'/',handleCodeInApp:true}))
+  link.host='127.0.0.1:4276'
+  link.pathname='/'
+  await page.goto(link.href)
+  await page.getByPlaceholder('id@hanyang.ac.kr').fill(email)
+  await button(page,'인증 완료').click()
+  await button(page,'시작하기').click()
+  await page.locator('.banners').waitFor()
+  return page
+}
+async function join(page,pid) {
+  await page.goto(origin+'/#detail/'+pid)
+  await button(page,'AI와 채팅하기').click()
+  await button(page,'확인').click()
+  await page.getByLabel('메시지 입력').waitFor()
+}
+async function chat(page) {
+  await page.getByLabel('메시지 입력').fill('이 조건으로 거래할게요.')
+  await button(page,'보내기').click()
+  await button(page,'거래 수락').waitFor()
+}
+async function step(page,label) {
+  await button(page,label).click()
+  const dialog=page.getByRole('dialog')
+  await button(dialog,label==='거래 수락'?label:'확인').click()
+  await dialog.waitFor({state:'hidden'})
+}
+try {
+  await once(server.stdout,'data')
+  await npcAction(db,'test',task('sync'))
+  const board = async () => (await db.collection('npcBoard').get()).docs.map(d=>d.get('post'))
+  const posts = await board()
+  assert.equal(posts.length,20)
+  assert.equal(new Set(posts.map(p=>p.host)).size,20)
+  assert.equal(posts.filter(p=>p.kind==='food').length,10)
+  assert.equal(new Set(npcIds.map(closingLine)).size,20)
+  assert.ok(npcIds.every(id=>closingLine(id)?.length))
+  const food=posts[0], rent=posts[10]
+  browser=await chromium.launch({headless:true, channel:'chrome'})
+  const [a,b] = await Promise.all([member(1),member(2)])
+  const ua=(await read(a)).u, ub=(await read(b)).u
+  assert.equal((await read(a)).posts.filter(p=>p.npc).length,20)
+  await Promise.all([join(a,food.id),join(b,food.id)])
+  assert.equal(calls.length,0)
+  assert.equal((await board())[0].id,food.id)
+  const bid=food.id+'_'+ub
+  await a.evaluate(async id=>{
+    const {getFirestore,doc,collection,query,where,getDocs,writeBatch}=await import('/vendor/firebase.js')
+    const db=getFirestore()
+    const denied=async f=>{try{await f()}catch(e){if(e.code==='permission-denied')return}throw Error('NPC access control failed')}
+    await denied(()=>getDocs(query(collection(db,'npcTrades'),where('owner','==',id.split('_').slice(1).join('_')))))
+    for(const path of ['npcBoard/npc01','npcTrades/'+id])
+      await denied(()=>writeBatch(db).set(doc(db,path),{stage:'done'}).commit())
+  },bid)
+  await assert.rejects(npcAction(db,ua,task('accept',{pid:food.id,revision:1})),{status:409})
+  await Promise.all([chat(a),chat(b)])
+  assert.equal(calls.length,2)
+  assert.ok(calls.every(c=>c.model==='gpt-6-luna' && c.store===false && !c.input.includes(ua) && !c.input.includes(ub)))
+  assert.equal((await board())[0].id,food.id)
+  console.log('NPC shared listings, owner-only rooms and no closure on inquiry OK')
+  await step(a,'거래 수락')
+  await b.getByText(/방금 다른 분이랑 같이 주문/).waitFor()
+  await b.getByText('모집이 마감됐어요.').waitFor()
+  assert.equal(await b.getByLabel('메시지 입력').count(),0)
+  assert.notEqual((await board())[0].id,food.id)
+  await step(a,'모의 결제 · 8,500원')
+  await step(a,'음식 수령 확인')
+  await button(a,'후기 남기기').waitFor()
+  assert.equal(calls.length,2)
+  console.log('NPC private closing reply, single replacement and food completion OK')
+  await join(a,rent.id)
+  await chat(a)
+  await button(a,'조건 제안').click()
+  const sheet=a.getByRole('dialog')
+  assert.equal(await sheet.getByText(/계좌/).count(),0)
+  await sheet.getByLabel('대여료',{exact:true}).fill('4000')
+  await button(sheet,'조건 보내기').click()
+  await a.getByText(/예산이 조금 넘어요/).waitFor()
+  await step(a,'거래 수락')
+  for (const label of ['모의 입금 확인 · 7,500원','물품 전달 확인','반납 요청','반납 확인','모의 보증금 반환 · 5,000원']) await step(a,label)
+  await button(a,'후기 남기기').waitFor()
+  await a.reload()
+  await button(a,'후기 남기기').waitFor()
+  assert.equal(calls.length,3)
+  assert.equal((await read(a)).posts.filter(p=>p.npc && p.stage==='done').length,2)
+  assert.deepEqual(errors,[])
+  console.log('NPC counteroffer, rental through deposit return and reload OK')
+  const id=posts[2].id
+  const action=(u,a,rev,extra={})=>npcAction(db,u,task(a,{pid:id,revision:rev,...extra}),async()=>({text:'좋아요',ready:true}))
+  for (const u of [ua,ub]) {
+    await action(u,'join',0)
+    await action(u,'chat',1,{text:'거래할게요'})
+  }
+  await action('third','join',0)
+  const race=await Promise.allSettled([action(ua,'accept',2),action(ub,'accept',2)])
+  assert.equal(race.filter(r=>r.status==='fulfilled').length,1)
+  assert.equal(race.find(r=>r.status==='rejected').reason.status,409)
+  assert.equal((await db.doc('npcBoard/npc03').get()).get('round'),2)
+  const rooms = await db.collection('npcTrades').where('pid','==',id).get()
+  const lost = rooms.docs.map(d=>d.data()).filter(d=>d.post.lost)
+  assert.equal(lost.length,2)
+  for (const room of lost) {
+    assert.equal(room.post.stage,'cancel')
+    assert.equal(room.history.filter(m=>m.text===closingLine('npc03')).length,1)
+    assert.ok(room.history.at(-1).translation)
+    assert.ok(!room.post.suggestion)
+  }
+  console.log('NPC concurrent acceptance exactly once OK')
+  const again = (await board())[2].id
+  for (const [revision,action] of ['join','chat','accept'].entries())
+    await npcAction(db,ua,task(action,{pid:again,revision,...(action==='chat'?{text:'거래할게요'}:{})}),async()=>({text:'좋아요',ready:true}))
+  assert.equal((await db.doc('npcBoard/npc03').get()).get('round'),3)
+  assert.equal((await board()).length,20)
+  console.log('NPC repeat listing and multiple private closing replies OK')
+} finally {
+  await browser?.close()
+  server.kill()
+  await deleteApp(app)
+}

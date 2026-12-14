@@ -1510,6 +1510,32 @@ nav .chat-count {
   justify-content: center;
 }
 .chat-closed { min-height: 58px; }
+.npc-tag {
+  display: inline-block;
+  vertical-align: 2px;
+  padding: 2px 6px;
+  margin-right: 5px;
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 750;
+}
+.npc-note, .npc-progress {
+  background: var(--bg);
+  padding: 12px 14px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.npc-note b, .npc-label, .npc-typing { color: var(--accent); }
+.npc-progress { margin-top: 8px; overflow-wrap: anywhere; }
+.npc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.npc-actions:not(:empty) { margin-top: 6px; }
+.npc-actions .btn { flex: 1 1 auto; min-height: 44px; height: auto; padding: 9px 12px; font-size: 15px; }
+.chat-deal:has(.npc-label) { max-height: 46dvh; overflow-y: auto; }
+.chat-deal .npc-progress b { white-space: normal; }
+.bubble details { font-size: 14px; margin: 6px 0; }
 .chat-end { scroll-margin-bottom: 88px; }
 .bubble {
   align-self: flex-start;

@@ -201,7 +201,7 @@ function Sheet({ type: t }) {
                 <Privacy />
               </>
             )}
-            <Btn type="submit" disabled={readingPhoto}>{t.action === 'name' ? '저장' : '확인'}</Btn>
+            <Btn type="submit" disabled={readingPhoto}>{t.action === 'name' ? '저장' : t.action === 'accept' ? '거래 수락' : '확인'}</Btn>
           </form>
         )}
       </div>
@@ -265,7 +265,7 @@ function Upload({ onFile, avatar = false, onBusy, onReceipt, reading = false, di
 function Avatar({ user }) {
   return (
     <span className="avatar" aria-hidden="true">
-      {user.avatar ? <img src={user.avatar} alt="" /> : Array.from(user.name)[0]}
+      {user.npc ? <I n="Sparkles" s={22}/> : user.avatar ? <img src={user.avatar} alt="" /> : Array.from(user.name)[0]}
     </span>
   )
 }

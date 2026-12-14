@@ -109,7 +109,8 @@ const remain = (p) =>
       : left(p) < 1440
         ? Math.floor(left(p) / 60) + '시간 남음'
         : Math.floor(left(p) / 1440) + '일 남음'
-const status = (p) => (p.stage === 'open' && left(p) < 1 ? '모집 마감' : stages[p.stage])
+const status = (p) => (p.lost || p.expired || p.stage === 'closed' || (p.stage === 'open' && left(p) < 1)
+  ? '모집 마감' : stages[p.stage])
 const go = (path) => {
   if (location.hash === '#' + path) return
   location.hash = path
@@ -512,7 +513,10 @@ function App() {
     } catch (e) {
       say(e.status ? e.message : '연결을 확인하고 다시 시도해 주세요.')
       if (e.status === 401) go('login')
-      if (e.status === 409) setTimeout(refresh, 0)
+      if (e.status === 409) {
+        if (b.pid?.startsWith('npc')) show(null)
+        setTimeout(refresh, 0)
+      }
     } finally {
       busy.current = false
       if (queued.current && !reading.current) {
@@ -579,7 +583,7 @@ function App() {
     search: () => <Browse />,
     likes: () => <Browse />,
     activity: () => <Activity />,
-    detail: () => p && <Detail />,
+    detail: () => p ? <Detail /> : pid?.startsWith('npc') && <Empty title="이미 마감된 AI 모집글이에요" />,
     chats: () => <Inbox />,
     chat: () => chat ? <Chat chat={chat} /> : <Empty title="참여할 수 없는 채팅이에요" icon="Lock" />,
     new: () => <Editor />,

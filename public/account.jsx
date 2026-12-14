@@ -77,9 +77,9 @@ function Profile() {
   const { u, pid, page, users, posts, postsDenied } = useApp()
   const id = pid || u
   const user = Object.hasOwn(users, id) && users[id]
-  if (!user || (id !== u && !user.verified)) return <Empty title="프로필을 찾을 수 없어요" />
+  if (!user || (id !== u && !user.verified && !user.npc)) return <Empty title="프로필을 찾을 수 없어요" />
   const visible = posts.filter((p) => !p.deleted)
-  const completed = visible.filter((p) => p.stage === 'done' && p.members.includes(id))
+  const completed = visible.filter((p) => p.stage === 'done' && p.members.includes(id) && !!p.npc === !!user.npc)
   const reviews = completed.flatMap((p) => p.reviews.filter((r) => r.to === id).map((r) => ({ p, r })))
   const listings = visible.filter((p) => p.host === id)
   if (postsDenied && page !== 'profile') return <Empty title="거래 기록을 불러올 수 없어요" />
@@ -109,7 +109,8 @@ function Profile() {
       <div className="account-hero">
         <Avatar user={user} />
         <h2>{user.name}님</h2>
-        <span className="flex"><I n="BadgeCheck" s={17} />한양대 이메일 인증 완료</span>
+        {user.npc ? <span className="npc-note">AI 거래 상대 · 나와의 거래 기록만 표시돼요.</span>
+          : <span className="flex"><I n="BadgeCheck" s={17} />한양대 이메일 인증 완료</span>}
       </div>
       {!postsDenied && (
         <>

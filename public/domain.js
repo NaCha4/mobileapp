@@ -99,6 +99,7 @@ export function transactionModel(
       const score = scores.get(k)
       users[k] = {
         name: x.name,
+        ...(x.npc && { npc: true }),
         avatar: x.avatar || '',
         verified: x.verified,
         score: score ? (score.sum / score.count).toFixed(1) : null,
@@ -356,6 +357,7 @@ export function transactionModel(
             !posts.some(
               (x) =>
                 x !== p &&
+                !x.npc &&
                 x.kind === 'rent' &&
                 !done(x) &&
                 x.members[1] === owner &&

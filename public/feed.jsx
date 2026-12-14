@@ -128,7 +128,7 @@ function Food({ x }) {
             {remain(x)}
           </span>
         </div>
-        <h3>{x.title}</h3>
+        <h3>{x.npc && <span className="npc-tag">AI</span>}{x.title}</h3>
         <div className="meta">
           <I n="MapPin" s={14} />
           {x.place}
@@ -138,7 +138,7 @@ function Food({ x }) {
           <small>/인</small>
           <span className="count">
             <I n="UsersRound" s={14} />
-            {x.members.length}/{x.cap}
+            {x.npc && x.stage === 'open' ? 1 : x.members.length}/{x.cap}
           </span>
         </div>
       </button>
@@ -160,7 +160,7 @@ function Row({ x, hint }) {
               </>
             )}
           </div>
-          <h3>{x.title}</h3>
+          <h3>{x.npc && <span className="npc-tag">AI</span>}{x.title}</h3>
           <div className="price">
             {food ? '' : <small>대여료</small>}
             {money(x.price)}
@@ -199,7 +199,7 @@ function Browse() {
       !me?.blocked.includes(p.host) &&
       (kind === 'all' || p.kind === kind) &&
       (cat === '전체' || p.category === cat) &&
-      matchesQuery(q, [p.title, p.place, p.items, p.body, p.category]),
+      matchesQuery(q, [p.title, p.place, p.items, p.body, p.category, p.npc && 'AI ' + p.npcName].filter(Boolean)),
   )
   list.sort((a, b) =>
     sort === 'new' ? b.created - a.created : sort === 'time' ? a.at - b.at : a.price - b.price,

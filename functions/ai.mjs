@@ -5,14 +5,12 @@ const fields = {
   items: string, place: string, at: string, end: string, price: number, deposit: number,
 }
 const order = { items: string, subtotal: number, delivery: number, discount: number, total: number }
-const search = {
-  kind: { type: 'string', enum: ['food', 'rent', 'all'] },
-  keywords: { type: 'array', items: { type: 'string' } }, place: string, maxPrice: number,
+const photo = {
+  keywords: { type: 'array', items: { type: 'string' } },
   summary: string,
 }
 const tasks = {
-  search: [search, '검색 조건을 추출한다. food는 음식, rent는 대여 요청. maxPrice는 1인 가격 또는 대여료 상한. keywords는 꼭 필요한 물품명과 동의어만 5개 이내, 일반 음식 검색이면 []. 장소는 건물명만. summary는 조건 한 줄. 검색 결과를 지어내지 마라.'],
-  photo: [search, '사진 속 대여 가능한 물건을 식별한다. kind=rent. keywords는 한국어 물품명과 동의어 최대 5개. summary는 물품명. 불명확하면 keywords=[]와 summary=null. 가격과 장소는 null.'],
+  photo: [photo, '사진 속 대여 가능한 물건을 식별한다. keywords는 한국어 물품명과 동의어 최대 5개. summary는 물품명. 불명확하면 keywords=[]와 summary=null.'],
   receipt: [order, '주문 내역에서 메뉴와 수량을 items 한 줄로, 메뉴 합계를 subtotal, 배달비를 delivery, 총 할인을 양수 discount, 최종 결제 금액을 total로 추출한다. 무료는 0. 합계와 개별 할인을 중복 계산하지 마라. 가게명, 주소, 주문번호 등은 제외한다.'],
   draft: [{ ...fields, ...order, category: string, title: string, body: string, cap: number },
     '지정한 유형의 캠퍼스 게시글 초안. 제목은 45자 이내, 설명은 간결한 한국어. 물품 대여 요청(rent) 카테고리 전자기기/학습용품/생활용품/기타. 음식 반띵(food)은 피자/치킨/버거/일식/양식/샐러드/한식/분식/기타. cap은 본인 포함 인원. 음식 at은 모집 마감, 대여 at은 시작, end는 반납. price는 대여료, deposit은 보증금. 금액을 임의로 만들지 마라.'],
@@ -63,8 +61,7 @@ export function extract(task, response) {
     if (value == null) continue
     if (key === 'keywords' && Array.isArray(value)) {
       result.keywords = value.filter((s) => typeof s === 'string' && s.trim() && s.length <= 40).slice(0, 5)
-    } else if (key === 'kind' && ['rent', 'food', 'all'].includes(value)) result.kind = value
-    else if (key === 'at' || key === 'end') {
+    } else if (key === 'at' || key === 'end') {
       if (typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value) &&
         Number.isFinite(Date.parse(value + '+09:00'))) result[key] = value
     } else if (limits[key] && typeof value === 'string' && value.trim()) {

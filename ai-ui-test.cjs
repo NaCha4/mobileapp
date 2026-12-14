@@ -28,7 +28,6 @@ const origin = 'http://127.0.0.1:4497/'
         async askAi(data) {
           window.calls.push(data)
           switch (data.task) {
-            case 'search': return { kind:'food', place:'학생회관', maxPrice:9000, keywords:[], summary:'학생회관 9천 원 이하' }
             case 'draft': return { title:'계산기 대여', category:'학습용품', items:'계산기', price:3000, place:'제1공학관' }
             case 'photo': return { keywords:['보조배터리'], summary:'보조배터리' }
             case 'translate': return { translation:'I can lend it.' }
@@ -42,14 +41,28 @@ const origin = 'http://127.0.0.1:4497/'
     const go = route => page.goto(origin + '#' + route)
     const fits = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true)
     await page.goto(origin)
-    await click('AI 검색 · 물품 사진 매칭')
-    await page.getByLabel('AI 검색어').fill('학생회관 9천원 이하')
-    await click('조건 검색')
+    await page.locator('.banner.current').waitFor()
+    const removed = page.getByText(/AI 검색|AI로 찾기|조건 검색/)
+    assert.equal(await removed.count(),0)
+    await click('검색')
+    const search = page.getByRole('searchbox')
+    await search.fill('피자')
     await page.locator('.row h3').filter({hasText:'피자'}).waitFor()
     assert.equal(await page.locator('.row h3').count(),1)
+    assert.equal(await removed.count(),0)
+    await go('search/ai')
+    await search.waitFor()
+    assert.equal(await removed.count(),0)
+    assert.equal(await page.evaluate(() => window.calls.length),0)
+    await go('rent')
+    await page.getByRole('button',{name:'물품 사진 매칭'}).waitFor()
+    await search.fill('계산기')
+    await click('물품 사진 매칭')
     await fits()
     await page.locator('input[type=file]').setInputFiles('public/photos/pizza.jpg')
     await page.locator('.row h3').filter({hasText:'보조배터리'}).waitFor()
+    await click('목록으로')
+    assert.equal(await search.inputValue(),'계산기')
     await go('new/rent')
     await click('AI로 초안 작성')
     await page.getByLabel('거래 장소').fill('도서관')
@@ -88,10 +101,10 @@ const origin = 'http://127.0.0.1:4497/'
     assert.equal(await page.locator('dialog input[name=deposit]').inputValue(),'13000')
     await fits()
     const actions = await page.evaluate(() => window.calls.map(c => c.task))
-    assert.deepEqual(actions,['search','photo','draft','receipt','translate','terms'])
+    assert.deepEqual(actions,['photo','draft','receipt','translate','terms'])
     assert.ok(await page.evaluate(() => window.calls.every(c =>
       !c.account && !c.text?.includes('010-0000') && (!c.image || c.image.startsWith('data:image/jpeg;base64,')))))
     assert.deepEqual(errors,[])
-    console.log('All six AI flows, local filtering, private data masking and manual edits OK')
+    console.log('Local search, rental photo matching, drafts, receipts, translation and terms OK')
   } finally { await browser.close() }
 })().catch(e => { console.error(e);process.exitCode=1 }).finally(() => server.kill())

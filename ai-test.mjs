@@ -5,11 +5,11 @@ import { aiHandler, requestFor, extract } from './functions/ai.mjs'
 const result = fields => ({ status: 'completed', output: [{ type: 'message',
   content: [{ type: 'output_text', text: JSON.stringify(fields) }] }] })
 const image = 'data:image/jpeg;base64,/9j/AA=='
-const search = { task: 'search', text: '점심 만원 이하' }
-test('six strict response schemas, no arbitrary prompts, models or URLs', () => {
-  for (const body of [search, {task:'photo',image}, {task:'receipt',image},
+const translation = {task:'translate',text:'hello',language:'한국어'}
+test('five strict response schemas, no arbitrary prompts, models or URLs', () => {
+  for (const body of [{task:'photo',image}, {task:'receipt',image},
     {task:'terms',text:'대여료 3천 원'}, {task:'draft',text:'계산기',kind:'rent'},
-    {task:'translate',text:'hello',language:'한국어'}]) {
+    translation]) {
     const data = requestFor({ ...body, model: 'other', account: 'unused' })
     assert.equal(data.text.format.name, body.task)
     assert.equal(data.model, 'gpt-6-luna')
@@ -18,7 +18,7 @@ test('six strict response schemas, no arbitrary prompts, models or URLs', () => 
     assert.ok(!JSON.stringify(data).includes('unused'))
   }
   for (const body of [null, {task:'unknown'}, {task:'constructor'}, {task:'photo',image:'https://example.org'},
-    {task:'translate',text:'x',language:'other'}, {...search, text:'a'.repeat(701)}])
+    {task:'translate',text:'x',language:'other'}, {...translation, text:'a'.repeat(701)}])
     assert.throws(() => requestFor(body))
 })
 test('only valid fields are returned, no payment details or invalid amounts', () => {
@@ -34,12 +34,12 @@ function setup(verify, ok = true) {
   let calls = 0
   const handle = aiHandler({verify, getKey: () => '', now: () => 123, send: async () => {
     calls++
-    return { ok, json: async () => result({kind:'food',keywords:[],maxPrice:10000}) }
+    return { ok, json: async () => result({translation:'안녕하세요'}) }
   }})
   return async (changes = {}) => {
     let status = 200
     const response = { set(){}, sendStatus(n){ status=n }, status(n){status=n;return this},end(){},json(){} }
-    await handle({method:'POST',is:()=>true,body:search,
+    await handle({method:'POST',is:()=>true,body:translation,
       get:k=>k==='origin'?'https://nacha4.github.io':'Bearer test', ...changes},response)
     return [status,calls]
   }
@@ -53,6 +53,7 @@ test('origin, verified account, limits and provider failures', async () => {
   assert.deepEqual(await setup(async () => null)(),[403,0])
   assert.deepEqual(await setup(async () => {throw Error()})(),[401,0])
   assert.deepEqual(await api({body:{task:'arbitrary'}}),[400,0])
+  assert.deepEqual(await api({body:{task:'search', text:'점심 만원 이하'}}),[400,0])
   assert.deepEqual(await setup(async () => 'approved',false)(),[502,1])
   for (let i=1;i<=15;i++) assert.deepEqual(await api(),[200,i])
   assert.deepEqual(await api(),[429,15])

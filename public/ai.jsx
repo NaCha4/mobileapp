@@ -76,67 +76,51 @@ function AiWriter({ kind, apply, disabled }) {
 }
 
 const aiNormalize = (s) => String(s || '').toLowerCase().replace(/[^가-힣a-z0-9]/g, '')
-function AiFinder({ close, initial }) {
+function PhotoMatch({ close }) {
   const { posts, me, u } = useApp()
-  const [query, input] = use(initial), [criteria, set] = use(null), [reading, wait] = use(false)
+  const [item, setItem] = use(null), [reading, wait] = use(false)
   const [issue, warn] = use('')
   const { ask, pending, error } = useAi()
   const file = ref()
   const busy = pending || reading
-  const search = () => {
-    if (busy || !query.trim()) return
-    warn('')
-    set(null)
-    ask({ task: 'search', text: aiMask(query) }, set)
-  }
   async function identify(e) {
     const photo = e.target.files[0]
     e.target.value = ''
     if (!photo) return
     wait(true)
-    set(null)
+    setItem(null)
     warn('')
-    input('')
     try {
       const image = await aiImage(photo)
       await ask({ task: 'photo', image }, (result) => {
-        if (!result.keywords?.length) return warn('물품을 구분하지 못했어요. 가까이에서 다시 찍어 주세요.')
-        set({ kind: 'rent', summary: result.summary, keywords: result.keywords, photo: true })
+        const words = (result.keywords || []).map(aiNormalize).filter(Boolean)
+        if (!words.length) return warn('물품을 구분하지 못했어요. 가까이에서 다시 찍어 주세요.')
+        setItem({ name: result.summary || result.keywords[0], words })
       })
     } catch { warn('8MB 이하 JPG, PNG, WebP 사진을 선택해 주세요.') }
     finally { wait(false) }
   }
-  const words = (criteria?.keywords || []).map(aiNormalize).filter(Boolean)
-  const matches = !criteria ? [] : posts.filter(p => {
+  const matches = !item ? [] : posts.filter(p => {
     if (p.deleted || p.stage !== 'open' || left(p) <= 0 || me.blocked.includes(p.host)) return false
-    if (criteria.photo && p.host === u) return false
-    if (criteria.kind && criteria.kind !== 'all' && criteria.kind !== p.kind) return false
-    if (criteria.maxPrice != null && p.price > criteria.maxPrice) return false
-    if (criteria.place && !aiNormalize(p.place).includes(aiNormalize(criteria.place))) return false
+    if (p.kind !== 'rent' || p.host === u) return false
     const haystack = aiNormalize([p.title, p.items, p.category, p.body].join(' '))
-    return !words.length || words.some(w => haystack.includes(w))
+    return item.words.some(w => haystack.includes(w))
   }).sort((a,b) => a.at - b.at)
   return <div className="stack narrow">
-    <div className="heading"><h2>AI로 찾기</h2><button className="accent" onClick={close}>일반 검색</button></div>
+    <div className="heading"><h2>물품 사진 매칭</h2><button className="accent" onClick={close}>목록으로</button></div>
     <div className="ai-card ai-body">
-      <textarea rows={2} aria-label="AI 검색어" maxLength={500} disabled={busy} value={query}
-        onChange={e => { input(e.target.value); set(null); warn('') }}
-        placeholder="학생회관 앞에서 만 원 이하로 먹을 수 있는 음식 찾아줘" />
-      <div className="ai-actions">
-        <AiButton disabled={busy || !query.trim()} onClick={search}>조건 검색</AiButton>
-        <AiButton icon="Camera" disabled={busy} onClick={() => file.current.click()}>물품 사진 매칭</AiButton>
-        <input hidden ref={file} type="file" accept="image/jpeg,image/png,image/webp" onChange={identify} />
-      </div>
-      <small>검색어나 선택한 사진을 OpenAI에 보내요. 사진은 물건만 나오게 잘라 주세요.</small>
-      {(issue || error || busy) && <small role="status">{busy ? '조건을 확인하고 있어요…' : issue || error}</small>}
+      <AiButton icon="Camera" disabled={busy} onClick={() => file.current.click()}>물품 사진 선택</AiButton>
+      <input hidden ref={file} type="file" accept="image/jpeg,image/png,image/webp" onChange={identify} />
+      <small>선택한 사진을 OpenAI에 보내요. 물건만 나오게 잘라 주세요.</small>
+      {(issue || error || busy) && <small role="status">{busy ? '물품을 확인하고 있어요…' : issue || error}</small>}
     </div>
-    {criteria && <>
+    {item && <>
       <div className="ai-result" role="status">
-        <b>{criteria.summary || criteria.keywords?.join(' · ') || '모집 중인 글'}</b>
-        <small>{criteria.photo ? '이 물건을 구하는 글' : '조건에 맞는 글'} {matches.length}건</small>
+        <b>{item.name}</b>
+        <small>이 물건을 구하는 글 {matches.length}건</small>
       </div>
       {matches.map(x => <Row key={x.id} x={x} />)}
-      {!matches.length && <Empty icon="Search" title="지금은 맞는 글이 없어요" sub="다른 조건으로 검색해 보세요." />}
+      {!matches.length && <Empty icon="Camera" title="지금은 이 물건을 구하는 글이 없어요" />}
     </>}
   </div>
 }

@@ -86,16 +86,23 @@ export function transactionModel(
   function view(u) {
     const me = state.users[u],
       users = {}
+    const scores = new Map()
+    for (const p of state.posts) {
+      for (const review of p.reviews) {
+        const score = scores.get(review.to) || { sum: 0, count: 0 }
+        score.sum += review.stars
+        score.count++
+        scores.set(review.to, score)
+      }
+    }
     for (const [k, x] of Object.entries(state.users)) {
-      const reviews = state.posts.flatMap((p) => p.reviews.filter((r) => r.to === k))
+      const score = scores.get(k)
       users[k] = {
         name: x.name,
         avatar: x.avatar || '',
         email: admin(u) && !x.verified ? x.email : undefined,
         verified: x.verified,
-        score: reviews.length
-          ? (reviews.reduce((a, r) => a + r.stars, 0) / reviews.length).toFixed(1)
-          : null,
+        score: score ? (score.sum / score.count).toFixed(1) : null,
       }
     }
     if (!demo && !me?.verified)

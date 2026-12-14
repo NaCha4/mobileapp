@@ -50,6 +50,10 @@ AI 모델은 `gpt-6-luna`, 서버는 `functions:otp:ericaAi`입니다. Firebase 
 ## 구현
 
 - React 18.3.1과 브라우저의 Babel Standalone 7.28.5가 JSX 화면을 구성합니다. public/boot.js가 JSX를 불러와 변환합니다. sdk-entry.js의 빌드는 Firebase 라이브러리만 갱신하며 앱 화면은 사전 컴파일하지 않습니다.
+- 시작할 때 Firebase와 core.jsx, login.jsx를 동시에 불러옵니다. 로그인 후에는 core.jsx의 viewFiles에 등록된 화면별 파일과 common.jsx, ux.jsx, feed.jsx를 브라우저에서 한 번씩 변환합니다. 새 화면을 추가할 때는 해당 화면의 직접 진입과 새로고침도 확인합니다. 정적 파일 변경 시 index.html의 배포 버전을 올려 캐시를 갱신합니다.
+- 홈 첫 진입은 모집 중인 공고를 먼저 표시하고 내 거래와 알림을 실시간으로 이어서 받습니다. 전체 검색과 거래 이력에 필요한 공고·프로필은 이후 화면에서 불러옵니다. 목록은 24개씩 렌더링합니다. 계좌·신고·관리자 이메일 구독은 사용하는 화면을 벗어나면 해제합니다.
+- 새 아이콘을 추가하면 `node tools/startup-icons.mjs`로 icons.js를 다시 만듭니다. 화면 글꼴은 `fonttools`와 `brotli`가 있는 Python에서 `python tools/startup-font.py`로 생성합니다. 포함되지 않은 글자는 원본 Pretendard로 표시합니다. 두 원본의 라이선스는 public/vendor에 있습니다.
+- `node startup-test.cjs`는 로컬 데모에서 화면별 로딩, 실패 후 재시도, 목록 스크롤, 실시간 갱신을 검사합니다. web-test.cjs는 에뮬레이터에서 로그인 전 다운로드 목록과 화면별 구독도 검사합니다.
 - public/firebase-web.js가 인증과 Firestore 실시간 구독을 담당합니다. 프로필과 인증 상태는 profiles, 개인 이메일·찜·차단은 people, 공고·후기·거래 단계는 posts에 저장합니다. 계좌·송금 상태는 posts 아래 private/data, 주문 사진은 proofs, 대화는 rooms 아래 messages에 저장합니다. alerts는 앱 내 알림, reports는 신고입니다.
 - public/domain.js가 거래 단계를 검사합니다. Firestore 규칙에서도 사용자 자격, 참여 여부, 변경 가능한 필드, 거래 버전을 확인합니다. 클라이언트는 송금과 환불 여부를 표시하며 실제 계좌 이체는 외부에서 진행합니다. 주문 후 증빙 첨부는 글쓰기의 AI 자동 입력과 별도로 진행합니다.
 - 최초 연결에는 공고가 없습니다. 계정 두 개를 일반 창과 시크릿 창에서 사용해 거래를 시연할 수 있습니다. 상용 배포 전 규칙 검토, 요금 및 데이터 보관 정책, 수동 소속 확인과 분쟁 처리 절차가 필요합니다.

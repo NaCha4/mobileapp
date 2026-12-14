@@ -9,13 +9,6 @@ function useScreenValue(key, fallback) {
   }]
 }
 
-function ListSkeleton() {
-  return <main className="skeleton narrow" role="status" aria-label="화면을 불러오고 있어요">
-    <i /><i />
-    {[1,2,3].map(i => <div key={i}><i/><span><i/><i/></span></div>)}
-  </main>
-}
-
 function WriteButton({ create }) {
   const [small, shrink] = use(false)
   effect(() => {

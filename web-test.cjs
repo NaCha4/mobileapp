@@ -94,6 +94,12 @@ let otpServer, app
       await page.goto(origin)
       const submit = page.locator('button[type="submit"]')
       await page.getByRole('heading', { name: '학교 이메일을 입력해 주세요' }).waitFor()
+      const initialAssets = await page.evaluate(() =>
+        performance.getEntriesByType('resource').map(r => new URL(r.name).pathname))
+      assert.deepEqual(initialAssets.filter(path => path.endsWith('.jsx')).sort(), ['/core.jsx', '/login.jsx'])
+      assert.ok(initialAssets.includes('/vendor/erica-ui.woff2'))
+      assert.ok(!initialAssets.includes('/vendor/pretendard.woff2'))
+      assert.ok(!initialAssets.includes('/vendor/lucide.js'))
       assert.equal(await page.getByText(/글쓰기 이용약관|OpenAI/).count(), 0)
       assert.ok(await submit.isDisabled())
       const address = page.getByPlaceholder('id@hanyang.ac.kr')
@@ -165,6 +171,11 @@ let otpServer, app
     assert.equal(a.u, existing.u)
     assert.ok((await a.request()).admin)
     assert.equal((await b.request()).me.verified, false)
+    const home = await a.request()
+    assert.deepEqual(Object.keys(home.users), [a.u])
+    assert.equal(home.me.bankBook, undefined)
+    assert.deepEqual(home.reports, [])
+    assert.deepEqual(await a.page.evaluate(() => [...loadViews.ready].sort()), ['common', 'feed', 'ux'])
     const clickAccount = (name) => a.page.getByRole('button', { name, exact: true }).click()
     const heading = (name) => a.page.getByRole('heading', { name, exact: true }).waitFor()
     const denyProfileWrite = (client, id, data) => client.page.evaluate(async ({ id, data }) => {
@@ -273,10 +284,15 @@ let otpServer, app
         }
       }
     }, b.u)
+    // Wait for the rejected optimistic write to roll back in the live UI.
+    await b.page.waitForFunction(() => document.querySelectorAll('.bank-card').length === 2)
     await bankButton('대표계좌로 지정').click()
     await b.page.locator('.primary-bank').getByText('예시은행').waitFor()
     await b.page.reload()
     await b.page.locator('.primary-bank').getByText('예시은행').waitFor()
+    await b.page.goto(origin + '/#home')
+    await b.page.locator('.banners').waitFor()
+    assert.equal((await b.request()).me.bankBook, undefined)
     assert.equal((await a.request()).users[b.u].bankBook, undefined)
     await a.page.evaluate(async (uid) => {
       const { getFirestore, doc, getDoc, setDoc } = await import('/vendor/firebase.js')
@@ -486,6 +502,8 @@ let otpServer, app
     await r(b, 'deposit', { amount: 5000 })
     assert.equal((await r(a, 'returned')).stage, 'done')
     await r(b, 'report', { reason: '검토요청' })
+    assert.equal((await a.request()).reports.length, 0)
+    await a.page.evaluate(() => { location.hash = 'admin' })
     await a.page.waitForFunction(
       async (id) => (await window.ericaWeb.request()).reports.some((r) => r.pid === id),
       r.pid,

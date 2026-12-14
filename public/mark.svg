@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <style>
     @media (prefers-reduced-motion: no-preference) {
-      #intro:target .left { animation: join .64s .08s both; }
-      #intro:target .right { animation: join .64s .08s both; --offset: 62px; }
-      #intro:target .slash { animation: draw .36s .42s ease-out both; }
+      #intro:target .left { animation: join .28s .02s both; }
+      #intro:target .right { animation: join .28s .02s both; --offset: 62px; }
+      #intro:target .slash { animation: draw .16s .18s ease-out both; }
     }
     @keyframes join {
       from { transform: translateX(var(--offset, -62px)); }

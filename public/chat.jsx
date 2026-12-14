@@ -21,10 +21,6 @@ function chatText(m, p, users) {
   }
 }
 
-function ChatBadge({ count }) {
-  if (!count) return null
-  return <span className="chat-count" aria-label={'안 읽은 메시지 ' + count + '개'}>{count > 99 ? '99+' : count}</span>
-}
 function ActivityChat({ post }) {
   const { chats } = useApp()
   const rooms = chats.filter((c) => c.pid === post.id)

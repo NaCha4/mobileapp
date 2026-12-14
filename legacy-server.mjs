@@ -410,11 +410,11 @@ const server = createServer(async (req, res) => {
       file === '/bundle.jsx'
         ? (
             await Promise.all(
-              ['core', 'feed', 'chat', 'banks', 'ai', 'trade', 'ux', 'app'].map((name) =>
+              ['core', 'login', 'common', 'editor', 'account', 'feed', 'chat', 'banks', 'ai', 'trade', 'ux', 'app'].map((name) =>
                 readFile(new URL('./public/' + name + '.jsx', import.meta.url), 'utf8'),
               ),
             )
-          ).join('\n')
+          ).join('\n') + '\nReactDOM.createRoot(document.getElementById("root")).render(<App />)'
         : await readFile(new URL('./public' + file, import.meta.url))
     res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream')
     res.setHeader('Cache-Control', file.startsWith('/vendor/') ? 'public,max-age=86400' : 'no-cache')

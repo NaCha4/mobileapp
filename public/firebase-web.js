@@ -105,8 +105,8 @@ function watch(key, target) {
           refresh()
           return
         }
-        // A rejected listing subscription must not block account access or retry every 4s.
-        if ((key === 'posts' || key === 'banks') && error.code === 'permission-denied') {
+        // A rejected listing subscription must not block account access or trigger a retry loop.
+        if ((key.startsWith('posts') || key === 'banks') && error.code === 'permission-denied') {
           w.data = []
           w.denied = true
           resolve()
@@ -121,6 +121,10 @@ function watch(key, target) {
   return w.ready
 }
 const value = (key) => watched.get(key)?.data
+function unwatch(key) {
+  watched.get(key)?.stop()
+  watched.delete(key)
+}
 onAuthStateChanged(auth, (user) => {
   if (user?.uid !== current) {
     stop()
@@ -174,14 +178,21 @@ const ready = (async () => {
     }
   }
 })()
+// Let the loader overlap shared screen downloads with the first Firestore
+// snapshots. Access control remains in read(), the model and Firestore rules.
+export const sessionReady = ready.then(() => Boolean(auth.currentUser))
 async function initialize(user) {
   const u = user.uid,
     email = address(user.email || '')
   if (!user.emailVerified) throw err('한양대 이메일 인증을 완료해 주세요.')
   const profile = path('profiles', u),
     prefs = path('people', u)
-  await watch('roles', adminRef)
+  await Promise.all([watch('roles', adminRef), watch('self', profile), watch('prefs', prefs)])
+  if (current !== u) return false
   staff = value('roles')?.adminEmail === email
+  // Existing members already have a live profile. Only transact for creation
+  // or the original staff verification path, rechecking on the server.
+  if (value('self') && (!staff || value('self').verified)) return false
   const registered = await runTransaction(db, async (t) => {
     const p = await t.get(profile)
     if (!p.exists()) {
@@ -191,10 +202,13 @@ async function initialize(user) {
     } else if (staff && !p.data().verified) t.update(profile, { verified: true })
     return false
   })
+  if (current !== u) return false
+  unwatch('self')
+  unwatch('prefs')
   await Promise.all([watch('self', profile), watch('prefs', prefs)])
   return registered
 }
-async function read() {
+async function read(action) {
   const user = auth.currentUser
   if (!user) return null
   const u = user.uid
@@ -212,8 +226,11 @@ async function read() {
   }
   if (current !== u) return null
   const me = { ...value('self'), ...value('prefs') }
-  const state = { registered, users: { [u]: me }, posts: [], messages: [], reports: [], alerts: [] }
+  const viewRoute = location.hash.slice(1) || 'home'
+  const [screen, pid, key] = viewRoute.split('/')
+  const state = { registered, viewRoute, users: { [u]: me }, posts: [], messages: [], reports: [], alerts: [] }
   if (!me.verified) {
+    for (const k of watched.keys()) if (!['self', 'roles', 'prefs'].includes(k)) unwatch(k)
     if (value('roles')?.adminEmail === user.email) {
       const batch = writeBatch(db)
       batch.update(path('profiles', u), { verified: true })
@@ -222,22 +239,47 @@ async function read() {
     return state
   }
   staff = value('roles')?.adminEmail === user.email
-  await Promise.all([
-    watch('profiles', group('profiles')),
-    watch('banks', bankBook(u)),
-    watch('posts', group('posts')),
+  const posts = group('posts')
+  const home = screen === 'home' && (!action || action === 'like') && !watched.has('posts')
+  const required = []
+  if (home) {
+    // Render the open feed first. Include the user's own closed rooms and
+    // active trades as those snapshots arrive, without reading all history.
+    required.push(watch('posts/open', query(posts, where('stage', '==', 'open'))))
+  } else {
+    required.push(watch('posts', posts), watch('profiles', group('profiles')))
+  }
+  const banks = screen === 'banks' || (screen === 'new' && pid === 'food') ||
+    ['edit', 'detail', 'chat'].includes(screen) || action === 'bankBook'
+  const reports = screen === 'reports' || screen === 'admin' || action === 'resolve'
+  const admin = staff && screen === 'admin'
+  if (banks) required.push(watch('banks', bankBook(u)))
+  else unwatch('banks')
+  if (admin) required.push(watch('emails', group('people')))
+  else unwatch('emails')
+  const reportKey = staff && (admin || action === 'resolve') ? 'staffReports' : 'reports'
+  for (const k of ['reports', 'staffReports']) if (!reports || k !== reportKey) unwatch(k)
+  if (reports) required.push(watch(reportKey, reportKey === 'staffReports'
+    ? group('reports') : query(group('reports'), where('from', '==', u))))
+  const badges = [
     watch('reads', group('people', u, 'chatReads')),
     watch('alerts', query(group('alerts'), where('to', '==', u))),
-    watch(
-      staff ? 'staffReports' : 'reports',
-      staff ? group('reports') : query(group('reports'), where('from', '==', u)),
-    ),
-    staff ? watch('emails', group('people')) : null,
-  ])
+  ]
+  if (!home) required.push(...badges)
+  else Promise.allSettled(badges)
+  await Promise.all(required)
   if (current !== u) return null
-  state.postsDenied = watched.get('posts')?.denied
+  state.postsDenied = watched.get(home ? 'posts/open' : 'posts')?.denied
+  if (home && !state.postsDenied) {
+    // watch() schedules a refresh for every new snapshot.
+    Promise.allSettled(['members', 'offers'].map(field =>
+      watch('posts/' + field, query(posts, where(field, 'array-contains', u)))))
+  } else if (!home) {
+    for (const k of ['posts/open', 'posts/members', 'posts/offers']) unwatch(k)
+  }
   if (watched.get('banks')?.denied) me.banksUnavailable = true
   else me.bankBook = value('banks')
+  const emails = new Map((value('emails') || []).map(person => [person.id, person.email]))
   for (const p of value('profiles') || []) {
     if (p.id !== u)
       state.users[p.id] = {
@@ -245,15 +287,20 @@ async function read() {
         avatar: p.avatar || '',
         verified: p.verified,
         blocked: [],
-        email: staff ? value('emails')?.find((x) => x.id === p.id)?.email : undefined,
+        email: admin ? emails.get(p.id) : undefined,
       }
   }
-  state.posts = structuredClone(value('posts') || []).sort((a, b) => b.created - a.created)
+  const listings = new Map()
+  for (const k of home ? ['posts/open', 'posts/members', 'posts/offers'] : ['posts']) {
+    for (const p of value(k) || []) {
+      if (!listings.has(p.id) || listings.get(p.id).revision < p.revision) listings.set(p.id, p)
+    }
+  }
+  state.posts = structuredClone([...listings.values()]).sort((a, b) => b.created - a.created)
   state.alerts = [...(value('alerts') || [])].sort((a, b) => b.at - a.at)
-  state.reports = structuredClone(value(staff ? 'staffReports' : 'reports') || []).sort(
+  state.reports = structuredClone(value(reportKey) || []).sort(
     (a, b) => b.at - a.at,
   )
-  const [screen, pid, key] = location.hash.slice(1).split('/')
   const active = new Set()
   me.chatReads = Object.fromEntries((value('reads') || []).map((r) => [r.id, r.at]))
   state.previews = []
@@ -267,7 +314,7 @@ async function read() {
       await watch(ref, secret(pid))
       Object.assign(p, structuredClone(value(ref) || {}))
     }
-    for (const k of roomKeys(p, u)) {
+    for (const k of value('reads') ? roomKeys(p, u) : []) {
       const id = roomId(p.id, k)
       const open = screen === 'chat' && p.id === pid && (key || '') === k
       // Inactive rooms only need the last read message and newer arrivals.
@@ -402,13 +449,13 @@ async function perform(body) {
     body = null
   }
   if (link()) return blank()
-  const state = await read(),
+  const state = await read(body?.action),
     u = current
   if (!state || !u) return blank()
   const created = body ? await apply(state, u, body) : undefined
   const data = body ? await read() : state
   if (!data || current !== u) return blank()
-  return { ...model(data).view(u), backend: 'web', justRegistered: data.registered,
+  return { ...model(data).view(u), backend: 'web', viewRoute: data.viewRoute, justRegistered: data.registered,
     postsDenied: data.postsDenied, chatUnavailable: data.chatUnavailable, created }
 }
 let pending = Promise.resolve()

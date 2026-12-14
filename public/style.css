@@ -1,4 +1,9 @@
 @font-face {
+  font-family: EricaUI;
+  src: url('./vendor/erica-ui.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
   font-family: Pretendard;
   src: url('./vendor/pretendard.woff2') format('woff2');
   font-display: swap;
@@ -19,7 +24,7 @@
   --nav-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   --nav: calc(var(--nav-height) + var(--nav-bottom));
   font:
-    16px Pretendard,
+    16px EricaUI, Pretendard,
     sans-serif;
   color: var(--ink);
   background: var(--surface);
@@ -1675,7 +1680,7 @@ textarea,
   position: relative;
 }
 .launch-mark img {
-  animation: launch-pop .8s cubic-bezier(.19,1,.32,1) both;
+  animation: launch-pop .35s cubic-bezier(.19,1,.32,1) both;
 }
 .launch-mark::before,
 .launch-mark::after {
@@ -1694,7 +1699,7 @@ textarea,
   font-size: 30px;
   font-weight: 830;
   letter-spacing: -.07em;
-  animation: launch-name 1.25s both;
+  animation: launch-name .35s both;
 }
 @keyframes launch-pop {
   0% { transform: scale(.52) rotate(-18deg); opacity: 0; }
@@ -1741,7 +1746,7 @@ textarea,
   gap: 10px;
 }
 .login-body .brand span {
-  animation: login-in .4s .32s both;
+  animation: login-in .22s .08s both;
 }
 .login-body .brand img {
   width: 48px;
@@ -1773,10 +1778,10 @@ textarea,
   line-height: 22px;
 }
 .login-body > .login-field, .login-actions {
-  animation: login-in .5s cubic-bezier(.22, 1, .36, 1) .5s backwards;
+  animation: login-in .18s cubic-bezier(.22, 1, .36, 1) backwards;
 }
 .login-actions {
-  animation-delay: .62s;
+  animation-delay: .04s;
 }
 .login-body > .login-field svg {
   position: absolute;

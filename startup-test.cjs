@@ -1,0 +1,73 @@
+// Local static app with simulated authenticated snapshots. No live Firebase calls.
+const { chromium } = require('playwright-core')
+const { spawn } = require('node:child_process')
+const { once } = require('node:events')
+const assert = require('node:assert/strict')
+const origin = 'http://127.0.0.1:5488/'
+const server = spawn(process.execPath, ['server.mjs'], {
+  env: { ...process.env, BACKEND: 'sqlite', MODE: 'demo', PORT: '5488', DB: ':memory:' },
+  stdio: ['ignore', 'pipe', 'inherit'],
+})
+
+;(async () => {
+  await once(server.stdout, 'data')
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 375, height: 760 }, locale: 'ko-KR' })
+    page.setDefaultTimeout(8000)
+    const errors = [], modules = []
+    page.on('pageerror', e => errors.push(e.message))
+    await page.route('**/*', route => {
+      const url = route.request().url()
+      if (!url.startsWith(origin)) return route.abort()
+      if (url.endsWith('.jsx')) modules.push(new URL(url).pathname)
+      if (url.endsWith('/editor.jsx') && modules.filter(n => n === '/editor.jsx').length === 1)
+        return route.abort()
+      return route.continue()
+    })
+    await page.addInitScript(() => {
+      let state
+      window.reads = 0
+      window.ericaWeb = {
+        async request() {
+          window.reads++
+          if (!state) {
+            state = await (await fetch('/api')).json()
+            const sample = state.posts.find(p => p.kind === 'food' && p.stage === 'open')
+            state.posts = Array.from({ length: 60 }, (_, i) => ({
+              ...sample, title: 'sample-' + i, id: 'food-' + i, created: i, at: Date.now() + 3600000,
+            }))
+          }
+          return { ...state, viewRoute: location.hash.slice(1) || 'home' }
+        },
+      }
+    })
+    await page.goto(origin)
+    await page.locator('.banners').waitFor()
+    assert.deepEqual([...modules].sort(), ['/common.jsx','/core.jsx','/feed.jsx','/login.jsx','/ux.jsx'])
+    await page.goto(origin + '#food')
+    const rows = page.locator('.row h3')
+    await rows.first().waitFor()
+    assert.equal(await rows.count(), 24)
+    await page.locator('button').filter({ hasText: '더 보기' }).scrollIntoViewIfNeeded()
+    await rows.nth(47).waitFor()
+    await page.getByRole('searchbox').fill('sample-0')
+    assert.equal(await rows.count(), 1)
+    await page.goto(origin + '#new/food')
+    await page.getByRole('button', { name: '다시 시도' }).click()
+    await page.locator('.upload').waitFor()
+    await page.goto(origin + '#home')
+    await page.locator('.banners').waitFor()
+    assert.equal(modules.filter(n => n === '/feed.jsx').length, 1)
+    assert.equal(modules.filter(n => n === '/editor.jsx').length, 2)
+    const before = await page.evaluate(() => window.reads)
+    await page.waitForTimeout(4200)
+    assert.equal(await page.evaluate(() => window.reads), before)
+    await page.evaluate(() => dispatchEvent(new Event('firebase-data')))
+    await page.waitForFunction(n => window.reads > n, before)
+    assert.deepEqual(errors, [])
+    console.log('On-demand JSX, retry, scrolling, search, cached views and live refresh OK')
+  } finally {
+    await browser.close()
+  }
+})().catch(error => { console.error(error); process.exitCode = 1 }).finally(() => server.kill())

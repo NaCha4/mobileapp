@@ -1,25 +1,58 @@
-// JSX is transformed in the browser by Babel Standalone.
-async function boot() {
-  // Pages caches static assets. Keep JSX and the Firebase adapter on the same release.
+// Start fetching while the deferred React and Babel scripts are still downloading.
+const loadViews = (() => {
   const version = location.protocol === 'https:' ? new URL(document.currentScript.src).search : ''
-  const sources = await Promise.all(
-    ['core', 'feed', 'chat', 'banks', 'ai', 'trade', 'ux', 'app'].map(async (name) => {
-      const r = await fetch('./' + name + '.jsx' + version, { cache: 'no-cache' })
-      if (!r.ok) throw Error(name)
-      return r.text()
-    }),
-  )
-  if (!window.legacyAPI) window.ericaWeb = await import('./firebase-web.js' + version)
-  const script = document.createElement('script')
-  script.textContent = Babel.transform(sources.join('\n'), {
-    presets: ['react'],
-    filename: 'erica.jsx',
-  }).code
-  document.body.append(script)
-}
-boot().catch((e) => {
-  console.error(e.name)
-  document.getElementById('launch')?.remove()
-  document.getElementById('root').className = 'loading'
-  document.getElementById('root').textContent = '앱을 불러오지 못했어요. 새로고침해 주세요.'
-})
+  const pending = new Map()
+  const ready = new Set()
+  const shared = ['common', 'ux', 'feed']
+  const libraries = new Promise(resolve => {
+    if (window.Babel && window.ReactDOM && document.body) resolve()
+    else document.addEventListener('DOMContentLoaded', resolve, { once: true })
+  })
+  async function source(name) {
+    const r = await fetch('./' + name + '.jsx' + version)
+    if (!r.ok) throw Error(name)
+    return r.text()
+  }
+  function render(jsx, name) {
+    const script = document.createElement('script')
+    script.textContent = Babel.transform(jsx, {
+      presets: ['react'], comments: false, filename: name + '.jsx',
+    }).code
+    document.body.append(script)
+    script.remove()
+  }
+  function load(name) {
+    if (!pending.has(name)) {
+      const task = source(name).then(jsx => {
+        render(jsx, name)
+        ready.add(name)
+      }).catch(error => {
+        pending.delete(name)
+        throw error
+      })
+      pending.set(name, task)
+    }
+    return pending.get(name)
+  }
+  async function boot() {
+    const firebase = window.legacyAPI ? null : import('./firebase-web.js' + version)
+    const entry = Promise.all([source('core'), source('login'), libraries])
+      .then(([core, login]) => render(core + '\n' + login, 'entry'))
+    const [adapter] = await Promise.all([firebase, entry])
+    if (adapter) {
+      window.ericaWeb = adapter
+      adapter.sessionReady.then(signedIn => {
+        if (signedIn) Promise.allSettled(shared.map(load))
+      }, () => {})
+    }
+    ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App))
+  }
+  boot().catch(async e => {
+    await libraries
+    console.error(e.name)
+    document.getElementById('launch')?.remove()
+    document.getElementById('root').className = 'loading'
+    document.getElementById('root').textContent = '앱을 불러오지 못했어요. 새로고침해 주세요.'
+  })
+  return { load, ready, shared }
+})()

@@ -248,17 +248,7 @@ function Browse() {
           options={[['new', '최신순'], ['time', '마감순'], ['price', '낮은 가격순']]}
         />
       </div>
-      <div className="rows" onClickCapture={e => {
-        if (e.target.closest('.row > button:first-child')) rememberRecent(session.recent, q.trim())
-      }}>
-        {list.map((x) => (
-          <Row
-            key={x.id}
-            x={x}
-            hint={x.stage !== 'open' || left(x) < 1 ? x.place + ' · ' + date(x.at) : null}
-          />
-        ))}
-      </div>
+      <BrowseRows list={list} query={q} session={session} />
       {!list.length && (
         <Empty
           icon="Search"
@@ -308,6 +298,35 @@ function Tabs({ choices, value, set }) {
           {v}
         </button>
       ))}
+    </div>
+  )
+}
+
+// Keep the user's scroll position when returning to an expanded list.
+// Filtering and sorting always operate on the whole local result set.
+function BrowseRows({ list, query, session }) {
+  const [count, extend] = useScreenValue('rowCount', 24)
+  const more = ref()
+  const hasMore = list.length > count
+  effect(() => {
+    if (!hasMore || !window.IntersectionObserver) return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) extend(count + 24)
+    }, { rootMargin: '400px' })
+    observer.observe(more.current)
+    return () => observer.disconnect()
+  }, [hasMore, count])
+  return (
+    <div className="rows" onClickCapture={e => {
+      if (e.target.closest('.row > button:first-child')) rememberRecent(session.recent, query.trim())
+    }}>
+      {list.slice(0, count).map(x => (
+        <Row key={x.id} x={x}
+          hint={x.stage !== 'open' || left(x) < 1 ? x.place + ' · ' + date(x.at) : null} />
+      ))}
+      {hasMore && <button type="button" ref={more} className="line accent" onClick={() => extend(count + 24)}>
+        더 보기
+      </button>}
     </div>
   )
 }

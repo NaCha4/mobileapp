@@ -121,7 +121,7 @@ const back = () => {
   else location.replace('#home')
 }
 function I({ n, s = 22, fill = 'none' }) {
-  const icon = lucide.icons[n] || lucide.icons.Circle
+  const icon = iconPaths[n] || iconPaths.Circle
   return (
     <svg
       aria-hidden="true"
@@ -134,7 +134,7 @@ function I({ n, s = 22, fill = 'none' }) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {icon[2].map(([t, a], i) => React.createElement(t, { ...a, key: i }))}
+      {icon.map(([t, a], i) => React.createElement(t, { ...a, key: i }))}
     </svg>
   )
 }
@@ -316,8 +316,15 @@ async function request(body) {
 // The splash starts before Babel loads. Wait only for its remaining animation,
 // in parallel with the initial request, then move the mark to its real position.
 function useLaunch() {
-  const [played, finish] = use(false)
+  const [played, finish] = use(() => {
+    try {
+      const seen = sessionStorage.getItem('erica.launched')
+      sessionStorage.setItem('erica.launched', '1')
+      return Boolean(seen)
+    } catch { return false }
+  })
   effect(() => {
+    if (played) return
     const name = document.querySelector('.launch-name')
     const animations = name?.getAnimations?.() || []
     Promise.allSettled(animations.map((a) => a.finished)).then(() => finish(true))
@@ -335,7 +342,7 @@ function useLaunch() {
     logo.animate([
       { transform: `translate(${x}px, ${y}px) scale(${from.width / to.width})` },
       { transform: 'none' },
-    ], { duration: 500, easing: 'cubic-bezier(.65,0,.2,1)' })
+    ], { duration: 260, easing: 'cubic-bezier(.65,0,.2,1)' })
   }, [played])
   return played
 }
@@ -345,6 +352,51 @@ function badgeEnabled(u) {
   } catch {
     return true
   }
+}
+function ListSkeleton() {
+  return <main className="skeleton narrow" role="status" aria-label="화면을 불러오고 있어요">
+    <i /><i />
+    {[1,2,3].map(i => <div key={i}><i/><span><i/><i/></span></div>)}
+  </main>
+}
+
+// The entry script only defines the login and shared navigation. Fetch each
+// signed-in screen's dependencies once, in parallel with its live data.
+const viewFiles = {
+  rent: ['ai'],
+  new: ['editor', 'trade', 'banks', 'ai'],
+  edit: ['editor', 'trade', 'banks', 'ai'],
+  chat: ['chat', 'app', 'trade', 'banks', 'ai'],
+  detail: ['app', 'trade', 'banks', 'ai'],
+  chats: ['chat'],
+  banks: ['banks'],
+  activity: ['account', 'chat'],
+  alerts: ['account', 'chat'],
+  settings: ['account', 'banks'],
+  profile: ['account', 'banks'],
+  reviews: ['account', 'banks'],
+  listings: ['account', 'banks'],
+  account: ['account'],
+  blocked: ['account'],
+  reports: ['account'],
+  admin: ['account'],
+}
+function useViewFiles(page) {
+  const [failed, fail] = use(false)
+  const [, refresh] = use(0)
+  const names = page && typeof loadViews !== 'undefined'
+    ? [...loadViews.shared, ...(Object.hasOwn(viewFiles, page) ? viewFiles[page] : [])] : []
+  const ready = names.every(name => loadViews.ready.has(name))
+  React.useLayoutEffect(() => {
+    if (ready || failed) return
+    let active = true
+    Promise.all(names.map(loadViews.load)).then(
+      () => { if (active) refresh(n => n + 1) },
+      () => { if (active) fail(true) },
+    )
+    return () => { active = false }
+  }, [page, ready, failed])
+  return { ready, failed, retry: () => fail(false) }
 }
 function App() {
   const [d, set] = use(null),
@@ -356,6 +408,8 @@ function App() {
   const [page, pid, room] = route.split('/'),
     timer = ref(),
     busy = ref(false),
+    reading = ref(false),
+    queued = ref(false),
     seq = ref(0)
   const session = React.useMemo(() => ({
     screens: new Map(), positions: new Map(), recent: [], viewed: [],
@@ -366,7 +420,11 @@ function App() {
     timer.current = setTimeout(() => msg(''), 3200)
   }
   async function refresh() {
-    if (busy.current) return
+    if (busy.current || reading.current) {
+      queued.current = true
+      return
+    }
+    reading.current = true
     const i = ++seq.current
     try {
       const data = await request()
@@ -376,6 +434,12 @@ function App() {
       }
     } catch (error) {
       if (i === seq.current) off(error.status ? error.message : '서버에 연결할 수 없어요')
+    } finally {
+      reading.current = false
+      if (queued.current && !busy.current) {
+        queued.current = false
+        refresh()
+      }
     }
   }
   effect(() => {
@@ -390,9 +454,16 @@ function App() {
     refresh()
     const t = setInterval(() => {
       if (!document.hidden) refresh()
-    }, 4000)
+    }, window.ericaWeb ? 60000 : 4000)
+    function resume() {
+      if (!document.hidden) refresh()
+    }
+    document.addEventListener('visibilitychange', resume)
+    addEventListener('online', resume)
     return () => {
       clearInterval(t)
+      document.removeEventListener('visibilitychange', resume)
+      removeEventListener('online', resume)
       removeEventListener('hashchange', change)
       removeEventListener('firebase-data', refresh)
     }
@@ -417,22 +488,32 @@ function App() {
       if (e.status === 409) setTimeout(refresh, 0)
     } finally {
       busy.current = false
+      if (queued.current && !reading.current) {
+        queued.current = false
+        refresh()
+      }
     }
   }
   const launched = useLaunch()
+  const view = useViewFiles(!d || (!d.demo && !d.me) ? null
+    : !d.demo && !d.me.verified ? 'settings' : page)
+  const visible = view.ready && d && (!d.viewRoute || d.viewRoute === route)
   React.useLayoutEffect(() => {
-    if (!launched || !d) return
+    if (!launched || !visible) return
     const remember = () => session.positions.set(route, window.scrollY)
     if (page !== 'chat') scrollTo(0, session.positions.get(route) || 0)
     addEventListener('scroll', remember, { passive: true })
     return () => removeEventListener('scroll', remember)
-  }, [route, session, launched, !!d])
+  }, [route, session, launched, !!visible])
   if (!launched) return null
-  if (!d && !offline) return <ListSkeleton />
-  if (!d)
+  if (view.failed) return <div className="loading">
+    화면을 불러오지 못했어요.<Btn onClick={view.retry}>다시 시도</Btn>
+  </div>
+  if (!visible && !offline) return <ListSkeleton />
+  if (!visible)
     return (
       <div className="loading">
-        <img src="./mark.svg" width="52" height="52" alt="에리카쉐어" />
+        <img src="./mark.svg?v=fast1" width="52" height="52" alt="에리카쉐어" />
         <b role="alert">{offline}</b>
         <Btn onClick={refresh}>다시 시도</Btn>
       </div>
@@ -464,28 +545,28 @@ function App() {
         ? '반띵 파티'
         : '대여 요청')
   const screens = {
-    home: <Home />,
-    food: <Browse />,
-    rent: <Browse />,
-    search: <Browse />,
-    likes: <Browse />,
-    activity: <Activity />,
-    detail: p && <Detail />,
-    chats: <Inbox />,
-    chat: chat ? <Chat chat={chat} /> : <Empty title="참여할 수 없는 채팅이에요" icon="Lock" />,
-    new: <Editor />,
-    edit: p && <Editor />,
-    login: <Login />,
-    profile: <Profile />,
-    reviews: <Profile />,
-    listings: <Profile />,
-    settings: <Settings />,
-    account: <AccountInfo />,
-    banks: <BankAccounts />,
-    blocked: <Blocked />,
-    alerts: <Alerts />,
-    reports: <Reports />,
-    admin: <Reports />,
+    home: () => <Home />,
+    food: () => <Browse />,
+    rent: () => <Browse />,
+    search: () => <Browse />,
+    likes: () => <Browse />,
+    activity: () => <Activity />,
+    detail: () => p && <Detail />,
+    chats: () => <Inbox />,
+    chat: () => chat ? <Chat chat={chat} /> : <Empty title="참여할 수 없는 채팅이에요" icon="Lock" />,
+    new: () => <Editor />,
+    edit: () => p && <Editor />,
+    login: () => <Login />,
+    profile: () => <Profile />,
+    reviews: () => <Profile />,
+    listings: () => <Profile />,
+    settings: () => <Settings />,
+    account: () => <AccountInfo />,
+    banks: () => <BankAccounts />,
+    blocked: () => <Blocked />,
+    alerts: () => <Alerts />,
+    reports: () => <Reports />,
+    admin: () => <Reports />,
   }
   const need =
     (!d.demo && !d.me) ||
@@ -508,7 +589,7 @@ function App() {
             <h1>소속 확인 대기</h1>
           ) : page === 'home' ? (
             <button className="brand" onClick={() => scrollTo(0, 0)}>
-              <img src="./mark.svg" alt="" />
+              <img src="./mark.svg?v=fast1" alt="" />
               에리카쉐어
             </button>
           ) : (
@@ -607,7 +688,7 @@ function App() {
         ) : pendingApproval ? (
           <Settings />
         ) : (
-          screens[page] || <Empty title="글을 찾을 수 없어요" />
+          Object.hasOwn(screens, page) && screens[page]() || <Empty title="글을 찾을 수 없어요" />
         )}
       </main>
       {offerTerms

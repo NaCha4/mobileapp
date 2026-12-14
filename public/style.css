@@ -841,6 +841,16 @@ textarea {
   margin-left: auto;
   color: var(--sub);
 }
+.account-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.account-actions .logout {
+  background: var(--surface);
+  border: 1px solid var(--control-line);
+  color: var(--ink);
+}
 .line {
   width: 100%;
   text-align: left;

@@ -98,22 +98,6 @@ const Icon = ({ n, label, onClick }) => (
     <I n={n} />
   </button>
 )
-function ProfileTools() {
-  const { act } = useApp()
-  const dark = React.useSyncExternalStore(ericaTheme.subscribe, ericaTheme.current) === 'dark'
-  return (
-    <>
-      <Icon
-        n={dark ? 'Sun' : 'Moon'}
-        label={dark ? '라이트 모드로 전환' : '다크 모드로 전환'}
-        onClick={ericaTheme.toggle}
-      />
-      <Icon n="LogOut" label="로그아웃" onClick={async () => {
-        if (await act('logout')) go('login')
-      }} />
-    </>
-  )
-}
 function Empty({ title = '아직 등록된 글이 없어요', sub, icon = 'Inbox' }) {
   return (
     <div className="empty">
@@ -383,7 +367,6 @@ function App() {
             {!pendingApproval && page === 'activity' && (
               <Icon n="Settings" label="프로필 설정" onClick={() => go('profile')} />
             )}
-            {!need && (page === 'profile' || pendingApproval) && <ProfileTools />}
             {!pendingApproval && page === 'detail' && p && (
               <>
                 <Like x={p} />

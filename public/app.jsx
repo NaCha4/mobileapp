@@ -1143,6 +1143,8 @@ function ProfileItem({ icon, children, onClick }) {
 }
 function Profile() {
   const { me, u, users, act, show, demo, admin, backend } = useApp()
+  const dark = React.useSyncExternalStore(ericaTheme.subscribe, ericaTheme.current) === 'dark'
+  const nextTheme = dark ? '라이트 모드' : '다크 모드'
   return (
     <div className="narrow stack account">
       <div className="account-hero">
@@ -1207,6 +1209,17 @@ function Profile() {
           />
         </div>
       )}
+      <div className="account-actions">
+        <Btn kind="sub" aria-label={nextTheme + '로 전환'} onClick={ericaTheme.toggle}>
+          <I n={dark ? 'Sun' : 'Moon'} s={18} />
+          {nextTheme}
+        </Btn>
+        <Btn kind="logout" onClick={async () => {
+          if (await act('logout')) go('login')
+        }}>
+          로그아웃
+        </Btn>
+      </div>
     </div>
   )
 }

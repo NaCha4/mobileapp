@@ -321,9 +321,11 @@ function App() {
             {main && !pendingApproval && (
               <>
                 <Icon n="Search" label="검색" onClick={() => go('search')} />
-                <span className={unread ? 'dot' : ''}>
-                  <Icon n="Bell" label="알림" onClick={() => go('alerts')} />
-                </span>
+                {page !== 'activity' && (
+                  <span className={unread ? 'dot' : ''}>
+                    <Icon n="Bell" label="알림" onClick={() => go('alerts')} />
+                  </span>
+                )}
               </>
             )}
             {!pendingApproval && page === 'activity' && (

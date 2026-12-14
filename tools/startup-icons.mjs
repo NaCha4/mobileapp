@@ -8,7 +8,7 @@ const context = {}
 runInNewContext(source('vendor/lucide.js'), context)
 const names = new Set(['Circle'])
 for (const file of [...readdirSync(root).filter(f => f.endsWith('.jsx')), 'domain.js']) {
-  for (const [, name] of source(file).matchAll(/['"]([A-Z]\w+)['"]/g)) {
+  for (const [, name] of source(file).matchAll(/['"]([A-Z]\w*)['"]/g)) {
     if (Object.hasOwn(context.lucide.icons, name)) names.add(name)
   }
 }

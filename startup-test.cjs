@@ -53,6 +53,14 @@ const server = spawn(process.execPath, ['server.mjs'], {
     await page.goto(origin)
     await page.locator('.banners').waitFor()
     assert.deepEqual([...modules].sort(), ['/common.jsx','/core.jsx','/feed.jsx','/login.jsx','/ux.jsx'])
+    // X is a one-letter Lucide name. A missing entry renders the generic circle.
+    await page.getByRole('button', { name: '글쓰기', exact: true }).click()
+    const close = page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true })
+    await close.waitFor()
+    assert.equal(await close.locator('svg circle').count(), 0)
+    assert.equal(await close.locator('svg path').count(), 2)
+    await close.click()
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.evaluate(() => {
       window.holdTab = new Promise(resolve => { window.resumeTab = resolve })

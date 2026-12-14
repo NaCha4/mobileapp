@@ -60,6 +60,67 @@ test('NPC borrows and returns the book, keeps its budget private and quotes the 
   assert.ok(counter.ready)
 })
 
+test('chat keeps Korean shorthand, interprets gate changes within the right building and ignores invented places', async () => {
+  const post = {kind:'food',stage:'open',host:'npc01',title:'치킨 반띵',items:'양념치킨, 치킨무',
+    price:10200,place:'학생회관 정문',at:Date.now()+3600000}
+  const history = [{from:post.host,text:'오 같이 시키실래요? ㅋㅋ'}]
+  const ask = async (text,place,reply='후문도 돼ㅋㅋ',offer=true) => {
+    const api=setup({reply:{reply,place,offer},npc:(_,body,respond)=>respond(post,'동기',history,body.text)})
+    const {status,result}=await api.send({task:'npc',action:'chat',text})
+    assert.equal(status,200)
+    const input=JSON.parse(api.calls[0].input)
+    assert.equal(input.latest,text)
+    assert.equal(input.history[0].text,history[0].text)
+    return result
+  }
+  const line='ㅇㅋ 근데 학관 정문 말고 후문도 ㄱㄴ?'
+  for (const name of [null,'후문','학관 후문','학생회관 후문']) {
+    const answer=await ask(line,name)
+    assert.deepEqual(answer.offer,{place:'학생회관 후문'})
+    assert.ok(answer.ready)
+  }
+  assert.deepEqual((await ask(line,null,'ㅇㅋ 거기도 가능')).offer,{place:'학생회관 후문'})
+  assert.equal((await ask(line,'후문','후문도 가능해요',false)).ready,true)
+  assert.equal((await ask('고민 중인데 5분만 기다려줄 수 있음?',null,'ㅇㅇ 기다릴게')).ready,false)
+  assert.deepEqual((await ask('학정 앞에서 맞죠?', '학술정보관 앞','학정 앞 맞아')).offer,{place:'학술정보관 앞'})
+  assert.deepEqual((await ask('아직 자리 있음?', '다른 장소','한 자리 남았어',false)).offer,{})
+  assert.deepEqual((await ask(line,null,'후문은 안 돼요',false)).offer,{})
+  assert.deepEqual((await ask('학정 정문 말고 후문은 어때요?', '후문')).offer,{place:'학술정보관 후문'})
+})
+
+test('side dish offers and requests keep the right recipient',async()=>{
+  const post={kind:'food',stage:'open',host:'npc01',title:'치킨',items:'치킨, 치킨무',place:'학관',price:10200,at:Date.now()+3600000}
+  const ask=async(text,reply)=>{
+    const api=setup({reply:{reply,offer:false},npc:(_,body,respond)=>respond(post,'동기',[],body.text)})
+    const {status,result}=await api.send({task:'npc',action:'chat',text})
+    assert.equal(status,200)
+    return [JSON.parse(api.calls[0].input).sharing,result.text]
+  }
+  const [sharing,reply]=await ask('양념 아직 자리 남음? 나 치킨무 안 먹는데 다 가져가도 됨ㅋㅋ','자리 있어ㅋㅋ 치킨무는 네가 다 가져가')
+  assert.equal(sharing.takenBy,'NPC')
+  assert.equal(reply,'자리 있어ㅋㅋ 치킨무는 내가 챙길게!')
+  const [request,allowed]=await ask('제가 치킨무 다 가져가도 돼요?','다 가져가셔도 돼요!')
+  assert.equal(request.takenBy,'user')
+  assert.equal(allowed,'다 가져가셔도 돼요!')
+  const [,fixed]=await ask('양념 아직 구해요? 제가 치킨무 다 가져가도 돼요?','치킨무는 내가 챙길게!')
+  assert.equal(fixed,'치킨무는 다 가져가셔도 돼요!')
+  const [,pickle]=await ask('저 피클 못 먹어서 다 드셔도 돼요','피클은 다 가져가세요')
+  assert.equal(pickle,'피클은 제가 챙길게요!')
+})
+
+test('suppress repeated fillers without deleting quantities',async()=>{
+  const post={kind:'food',stage:'open',host:'npc04',title:'피자',items:'피자 8조각',place:'학정',price:7900,at:Date.now()+3600000}
+  const ask=async(previous,reply)=>{
+    const history=[{text:previous,from:post.host}]
+    const api=setup({reply:{reply,offer:false},npc:(_,body,respond)=>respond(post,'학생',history,body.text)})
+    const {result}=await api.send({task:'npc',action:'chat',text:'혹시 네 조각 가능해요?'})
+    return result.text
+  }
+  assert.equal(await ask('네, 아직 구해요','네 조각씩 나눠요'),'네 조각씩 나눠요')
+  assert.equal(await ask('네, 아직 구해요','네, 가능해요!'),'가능해요!')
+  assert.equal(await ask('ㅇㅇ 아직 구함','ㅇㅇ 기다릴게'),'기다릴게')
+})
+
 test('five operations use fixed, strict, non-stored requests and bounded outputs', async () => {
   for (const [body, reply] of [
     [{task:'photo',image},{keywords:['계산기','공학용 계산기']}],

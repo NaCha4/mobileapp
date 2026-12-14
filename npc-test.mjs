@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core'
 import { createRequire } from 'node:module'
 import { aiHandler } from './functions/ai.mjs'
 import { npcAction } from './functions/npc.mjs'
-import { acceptance, closingLine, greeting, nextSlot, npcIds } from './functions/npc-catalog.mjs'
+import { acceptance, closingLine, greeting, nextSlot, npcIds, persona, farewell, rentalLine } from './functions/npc-catalog.mjs'
 
 assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080')
 assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099')
@@ -40,7 +40,8 @@ const api = aiHandler({
     const request = JSON.parse(options.body)
     calls.push(request)
     const fields = Object.fromEntries(request.text.format.schema.required.map(k=>[k,null]))
-    const text = JSON.stringify({...fields,reply:'좋아요! 제안한 조건을 확인해 주세요.', offer:true,declined:false})
+    const reply=JSON.parse(request.input).latest.includes('후문') ? '후문도 돼ㅋㅋ' : '좋아요!'
+    const text = JSON.stringify({...fields,reply,offer:true,declined:false})
     return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]})}
   },
 })
@@ -81,8 +82,8 @@ async function join(page,pid) {
   assert.equal(await page.getByRole('dialog').count(),0)
   assert.doesNotMatch(await page.locator('body').innerText(),/AI|모의|자동 응답/)
 }
-async function chat(page) {
-  await page.getByLabel('메시지 입력').fill('이 조건으로 거래할게요.')
+async function chat(page, text='이 조건으로 거래할게요.') {
+  await page.getByLabel('메시지 입력').fill(text)
   await button(page,'보내기').click()
   await button(page,'거래 수락').waitFor()
 }
@@ -127,6 +128,13 @@ try {
   assert.equal(new Set(npcIds.map(greeting)).size,20)
   assert.equal(new Set(npcIds.map(acceptance)).size,20)
   assert.ok(npcIds.every(id=>acceptance(id)?.length))
+  assert.equal(new Set(npcIds.map(persona)).size,20)
+  for (const stage of ['done','cancel']) assert.equal(new Set(npcIds.map(id=>farewell(id,stage))).size,20)
+  for (const stage of ['terms','using','return']) {
+    const hosts=npcIds.slice(10)
+    assert.equal(new Set(hosts.map(id=>rentalLine(id,stage))).size,10)
+    assert.ok(hosts.every(id=>rentalLine(id,'terms',2500).includes('2,500원')))
+  }
   const catalog = new Set()
   for (const host of npcIds) {
     let slot
@@ -161,7 +169,10 @@ try {
       await denied(()=>writeBatch(db).set(doc(db,path),{stage:'done'}).commit())
   },bid)
   await assert.rejects(npcAction(db,ua,task('accept',{pid:food.id,revision:1})),{status:409})
-  await Promise.all([chat(a),chat(b)])
+  await Promise.all([chat(a,'ㅇㅋ 근데 학관 정문 말고 후문도 ㄱㄴ?'),chat(b)])
+  await button(a,'거래 조건').click()
+  await a.locator('.npc-progress').getByText(/학생회관 후문/).waitFor()
+  await button(a,'접기').click()
   assert.equal(calls.length,2)
   assert.ok(calls.every(c=>c.model==='gpt-6-luna' && c.store===false && !c.input.includes(ua) && !c.input.includes(ub)))
   assert.equal((await board())[0].id,food.id)
@@ -170,6 +181,7 @@ try {
   holdAcceptance=new Promise(resolve=>{release=resolve})
   await button(a,'거래 수락').click()
   const confirm=a.getByRole('dialog')
+  await confirm.getByText(/학생회관 후문/).waitFor()
   await button(confirm,'거래 수락').click()
   try {
     await button(confirm,'거래 확정 중…').waitFor()
@@ -181,6 +193,7 @@ try {
   assert.equal(await b.getByLabel('메시지 입력').count(),0)
   assert.notEqual((await board())[0].id,food.id)
   assert.deepEqual((await index(food.host).get()).get('owners'),[])
+  assert.equal((await read(a)).posts.find(p=>p.id===food.id).place,'학생회관 후문')
   await checkNonPaymentFlow(a,ua,food.id,'pickup','음식 수령 확인')
   await step(a,'음식 수령 확인')
   await button(a,'후기 남기기').waitFor()

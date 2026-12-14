@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { FieldValue } from 'firebase-admin/firestore'
-import { nextSlot, npcIds, persona, greeting, acceptance, closingLine } from './npc-catalog.mjs'
+import { nextSlot, npcIds, persona, greeting, acceptance, closingLine, rentalLine, farewell } from './npc-catalog.mjs'
 
 const check = (ok, status = 400) => {
   if (!ok) throw Object.assign(new Error('Invalid NPC action'), { status })
@@ -14,12 +14,6 @@ function replaceSlot(tx, ref, now, previous) {
   const next = nextSlot(ref.id, now, previous)
   tx.set(ref, next)
   tx.set(roomIndex(ref), { pid: next.post.id, owners: [] })
-}
-const messages = {
-  using: '잘 쓸게요 ㅎㅎ 시간 맞춰서 드릴게요',
-  return: '넵 반납 확인 한번만 부탁드려요!',
-  done: '넵 감사해요!!',
-  cancel: '아 넵 알겠어요!',
 }
 function message(pid, from, host, room, line, at, extra = {}) {
   return { id: randomUUID(), from, pid, host, room, text: line, at, ...extra }
@@ -61,7 +55,8 @@ function move(deal, b, reply) {
   const atStage = stage => check(p.stage === stage, 409)
   const step = stage => {
     p.stage = stage
-    const line = stage === 'pickup' || stage === 'handoff' ? acceptance(p.host) : messages[stage]
+    const line = stage === 'pickup' || stage === 'handoff' ? acceptance(p.host)
+      : stage === 'using' || stage === 'return' ? rentalLine(p.host,stage) : farewell(p.host,stage)
     if (p.host === 'npc03') {
       const english = { done:'Thanks!!', cancel:'Ah okay, no worries!' }
       add(deal, p.host, english[stage] || line, { translation: stage === 'pickup' ? '좋아요, 반씩 나눠요!' : line })
@@ -86,9 +81,7 @@ function move(deal, b, reply) {
       p.suggestion = { price: Math.min(b.price, budget), deposit: b.deposit, place: b.place,
         items: b.items, at: b.at, end: b.end }
       add(deal,owner,'대여 조건 제안 · ' + b.place + ' · 대여료 ' + b.price + '원 · 보증금 ' + b.deposit + '원')
-      if (b.price > budget) {
-        add(deal, p.host, '앗 그건 좀 비싸서요 ㅠ 혹시 ' + budget.toLocaleString('ko-KR') + '원에 가능하세요?')
-      } else add(deal,p.host,'오 넵 전 좋아요 ㅎㅎ')
+      add(deal, p.host, rentalLine(p.host,'terms',b.price > budget ? budget : null))
       break
     }
     case 'accept': {

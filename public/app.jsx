@@ -414,13 +414,58 @@ function Terms() {
     </form>
   )
 }
+function StarRating() {
+  const [stars, setStars] = use(5)
+  const beforeDrag = ref(5)
+  function rate(e) {
+    const { left, width } = e.currentTarget.getBoundingClientRect()
+    const star = Math.floor(5 * (e.clientX - left) / width) + 1
+    setStars(Math.max(1, Math.min(star, 5)))
+  }
+  function keyDown(e) {
+    const scores = {
+      ArrowRight: Math.min(5, stars + 1), ArrowUp: Math.min(5, stars + 1),
+      ArrowLeft: Math.max(1, stars - 1), ArrowDown: Math.max(1, stars - 1),
+      Home: 1, End: 5,
+    }
+    if (!Object.hasOwn(scores, e.key)) return
+    e.preventDefault()
+    setStars(scores[e.key])
+  }
+  return (
+    <div className="rating">
+      <div className="flex">매너 점수 <strong className="accent end">{stars}점</strong></div>
+      <input type="hidden" name="stars" value={stars} />
+      <div
+        className="rating-stars" role="slider" tabIndex={0} aria-label="매너 점수"
+        aria-valuemin={1} aria-valuemax={5} aria-valuenow={stars} aria-valuetext={stars + '점'}
+        onKeyDown={keyDown}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return
+          beforeDrag.current = stars
+          e.currentTarget.setPointerCapture(e.pointerId)
+          rate(e)
+        }}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) rate(e)
+        }}
+        onPointerCancel={() => setStars(beforeDrag.current)}
+      >
+        {[1, 2, 3, 4, 5].map((n) => (
+          <span key={n} className={n <= stars ? 'filled' : ''}>
+            <I n="Star" s={34} fill="currentColor" />
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
 function Sheet({ type: t }) {
   const { show, run, p, say, toast, me, act } = useApp(),
     revision = ref(p?.revision),
     dialog = ref(),
     [image, set] = use(''),
     [avatar, setAvatar] = use(),
-    [stars, setStars] = use(5),
     [readingPhoto, setReadingPhoto] = use(false)
   effect(() => {
     dialog.current.showModal()
@@ -517,10 +562,7 @@ function Sheet({ type: t }) {
             )}
             {t.action === 'review' && (
               <>
-                <Dropdown
-                  label="매너 점수" name="stars" value={stars} onChange={setStars}
-                  options={[5, 4, 3, 2, 1].map((x) => [x, x + '점'])}
-                />
+                <StarRating />
                 <Field name="text" label="후기" maxLength={160} />
               </>
             )}

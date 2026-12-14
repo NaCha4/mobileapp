@@ -914,6 +914,39 @@ textarea {
   font-size: 20px;
   font-weight: 750;
 }
+.rating {
+  font-size: 14px;
+  font-weight: 630;
+  line-height: 1.55;
+}
+.rating-stars {
+  display: flex;
+  padding-block: 8px;
+  margin-top: 7px;
+  border-radius: 16px;
+  background: var(--bg);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+.rating-stars:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.rating-stars span {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  pointer-events: none;
+  color: var(--control-line);
+}
+.rating-stars svg {
+  stroke-width: 1.4;
+}
+.rating-stars .filled {
+  color: #ffae16;
+}
 .review {
   padding: 18px;
   border-radius: 16px;

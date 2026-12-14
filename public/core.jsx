@@ -127,7 +127,7 @@ function Field({ label, ...props }) {
     </label>
   )
 }
-function Dropdown({ label, options, value, onChange, name, compact = false }) {
+function Dropdown({ label, options, value, onChange, compact = false }) {
   const id = React.useId()
   const trigger = ref(), menu = ref()
   const [active, highlight] = use(null)
@@ -195,7 +195,6 @@ function Dropdown({ label, options, value, onChange, name, compact = false }) {
   return (
     <div className={'dropdown' + (compact ? ' compact' : '')}>
       {!compact && <label htmlFor={id}>{label}</label>}
-      {name && <input type="hidden" name={name} value={value} />}
       <button
         type="button" id={id} ref={trigger} role="combobox" className="dropdown-trigger"
         aria-label={label} aria-expanded={open} aria-haspopup="listbox"

@@ -4,11 +4,11 @@
   font-display: swap;
 }
 :root {
-  --blue: #315ff5;
-  --ink: #161c29;
-  --sub: #697382;
-  --bg: #f4f6fa;
-  --line: #edf0f4;
+  --accent: #6d38e5;
+  --ink: #201933;
+  --sub: #6a647a;
+  --bg: #f6f4fa;
+  --line: #eeeaf5;
   --pad: 20px;
   --nav-height: 64px;
   --nav-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
@@ -60,7 +60,7 @@ button:disabled {
 }
 button:focus-visible,
 summary:focus-visible {
-  outline: 3px solid #83a2ff;
+  outline: 3px solid #ac8afc;
 }
 svg {
   flex: none;
@@ -104,9 +104,9 @@ small,
   color: var(--sub);
   line-height: 1.45;
 }
-.blue,
+.accent,
 .active {
-  color: var(--blue);
+  color: var(--accent);
   font-weight: 700;
 }
 .red,
@@ -167,7 +167,7 @@ main,
   font-weight: 830;
   letter-spacing: -0.07em;
   gap: 6px;
-  color: #1a2441;
+  color: var(--ink);
 }
 .brand img {
   width: 32px;
@@ -221,8 +221,8 @@ nav {
   background: rgb(255 255 255 / 88%);
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
   backdrop-filter: blur(20px) saturate(1.4);
-  box-shadow: 0 0 0 1px var(--line), 0 6px 24px #161c2926;
-  color: #828b99;
+  box-shadow: 0 0 0 1px var(--line), 0 6px 24px #20193326;
+  color: #777084;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -250,7 +250,7 @@ nav button {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: #dbe5ff;
+  background: #ece4ff;
   animation: tab-chew 0.42s cubic-bezier(0.3, 0, 0.3, 1);
 }
 @keyframes tab-chew {
@@ -271,7 +271,7 @@ main {
   height: 54px;
   width: 54px;
   border-radius: 100%;
-  background: var(--blue);
+  background: var(--accent);
   color: white;
   box-shadow: 0 5px 16px #113dbb3d;
 }
@@ -284,7 +284,7 @@ main {
   gap: 20px;
 }
 .banner {
-  background: #dce7ff;
+  background: #e9e0ff;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -293,7 +293,7 @@ main {
   height: clamp(150px, 42vw, 206px);
   text-align: left;
   padding-left: 6.3%;
-  color: #142d66;
+  color: #321b69;
 }
 .banner strong {
   display: block;
@@ -315,7 +315,7 @@ main {
   font-weight: 670;
   gap: 5px;
   margin-top: 17px;
-  color: #264fcc;
+  color: #5d2aba;
 }
 .b1 {
   background: #ffedb7;
@@ -459,7 +459,7 @@ section {
   gap: 4px;
   margin-left: auto;
   font-size: 13px;
-  color: var(--blue);
+  color: var(--accent);
   font-weight: 640;
 }
 section + section {
@@ -488,8 +488,8 @@ section + section .heading {
   border-radius: 17px;
 }
 .tile {
-  background: #eaf0ff;
-  color: #375bba;
+  background: #f0eaff;
+  color: #6a37cf;
 }
 .Calculator,
 .Utensils {
@@ -516,7 +516,7 @@ section + section .heading {
   position: absolute;
   right: -9px;
   top: 10px;
-  color: #a5adba;
+  color: #a7a1b4;
 }
 .row .liked {
   color: #f64b5f;
@@ -527,7 +527,7 @@ section + section .heading {
 }
 .row .count {
   background: var(--bg);
-  color: #627086;
+  color: #6e6680;
   padding: 4px 7px;
   font-weight: 550;
   font-size: 12px;
@@ -559,21 +559,21 @@ section + section .heading {
   max-width: 300px;
 }
 .empty svg {
-  color: #a9b6cb;
+  color: #b1a6c6;
 }
 .empty b {
-  color: #414f64;
+  color: #504765;
 }
 .strip,
 .panel {
   padding: 18px;
-  background: #f0f5ff;
+  background: #f5f1ff;
   border-radius: 16px;
 }
 .strip {
   width: 100%;
   font-size: 14px;
-  color: #1c47bf;
+  color: #5f2ec5;
   font-weight: 640;
   margin-top: 15px;
 }
@@ -594,7 +594,7 @@ section + section .heading {
 }
 .tabs button {
   flex: none;
-  border: 1px solid #e1e5ec;
+  border: 1px solid #e8e3f1;
   border-radius: 24px;
   padding: 9px 16px;
   font-weight: 550;
@@ -602,8 +602,8 @@ section + section .heading {
 }
 .tabs .selected {
   color: white;
-  background: var(--blue);
-  border-color: var(--blue);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 label {
   display: block;
@@ -618,7 +618,7 @@ select,
   display: block;
   font-size: 16px;
   padding: 13px;
-  border: 1px solid #dbe1ea;
+  border: 1px solid #e2ddec;
   width: 100%;
   margin-top: 7px;
   border-radius: 12px;
@@ -628,13 +628,13 @@ select,
 input:focus,
 select:focus,
 textarea:focus {
-  outline: 2px solid #6487ff;
+  outline: 2px solid var(--accent);
 }
 input[type='checkbox'] {
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: var(--blue);
+  accent-color: var(--accent);
   flex: none;
 }
 textarea {
@@ -643,7 +643,7 @@ textarea {
 }
 .search {
   display: flex;
-  color: #8791a1;
+  color: #888198;
   background: var(--bg);
   border: 0;
   margin: 0;
@@ -673,7 +673,7 @@ textarea {
 .upload {
   gap: 7px;
   width: 100%;
-  background: var(--blue);
+  background: var(--accent);
   color: white;
   font-size: 16px;
   font-weight: 650;
@@ -683,8 +683,8 @@ textarea {
 }
 .btn.sub,
 .upload {
-  color: #244995;
-  background: #edf2ff;
+  color: #5926b9;
+  background: #f1ebff;
 }
 .panel .sub {
   background: white;
@@ -736,8 +736,8 @@ textarea {
   width: 43px;
   height: 43px;
   border-radius: 50%;
-  background: #dfeaff;
-  color: #2950ae;
+  background: #ece4ff;
+  color: #5d2db7;
   font-size: 19px;
   font-weight: 720;
 }
@@ -847,7 +847,7 @@ body:has(dialog[open]) {
 }
 .mine p {
   text-align: left;
-  background: var(--blue);
+  background: var(--accent);
   color: #fff;
   border-radius: 17px 4px 17px 17px;
 }
@@ -932,7 +932,7 @@ body:has(dialog[open]) {
   .rail {
     gap: 20px;
     scrollbar-width: thin;
-    scrollbar-color: #dce4f3 transparent;
+    scrollbar-color: #e6def5 transparent;
     margin-inline: 0;
     padding: 0 0 8px;
   }
@@ -1023,6 +1023,56 @@ select {
   scroll-margin-block: 85px;
 }
 
+#launch {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  background: radial-gradient(ellipse 340px 340px at 50% 45%, #8b56ff20, transparent), var(--surface, white);
+}
+.launch-mark {
+  position: relative;
+}
+.launch-mark img {
+  filter: drop-shadow(0 12px 16px #682ce839);
+  animation: launch-pop .8s cubic-bezier(.19,1,.32,1) both;
+}
+.launch-mark::before,
+.launch-mark::after {
+  content: '';
+  position: absolute;
+  inset: -24px;
+  border-radius: 50%;
+  border: 1px solid #9663ff52;
+  mask-image: linear-gradient(black 65%, transparent 86%);
+  animation: ripple 1.9s ease-out .45s infinite both;
+}
+.launch-mark::after {
+  animation-delay: .75s;
+}
+.launch-name {
+  font-size: 30px;
+  font-weight: 830;
+  letter-spacing: -.07em;
+  animation: launch-name 1.25s both;
+}
+@keyframes launch-pop {
+  0% { transform: scale(.52) rotate(-18deg); opacity: 0; }
+  64% { transform: scale(1.06) rotate(3deg); }
+  100% { transform: none; }
+}
+@keyframes ripple {
+  0% { opacity: 0; transform: scale(.66); }
+  18% { opacity: 1; }
+  80%, 100% { opacity: 0; transform: scale(1.85); }
+}
+@keyframes launch-name {
+  0%, 32% { opacity: 0; transform: translateY(12px); }
+  68%, 100% { opacity: 1; transform: none; }
+}
 .access {
   max-width: 480px;
   padding: 0;
@@ -1032,7 +1082,7 @@ select {
   flex-direction: column;
   height: 100vh;
   height: 100dvh;
-  background: white;
+  background: linear-gradient(165deg, #8b52ff14, transparent 35%), var(--surface, white);
 }
 .login-body {
   flex: 1;
@@ -1041,22 +1091,26 @@ select {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: calc(env(safe-area-inset-top) + 20px) 24px 16px;
+  padding: calc(env(safe-area-inset-top) + clamp(28px, 10dvh, 104px)) 24px 16px;
 }
 .login-body > * {
   flex: none;
 }
 .login-body .brand {
-  font-size: 18px;
-  gap: 7px;
-  animation: login-in .55s cubic-bezier(.2, .8, .2, 1) both;
+  font-size: 25px;
+  gap: 10px;
+}
+.login-body .brand span {
+  animation: login-in .4s .32s both;
 }
 .login-body .brand img {
-  width: 30px;
+  width: 48px;
+  height: 48px;
+  filter: drop-shadow(0 5px 9px #6325ee27);
 }
 .login-title {
-  margin: 32px 0 20px;
-  font-size: clamp(19px, 6.3vw, 26px);
+  margin: 38px 0 14px;
+  font-size: clamp(19px, 6.55vw, 28px);
   font-weight: 800;
   letter-spacing: -.045em;
   line-height: 1.32;
@@ -1069,7 +1123,7 @@ select {
   margin-left: 3px;
   vertical-align: -.12em;
   border-radius: 1px;
-  background: var(--blue);
+  background: var(--accent);
 }
 .login-caret.done {
   animation: login-blink .9s steps(1) 2, login-fade .25s ease 1.8s forwards;
@@ -1079,12 +1133,21 @@ select {
   display: block;
   line-height: 22px;
 }
-.login-body > .login-field,
-.login-code {
-  animation: login-in .55s cubic-bezier(.22, 1, .36, 1) both;
+.login-body > .login-field, .login-actions {
+  animation: login-in .5s cubic-bezier(.22, 1, .36, 1) .5s backwards;
 }
-.login-body > .login-field {
-  animation-delay: .3s;
+.login-actions {
+  animation-delay: .62s;
+}
+.login-body > .login-field svg {
+  position: absolute;
+  top: 21px;
+  right: 17px;
+  color: var(--accent);
+  pointer-events: none;
+}
+.login-body > .login-field input {
+  padding-right: 50px;
 }
 .login-body .login-code {
   animation: login-unfold .58s cubic-bezier(.22, 1, .36, 1) both;
@@ -1096,7 +1159,8 @@ select {
   font-size: 18px;
   font-weight: 600;
   background: var(--bg);
-  border-radius: 14px;
+  border-radius: 16px;
+  caret-color: var(--accent);
   border: 0;
   outline: none;
   transition: background .16s, box-shadow .16s;
@@ -1105,11 +1169,11 @@ select {
   color: transparent;
 }
 .login-field input:focus {
-  background: white;
-  box-shadow: inset 0 0 0 2px var(--blue);
+  background: var(--surface, white);
+  box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 4px #8c59ff14;
 }
 .login-field input:focus::placeholder {
-  color: #929cab;
+  color: #9189a2;
   font-weight: 450;
   letter-spacing: normal;
 }
@@ -1128,7 +1192,7 @@ select {
   transform: translateY(-12px) scale(.74);
 }
 .login-field input:focus + span {
-  color: var(--blue);
+  color: var(--accent);
 }
 .login-code input {
   padding-right: 80px;
@@ -1139,7 +1203,7 @@ select {
   position: absolute;
   top: 21px;
   right: 16px;
-  color: var(--blue);
+  color: var(--accent);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
@@ -1151,7 +1215,7 @@ select {
   margin: 4px 4px 0;
 }
 .login-resend button {
-  color: var(--blue);
+  color: var(--accent);
   min-height: 44px;
   font-weight: 650;
 }
@@ -1174,7 +1238,7 @@ select {
   color: #ba293a;
 }
 .login-body a {
-  color: var(--blue);
+  color: var(--accent);
 }
 .login-actions {
   padding: 12px 24px calc(env(safe-area-inset-bottom) + 16px);
@@ -1183,6 +1247,10 @@ select {
 .login-actions p {
   margin-bottom: 12px;
 }
+.login-actions p svg {
+  color: var(--accent);
+  vertical-align: -3px;
+}
 .login-actions .btn {
   min-height: 58px;
   border-radius: 20px;
@@ -1190,15 +1258,19 @@ select {
   transition: background .2s, color .2s, transform .12s;
 }
 .login-actions .btn:disabled {
-  color: var(--sub);
-  background: var(--bg);
+  color: #7654ae;
+  background: #eee7ff;
   opacity: 1;
+}
+.login-actions .btn:enabled {
+  background: linear-gradient(110deg, #8045ee, #6130db);
+  box-shadow: 0 6px 16px #5f29c62b;
 }
 .login-actions .btn:active:not(:disabled) {
   transform: scale(.985);
 }
 @keyframes login-in {
-  from { opacity: 0; transform: translateY(-12px) scale(.985); }
+  from { visibility: hidden; opacity: 0; transform: translateY(12px); }
 }
 @keyframes login-unfold {
   from { opacity: 0; clip-path: inset(0 0 100%); transform: translateY(-12px); }
@@ -1215,6 +1287,8 @@ select {
   .access { box-shadow: 0 0 0 1px var(--line); }
 }
 @media (max-height: 520px) {
+  .login-body .brand { font-size: 19px; gap: 7px; }
+  .login-body .brand img { width: 32px; height: 32px; }
   .login-title { margin: 16px 0 12px; }
   .login-body { padding-top: calc(env(safe-area-inset-top) + 12px); }
   .login-actions p { display: none; }
@@ -1226,10 +1300,11 @@ select {
   .login-actions { padding-top: 6px; padding-bottom: calc(env(safe-area-inset-bottom) + 10px); }
 }
 @media (prefers-reduced-motion: reduce) {
+  #launch *, .launch-mark::before, .launch-mark::after,
   nav button, .tab-indicator, .tab-indicator span,
-  .login-form *, .login-body .login-code, .login-body > .login-field, .login-body .brand {
+  .login-form *, .login-body .login-code, .login-body > .login-field, .login-body .brand span {
     animation: none;
     transition: none;
   }
-  .login-caret { display: none; }
+  .login-caret, .launch-mark::before, .launch-mark::after { display: none; }
 }

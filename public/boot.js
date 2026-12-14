@@ -17,5 +17,7 @@ async function boot() {
 }
 boot().catch((e) => {
   console.error(e.name)
+  document.getElementById('launch')?.remove()
+  document.getElementById('root').className = 'loading'
   document.getElementById('root').textContent = '앱을 불러오지 못했어요. 새로고침해 주세요.'
 })

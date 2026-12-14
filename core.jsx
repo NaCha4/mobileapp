@@ -238,9 +238,10 @@ function App() {
       </div>
     )
   const p = d.posts.find((x) => x.id === pid),
-    main = nav.some((x) => x[0] === page),
     pendingApproval = !d.demo && d.me && !d.me.verified,
     accountPage = ['profile', 'reports', 'admin'].includes(page),
+    activeTab = nav.findIndex(([key]) => key === (accountPage ? 'activity' : page)),
+    main = activeTab >= 0 && !accountPage,
     unread = d.alerts.some((a) => a.at > d.me?.seen)
   const guard = (fn) =>
     !d.me ? go('login') : !d.me.verified ? (say('ERICA 인증 후 이용할 수 있어요.'), go('profile')) : fn()
@@ -305,18 +306,30 @@ function App() {
               <h1>{title}</h1>
             </div>
           )}
-          {!pendingApproval && <nav className={main || accountPage ? '' : 'secondary'}>
-            {nav.map(([key, n, label]) => (
-              <button
-                key={key}
-                className={page === key || (accountPage && key === 'activity') ? 'active' : ''}
-                onClick={() => (page === key ? scrollTo(0, 0) : go(key))}
-              >
-                <I n={n} s={23} fill={page === key ? '#dbe5ff' : 'none'} />
-                {label}
-              </button>
-            ))}
-          </nav>}
+          {!pendingApproval && (
+            <nav
+              aria-label="주요 메뉴"
+              className={activeTab < 0 ? 'secondary' : ''}
+              style={{ '--tabs': nav.length, '--index': activeTab }}
+            >
+              {activeTab >= 0 && (
+                <span className="tab-indicator" aria-hidden="true">
+                  <span key={activeTab} />
+                </span>
+              )}
+              {nav.map(([key, n, label], index) => (
+                <button
+                  key={key}
+                  className={index === activeTab ? 'active' : ''}
+                  aria-current={index === activeTab ? 'page' : undefined}
+                  onClick={() => (page === key ? scrollTo(0, 0) : go(key))}
+                >
+                  <I n={n} s={23} />
+                  {label}
+                </button>
+              ))}
+            </nav>
+          )}
           <div className="flex">
             {main && !pendingApproval && (
               <>

@@ -99,16 +99,18 @@ function Login() {
   const web = Boolean(window.ericaWeb)
   const emailLink = web && !otp
   const verifying = !emailLink && Boolean(sent)
-  const expired = verifying && seconds === 0
+  const sending = sent?.pending
+  const failed = sent?.failed
+  const expired = verifying && !sending && !failed && seconds === 0
   const cooldown = Math.max(0, seconds - 150)
   const title = verifying ? '인증번호를 입력해 주세요'
     : link ? '이메일 주소를 확인해 주세요'
     : sent ? '메일함을 확인해 주세요'
     : '학교 이메일을 입력해 주세요'
-  const ready = email.trim() && (!verifying || code.length === 6 || expired)
+  const ready = email.trim() && !sending && (!verifying || code.length === 6 || expired || failed)
   const action = link ? '인증 완료'
     : emailLink ? (sent ? '링크 다시 받기' : '로그인 링크 받기')
-    : expired ? '인증 코드 다시 받기'
+    : expired || failed ? '인증 코드 다시 받기'
     : verifying ? '인증하기' : '인증 코드 받기'
 
   effect(() => {
@@ -127,29 +129,40 @@ function Login() {
   }, [loginNotice, loginError])
 
   effect(() => {
-    if (!verifying) return
+    if (!verifying || sent.failed) return
     const tick = () => countdown(Math.max(0, Math.ceil((sent.deadline - Date.now()) / 1000)))
     const timer = setInterval(tick, 1000)
     return () => clearInterval(timer)
   }, [sent, verifying])
 
   async function send() {
-    if (busy) return
+    if (busy || sending) return
     clearNotice?.()
-    wait(true)
+    if (!/^[a-z0-9._+-]{1,64}@hanyang\.ac\.kr$/i.test(email.trim()))
+      return say('한양대 이메일을 입력해 주세요.')
+    const started = Date.now()
+    if (emailLink) wait(true)
+    else {
+      setCode('')
+      countdown(180)
+      save({ started, pending: true, deadline: started + 180000 })
+    }
     const result = await act('code', { email })
     wait(false)
-    if (!result) return
+    if (!result) {
+      if (!emailLink) save({ started, failed: true })
+      return
+    }
     const remaining = result.remaining ?? 180000
     countdown(Math.ceil(remaining / 1000))
-    save({ ...result, deadline: Date.now() + remaining })
-    setCode('')
+    // Keep the same field and any digits entered while the mail was in flight.
+    save({ ...result, started, deadline: Date.now() + remaining })
     if (!web) say(demo ? '데모용 코드를 만들었어요.' : '인증 메일을 보냈어요.')
   }
   async function submit(e) {
     e.preventDefault()
     if (busy || !ready) return
-    if (!link && (!verifying || expired)) return send()
+    if (!link && (!verifying || expired || failed)) return send()
     clearNotice?.()
     wait(true)
     const result = await act('login', link ? { email } : { email, code, id: sent.id })
@@ -176,7 +189,7 @@ function Login() {
             spellCheck={false}
             enterKeyHint={link ? 'go' : 'next'}
             required
-            readOnly={busy}
+            readOnly={busy || Boolean(sending)}
             value={email}
             onChange={(e) => {
               clearNotice?.()
@@ -195,7 +208,7 @@ function Login() {
           }}>@hanyang.ac.kr 붙이기</button>
         )}
         {verifying && (
-          <div className="login-code" key={sent.id || sent.deadline}>
+          <div className="login-code" key={sent.started}>
             <label className="login-field">
               <input
                 autoFocus
@@ -204,8 +217,8 @@ function Login() {
                 enterKeyHint="go"
                 pattern="[0-9]{6}"
                 placeholder="숫자 6자리"
-                required={!expired}
-                disabled={expired}
+                required={!expired && !failed}
+                disabled={expired || failed}
                 readOnly={busy}
                 value={code}
                 onChange={(e) => {
@@ -214,17 +227,19 @@ function Login() {
                 }}
               />
               <span>인증번호</span>
-              <time role="timer" aria-label="남은 시간">
+              {!failed && <time role="timer" aria-label="남은 시간">
                 {expired ? '만료' : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')}
-              </time>
+              </time>}
             </label>
             {sent.hint && <p>데모 코드 {sent.hint}</p>}
-            {expired ? (
+            {failed ? (
+              !loginNotice && <p className="login-help" role="status">메일을 보내지 못했어요. 다시 받아 주세요.</p>
+            ) : expired ? (
               <p className="login-help" role="status">인증 시간이 지났어요. 새 코드를 받아 주세요.</p>
             ) : (
               <div className="login-resend">
                 <span>메일이 오지 않았나요?</span>
-                <button type="button" onClick={send} disabled={busy || cooldown > 0}>
+                <button type="button" onClick={send} disabled={busy || sending || cooldown > 0}>
                   {cooldown ? cooldown + '초 후 다시 받기' : '다시 받기'}
                 </button>
               </div>

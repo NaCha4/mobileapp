@@ -20,10 +20,17 @@ let otpServer, app
   const db = require('firebase-admin/firestore').getFirestore(app)
   const auth = require('firebase-admin/auth').getAuth(app)
   const inbox = new Map()
+  let delivery
   let clock = Date.now()
   const verify = createOtp({
     db, now: () => clock, key: crypto.randomUUID(),
-    send: (email, code) => inbox.set(email, code),
+    send: async (email, code) => {
+      inbox.set(email, code)
+      if (delivery) {
+        delivery.arrived.resolve(code)
+        await delivery.release.promise
+      }
+    },
     issueLink: (email) => auth.generateSignInWithEmailLink(email, {
       url: origin + '/', handleCodeInApp: true,
     }),
@@ -107,7 +114,17 @@ let otpServer, app
       await page.getByRole('button', { name: '@hanyang.ac.kr 붙이기' }).click()
       assert.equal(await address.inputValue(), email)
       if (otp) {
-        await page.getByRole('button', { name: '인증 코드 받기' }).click()
+        const issue = page.getByRole('button', { name: '인증 코드 받기' })
+        if (email === adminEmail) {
+          await page.route(endpoint, route => route.fulfill({
+            status: 503, headers: { 'Access-Control-Allow-Origin': origin }, json: { error: 'delivery' },
+          }), { times: 1 })
+          await issue.click()
+          await page.getByRole('alert').filter({ hasText: '메일을 보내지 못했어요' }).waitFor()
+        }
+        delivery = { arrived: Promise.withResolvers(), release: Promise.withResolvers() }
+        if (email === adminEmail) await page.getByRole('button', { name: '인증 코드 다시 받기' }).click()
+        else await issue.click()
         const field = page.getByPlaceholder('숫자 6자리')
         await field.waitFor()
         await page.getByRole('heading', { name: '인증번호를 입력해 주세요' }).waitFor()
@@ -122,7 +139,17 @@ let otpServer, app
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
           await page.setViewportSize({ width: 390, height: 844 })
         }
-        await field.fill(inbox.get(email))
+        assert.ok(await field.isEditable())
+        assert.equal(await page.getByText('보내는 중…').count(), 0)
+        assert.ok(await page.locator('.login-resend button').isDisabled())
+        const digits = await Promise.race([delivery.arrived.promise,
+          page.getByRole('alert').waitFor().then(() => { throw Error('OTP delivery failed') })])
+        await field.fill(digits)
+        assert.ok(await submit.isDisabled())
+        delivery.release.resolve()
+        delivery = undefined
+        await page.locator('button[type=submit]:enabled').waitFor()
+        assert.ok(await field.evaluate(el => document.activeElement === el && el.value.length === 6))
         await page.getByRole('button', { name: '인증하기' }).click()
       } else {
         await page.getByRole('button', { name: '로그인 링크 받기' }).click()

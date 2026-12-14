@@ -397,6 +397,24 @@ function useViewFiles(page) {
   }, [page, ready, failed])
   return { ready, failed, retry: () => fail(false) }
 }
+function useTabMotion(route, ready, enabled) {
+  const content = ref(null), previous = ref(-1)
+  React.useLayoutEffect(() => {
+    // Keep the last visible tab while the next tab's data and JSX load.
+    if (!ready) return
+    const from = previous.current
+    const to = enabled ? nav.findIndex(([key]) => key === route) : -1
+    previous.current = to
+    if (from < 0 || to < 0 || from === to || !content.current?.animate ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const motion = content.current.animate([
+      { transform: to > from ? 'translateX(12px)' : 'translateX(-12px)', opacity: 0.65 },
+      { transform: 'none', opacity: 1 },
+    ], { duration: 180, easing: 'cubic-bezier(.22,.72,.22,1)' })
+    return () => motion.cancel()
+  }, [route, ready, enabled])
+  return content
+}
 function App() {
   const [d, set] = use(null),
     [route, setRoute] = use(location.hash.slice(1) || 'home'),
@@ -496,6 +514,7 @@ function App() {
   const launched = useLaunch()
   const view = useViewFiles(!d || (!d.demo && !d.me) ? null : page)
   const visible = view.ready && d && (!d.viewRoute || d.viewRoute === route)
+  const tabContent = useTabMotion(route, launched && !!visible, !!(d?.demo || d?.me?.verified))
   React.useLayoutEffect(() => {
     if (!launched || !visible) return
     const remember = () => session.positions.set(route, window.scrollY)
@@ -675,7 +694,7 @@ function App() {
           연결이 끊겼어요. 다시 시도
         </button>
       )}
-      {!visible ? <ListSkeleton /> : <main key={route + (d.u || '')}>
+      {!visible ? <ListSkeleton /> : <main ref={tabContent} key={route + (d.u || '')}>
         {need ? (
           <Login />
         ) : (

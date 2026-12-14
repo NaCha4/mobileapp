@@ -27,6 +27,13 @@ const server = spawn(process.execPath, ['server.mjs'], {
     })
     await page.addInitScript(() => {
       let state
+      window.tabMoves = []
+      const animate = Element.prototype.animate
+      Element.prototype.animate = function (frames, options) {
+        const motion = animate.call(this, frames, options)
+        if (this.matches('main')) window.tabMoves.push([frames[0].transform, options.duration])
+        return motion
+      }
       window.reads = 0
       window.ericaWeb = {
         async request() {
@@ -57,10 +64,30 @@ const server = spawn(process.execPath, ['server.mjs'], {
     await page.getByRole('navigation').getByRole('button', { name: '반띵' }).click()
     await page.locator('.skeleton').waitFor()
     await page.waitForFunction(() => window.slid)
+    assert.deepEqual(await page.evaluate(() => window.tabMoves), [])
     await page.evaluate(() => window.resumeTab())
     const rows = page.locator('.row h3')
     await rows.first().waitFor()
     assert.ok(await page.evaluate(() => window.indicator === document.querySelector('.tab-indicator')))
+    const moves = () => page.evaluate(() => window.tabMoves)
+    const tab = async name => {
+      await page.getByRole('navigation').getByRole('button', { name }).click()
+      await page.getByRole('heading', { name: name === '대여' ? '물품 대여' : '음식 반띵' }).waitFor()
+      await page.getByRole('searchbox').waitFor()
+    }
+    assert.deepEqual(await moves(), [['translateX(12px)', 180]])
+    await tab('대여')
+    await tab('반띵')
+    await tab('반띵')
+    assert.deepEqual(await moves(), [
+      ['translateX(12px)', 180], ['translateX(12px)', 180], ['translateX(-12px)', 180],
+    ])
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await tab('대여')
+    await tab('반띵')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    assert.equal((await moves()).length, 3)
+    console.log('Tab motion after delayed data, direction, same tab and reduced motion OK')
     assert.equal(await rows.count(), 24)
     await page.locator('button').filter({ hasText: '더 보기' }).scrollIntoViewIfNeeded()
     await rows.nth(47).waitFor()
@@ -78,6 +105,7 @@ const server = spawn(process.execPath, ['server.mjs'], {
     assert.equal(await page.evaluate(() => window.reads), before)
     await page.evaluate(() => dispatchEvent(new Event('firebase-data')))
     await page.waitForFunction(n => window.reads > n, before)
+    assert.equal((await moves()).length, 3)
     assert.deepEqual(errors, [])
     console.log('On-demand JSX, retry, scrolling, search, cached views and live refresh OK')
   } finally {

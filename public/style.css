@@ -92,7 +92,8 @@ h2,
 h3 {
   word-break: keep-all;
 }
-h1 {
+h1,
+.bar .brand {
   font-size: 21px;
 }
 h2 {
@@ -179,15 +180,13 @@ main,
   width: 24px;
   height: 24px;
 }
-.brand {
-  font-size: 23px;
-  font-weight: 830;
-  letter-spacing: -0.07em;
-  gap: 6px;
-  color: var(--ink);
+.bar .brand {
+  min-height: 44px;
+  font-weight: 700;
+  gap: 7px;
 }
-.brand img {
-  width: 32px;
+.bar .brand img {
+  width: 24px;
 }
 .icon,
 .tile,
@@ -1383,7 +1382,8 @@ nav .chat-count {
     inset: 0;
     width: calc(100% - 400px);
   }
-  .bar h1 {
+  .bar h1,
+  .bar .brand {
     font-size: 19px;
   }
   .pager {
@@ -1567,6 +1567,9 @@ textarea,
 }
 .login-body .brand {
   font-size: 25px;
+  font-weight: 830;
+  letter-spacing: -0.07em;
+  color: var(--ink);
   gap: 10px;
 }
 .login-body .brand span {

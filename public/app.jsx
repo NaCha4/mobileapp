@@ -49,7 +49,7 @@ function Detail() {
     setJoining(true)
     const origin = location.hash
     try {
-      const ok = await run('join', {}, p.npc ? '' : food ? '파티에 참여했어요.' : '대여 의사를 전달했어요.')
+      const ok = await run('join', {}, food ? '파티에 참여했어요.' : '대여 의사를 전달했어요.')
       if (ok && location.hash === origin) chat(food ? '' : u)
     } finally {
       setJoining(false)
@@ -223,7 +223,7 @@ function Detail() {
             disabled={!open || joining}
             aria-busy={joining}
             onClick={() =>
-              guard(() => p.npc ? join() :
+              guard(() => p.npc ? chat(food ? '' : u) :
                 show({
                   title: food ? '반띵에 참여할까요?' : '대여를 제안할까요?',
                   text: p.title + ' · ' + money(p.price),

@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core'
 import { createRequire } from 'node:module'
 import { aiHandler } from './functions/ai.mjs'
 import { npcAction } from './functions/npc.mjs'
-import { acceptance, closingLine, greeting, nextSlot, npcIds, persona, farewell, rentalLine } from './functions/npc-catalog.mjs'
+import { acceptance, closingLine, nextSlot, npcIds, persona, farewell, rentalLine } from './functions/npc-catalog.mjs'
 
 assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080')
 assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099')
@@ -80,6 +80,9 @@ async function join(page,pid) {
   await button(page,'채팅하기').click()
   await page.getByLabel('메시지 입력').waitFor()
   assert.equal(await page.getByRole('dialog').count(),0)
+  await page.getByText('대화를 시작해 보세요').waitFor()
+  assert.equal(await page.locator('.bubble').count(),0)
+  assert.equal(await page.locator('.npc-typing').count(),0)
   assert.doesNotMatch(await page.locator('body').innerText(),/AI|모의|자동 응답/)
 }
 async function chat(page, text='이 조건으로 거래할게요.') {
@@ -125,7 +128,6 @@ try {
   assert.equal(posts.filter(p=>p.kind==='food').length,10)
   assert.equal(new Set(npcIds.map(closingLine)).size,20)
   assert.ok(npcIds.every(id=>closingLine(id)?.length))
-  assert.equal(new Set(npcIds.map(greeting)).size,20)
   assert.equal(new Set(npcIds.map(acceptance)).size,20)
   assert.ok(npcIds.every(id=>acceptance(id)?.length))
   assert.equal(new Set(npcIds.map(persona)).size,20)
@@ -145,7 +147,7 @@ try {
     }
   }
   assert.equal(catalog.size,60)
-  console.log('NPC greetings and 60 non-overlapping listings OK')
+  console.log('NPC voices and 60 non-overlapping listings OK')
   const food=posts[0], rent=posts[10]
   browser=await chromium.launch({headless:true, channel:'chrome'})
   const [a,b] = await Promise.all([member(1),member(2)])
@@ -153,7 +155,11 @@ try {
   assert.equal((await read(a)).posts.filter(p=>p.npc).length,20)
   await Promise.all([join(a,food.id),join(b,food.id)])
   const index = host => db.doc('npcBoard/'+host+'/private/rooms')
-  assert.deepEqual(new Set((await index(food.host).get()).get('owners')),new Set([ua,ub]))
+  assert.deepEqual((await index(food.host).get()).get('owners'),[])
+  assert.equal((await db.collection('npcTrades').get()).size,0)
+  await a.goto(origin+'/#chats')
+  await a.getByText('진행 중인 채팅이 없어요').waitFor()
+  await join(a,food.id)
   const publicBoard = JSON.stringify((await db.doc('npcBoard/'+food.host).get()).data())
   assert.ok(!publicBoard.includes(ua) && !publicBoard.includes(ub))
   assert.equal(calls.length,0)
@@ -168,8 +174,17 @@ try {
     for(const path of ['npcBoard/npc01','npcTrades/'+id,'npcBoard/npc01/private/rooms'])
       await denied(()=>writeBatch(db).set(doc(db,path),{stage:'done'}).commit())
   },bid)
-  await assert.rejects(npcAction(db,ua,task('accept',{pid:food.id,revision:1})),{status:409})
+  await assert.rejects(npcAction(db,ua,task('accept',{pid:food.id,revision:1})),{status:403})
   await Promise.all([chat(a,'ㅇㅋ 근데 학관 정문 말고 후문도 ㄱㄴ?'),chat(b)])
+  assert.deepEqual(new Set((await index(food.host).get()).get('owners')),new Set([ua,ub]))
+  assert.ok(calls.every(c=>JSON.parse(c.input).history.length===0))
+  const firstRoom=(await db.doc('npcTrades/'+food.id+'_'+ua).get()).data()
+  assert.deepEqual(firstRoom.history.map(m=>m.from),[ua,food.host])
+  assert.equal(await a.getByLabel('첫 메시지 예시').count(),0)
+  await a.reload()
+  await a.getByText('후문도 돼ㅋㅋ',{exact:true}).waitFor()
+  assert.equal(await a.locator('.bubble').count(),2)
+  console.log('No join on open, user-first chat and reload OK')
   await button(a,'거래 조건').click()
   await a.locator('.npc-progress').getByText(/학생회관 후문/).waitFor()
   await button(a,'접기').click()
@@ -255,6 +270,10 @@ try {
   assert.equal(lost.length,2)
   for (const room of lost) {
     assert.equal(room.post.stage,'cancel')
+    if (room.owner==='third') {
+      assert.equal(room.history.length,0)
+      continue
+    }
     assert.equal(room.history.filter(m=>m.text===closingLine('npc03')).length,1)
     assert.ok(room.history.at(-1).translation)
     assert.ok(!room.post.suggestion)
@@ -265,7 +284,7 @@ try {
     await npcAction(db,ua,task(action,{pid:again,revision,...(action==='chat'?{text:'거래할게요'}:{})}),async()=>({text:'좋아요',ready:true}))
   assert.equal((await db.doc('npcBoard/npc03').get()).get('round'),3)
   assert.equal((await board()).length,20)
-  console.log('NPC repeat listing and multiple private closing replies OK')
+  console.log('NPC repeat listing, no unsolicited close and private replies OK')
 } finally {
   await browser?.close()
   server.kill()

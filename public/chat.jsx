@@ -184,7 +184,7 @@ function Chat({ chat }) {
   return (
     <div className="narrow stack conversation">
       <ChatDeal chat={chat} sending={sending} />
-      {!list.length && <Empty title="대화를 시작해 보세요" icon="MessageCircle" />}
+      {!list.length && !outgoing && !chat.closed && <Empty title="대화를 시작해 보세요" icon="MessageCircle" />}
       {list.map((m) => m.event ? (
         <p className="chat-event" key={m.id}>{chatText(m, p, users)}</p>
       ) : (
@@ -197,9 +197,9 @@ function Chat({ chat }) {
       ))}
       {outgoing && <><div className="bubble mine"><p>{outgoing}</p></div>
         <small role="status" className="npc-typing">{p.npcName}님이 입력 중…</small></>}
-      {p.npc && !blocked && !chat.closed && !text && !sending && p.stage === 'open' && !p.suggestion &&
+      {p.npc && !blocked && !chat.closed && !text && !sending && !list.length && p.stage === 'open' &&
         <div className="trade-places" role="group" aria-label="첫 메시지 예시">
-          {['이 조건으로 거래하고 싶어요.', starters[1]].map(line =>
+          {(p.kind === 'food' ? ['아직 같이 시킬 분 구하세요?', starters[1]] : ['아직 필요하세요? 제가 빌려드릴 수 있어요!', starters[1]]).map(line =>
             <button key={line} onClick={() => { set(line); composer.current.focus() }}>{line}</button>)}
         </div>}
       {!p.npc && !blocked && !chat.closed && !text && !list.some(m => !m.event) && !(p.kind === 'food' && p.host === u) &&

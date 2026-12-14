@@ -558,13 +558,16 @@ function App() {
       </div>
     )
   const chats = d.chats || []
-  const chat = chats.find((c) => c.pid === pid && c.room === (room || ''))
   const unreadChats = chats.reduce((total, c) => total + c.unread, 0)
   const p = d.posts.find((x) => x.id === pid),
     accountPage = ['profile', 'reviews', 'listings', 'settings', 'account', 'banks', 'blocked', 'reports', 'admin'].includes(page),
     activeTab = nav.findIndex(([key]) => key === (accountPage ? 'activity' : page)),
     main = activeTab >= 0 && !accountPage && !(page === 'chats' && pid),
     unread = d.alerts.some((a) => a.at > d.me?.seen) && badgeEnabled(d.u)
+  const composer = page === 'chat' && d.me?.verified && p?.npc && p.stage === 'open' && left(p) > 0 &&
+    (room || '') === (p.kind === 'food' ? '' : d.u)
+  const chat = chats.find(c => c.pid === pid && c.room === (room || '')) ||
+    (composer && { id:pid + ':' + (room || ''), pid, room:room || '', seen:0, unread:0, closed:false })
   const guard = (fn) => d.me?.verified ? fn() : go('login')
   const run = (action, b = {}, m) => act(action, { pid, revision: p?.revision, ...b }, m)
   const create = () => guard(() => (page === 'home' ? show('create') : go('new/' + page)))

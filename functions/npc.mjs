@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { FieldValue } from 'firebase-admin/firestore'
-import { nextSlot, npcIds, persona, greeting, acceptance, closingLine, rentalLine, farewell } from './npc-catalog.mjs'
+import { nextSlot, npcIds, persona, acceptance, closingLine, rentalLine, farewell } from './npc-catalog.mjs'
 
 const check = (ok, status = 400) => {
   if (!ok) throw Object.assign(new Error('Invalid NPC action'), { status })
@@ -135,6 +135,13 @@ export async function npcAction(db, uid, body, respond) {
     return { ok: true }
   }
   const { pid, action } = body
+  // A new chat is just a local composer until the member sends a message.
+  // Reuse the normal join transaction (including its block and quota checks).
+  if (action === 'chat' && body.revision === 0) {
+    const { deal } = await npcAction(db, uid, { task:'npc', action:'join', pid, revision:0 })
+    check(deal.post.revision === 1 && !deal.history.length,409)
+    body = { ...body, revision:deal.post.revision }
+  }
   const host = pid.slice(0,5)
   const trades = db.collection('npcTrades')
   const ref = trades.doc(pid + '_' + uid)
@@ -176,7 +183,6 @@ export async function npcAction(db, uid, body, respond) {
       post.revision++
       if (post.kind === 'rent') post.offers.push(uid)
       const deal = { pid, owner: uid, post, history: [], seen: 0 }
-      add(deal,host,greeting(host),host === 'npc03' ? {translation:'안녕하세요! 같이 주문하실래요?'} : {})
       tx.create(ref,deal)
       tx.set(limit,{ recent: [...recent, now] })
       tx.update(slotRef,{ inquiries: (slot.inquiries || 0) + 1 })
@@ -201,15 +207,20 @@ export async function npcAction(db, uid, body, respond) {
         check(owners.size === slot.inquiries, 409)
         owners.delete(uid)
         const refs = [...owners].map(owner => trades.doc(pid + '_' + owner))
-        const others = refs.length ? await tx.getAll(...refs, {fieldMask:['owner','lastAt']}) : []
+        const others = refs.length ? await tx.getAll(...refs, {fieldMask:['owner','lastAt','post.talked']}) : []
         for (const doc of others) {
           check(doc.exists && doc.id === pid + '_' + doc.get('owner'), 409)
+          const closed = { 'post.stage':'cancel', 'post.lost':true, 'post.revision':FieldValue.increment(1),
+            'post.suggestion':FieldValue.delete() }
+          if (!doc.get('post.talked')) {
+            tx.update(doc.ref,closed)
+            continue
+          }
           const room = slot.post.kind === 'rent' ? doc.get('owner') : ''
           const lastAt = Math.max(Date.now(), (doc.get('lastAt') || 0) + 1)
           const closing = message(pid,host,host,room,closingLine(host),lastAt,
             host === 'npc03' ? { translation:'앗 죄송해요, 방금 같이 주문할 분 구했어요!' } : {})
-          tx.update(doc.ref,{ 'post.stage':'cancel', 'post.lost':true, 'post.revision':FieldValue.increment(1),
-            'post.suggestion':FieldValue.delete(), history:FieldValue.arrayUnion(closing), lastAt })
+          tx.update(doc.ref,{ ...closed, history:FieldValue.arrayUnion(closing), lastAt })
         }
         replaceSlot(tx,slotRef,Date.now(),slot)
       }

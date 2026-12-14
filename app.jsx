@@ -928,145 +928,200 @@ function Chat() {
     </div>
   )
 }
-function EmailLogin() {
-  const { act, link, loginError } = useApp()
-  const [email, set] = use(''),
-    [sent, save] = use(false),
-    [busy, wait] = use(false)
-  async function send(e) {
-    e.preventDefault()
-    wait(true)
-    const ok = await act(link ? 'login' : 'code', { email })
-    if (ok) {
-      if (link) go('profile')
-      else save(true)
+// Show Korean syllables in the same order as typing their initial, vowel and final.
+function LoginTitle({ text, delay }) {
+  const [shown, display] = use('')
+  effect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      display(text)
+      return
     }
-    wait(false)
-  }
+    const frames = []
+    let prefix = ''
+    for (const char of text) {
+      const offset = char.charCodeAt(0) - 0xac00
+      if (offset >= 0 && offset <= 0xd7a3 - 0xac00) {
+        frames.push(prefix + 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[Math.floor(offset / 588)])
+        if (offset % 28) frames.push(prefix + String.fromCharCode(0xac00 + offset - offset % 28))
+      }
+      prefix += char
+      frames.push(prefix)
+    }
+    let index = 0
+    function type() {
+      display(frames[index++])
+      if (index < frames.length) timer = setTimeout(type, 26)
+    }
+    let timer = setTimeout(type, delay)
+    return () => clearTimeout(timer)
+  }, [text, delay])
   return (
-    <form className="narrow stack" onSubmit={send}>
-      <h2>{link ? '이메일 주소 확인' : sent ? '메일함을 확인해 주세요' : '한양대 이메일로 시작해요'}</h2>
-      <p>
-        {link
-          ? '로그인 링크를 요청했던 학교 이메일을 입력해 주세요.'
-          : sent
-            ? '이 기기에서 메일 속 로그인 링크를 열어 인증을 완료하세요.'
-            : '학교 메일로 로그인 링크를 보내요. 처음 가입하면 ERICA 소속 확인을 거쳐 거래할 수 있어요.'}
-      </p>
-      {loginError && <p className="red">{loginError}</p>}
-      <Field
-        type="email"
-        autoComplete="email"
-        placeholder="id@hanyang.ac.kr"
-        label="학교 이메일"
-        value={email}
-        onChange={(e) => {
-          set(e.target.value)
-          save(false)
-        }}
-      />
-      <Btn type="submit" disabled={busy}>
-        {busy ? '처리 중…' : link ? '인증 완료' : sent ? '링크 다시 받기' : '로그인 링크 받기'}
-      </Btn>
-      {link && <a href="./">처음부터 다시 인증하기</a>}
-    </form>
+    <h1 className="login-title" aria-label={text} aria-live="polite">
+      <span aria-hidden="true">{shown}</span>
+      <span aria-hidden="true" className={'login-caret' + (shown === text ? ' done' : '')} />
+    </h1>
   )
 }
+
 function Login() {
-  const { otp } = useApp()
-  return window.ericaWeb && !otp ? <EmailLogin /> : <CodeLogin />
-}
-function CodeLogin() {
-  const { demo, act, say, otp } = useApp(),
-    [email, set] = use(''),
-    [code, change] = use(''),
+  const { demo, act, say, otp, link, loginError, loginNotice, clearNotice } = useApp()
+  const [email, setEmail] = use(''),
+    [code, setCode] = use(''),
     [sent, save] = use(null),
     [busy, wait] = use(false),
     [seconds, countdown] = use(0)
+  const form = ref(null), notice = ref(null)
+  const web = Boolean(window.ericaWeb)
+  const emailLink = web && !otp
+  const verifying = !emailLink && Boolean(sent)
+  const expired = verifying && seconds === 0
+  const cooldown = Math.max(0, seconds - 150)
+  const title = verifying ? '인증번호를 입력해 주세요'
+    : link ? '이메일 주소를 확인해 주세요'
+    : sent ? '메일함을 확인해 주세요'
+    : '학교 이메일을 입력해 주세요'
+  const ready = email.trim() && (!verifying || code.length === 6 || expired)
+  const action = link ? '인증 완료'
+    : emailLink ? (sent ? '링크 다시 받기' : '로그인 링크 받기')
+    : expired ? '인증 코드 다시 받기'
+    : verifying ? '인증하기' : '인증 코드 받기'
+
   effect(() => {
-    if (!sent || !otp) return
+    const viewport = window.visualViewport
+    if (!web || !viewport) return
+    const fit = () => {
+      if (viewport.scale === 1) form.current.style.height = viewport.height + 'px'
+    }
+    fit()
+    viewport.addEventListener('resize', fit)
+    return () => viewport.removeEventListener('resize', fit)
+  }, [web])
+
+  effect(() => {
+    if (loginNotice || loginError) notice.current?.scrollIntoView({ block: 'nearest' })
+  }, [loginNotice, loginError])
+
+  effect(() => {
+    if (!verifying) return
     const tick = () => countdown(Math.max(0, Math.ceil((sent.deadline - Date.now()) / 1000)))
-    tick()
     const timer = setInterval(tick, 1000)
     return () => clearInterval(timer)
-  }, [sent, otp])
+  }, [sent, verifying])
+
   async function send() {
+    if (busy) return
+    clearNotice?.()
     wait(true)
-    const r = await act('code', { email })
+    const result = await act('code', { email })
     wait(false)
-    if (r) {
-      save({ ...r, deadline: Date.now() + (r.remaining ?? 180000) })
-      change('')
-      say(demo ? '데모용 코드를 만들었어요.' : '인증 메일을 보냈어요.')
-    }
+    if (!result) return
+    const remaining = result.remaining ?? 180000
+    countdown(Math.ceil(remaining / 1000))
+    save({ ...result, deadline: Date.now() + remaining })
+    setCode('')
+    if (!web) say(demo ? '데모용 코드를 만들었어요.' : '인증 메일을 보냈어요.')
   }
+  async function submit(e) {
+    e.preventDefault()
+    if (busy || !ready) return
+    if (!link && (!verifying || expired)) return send()
+    clearNotice?.()
+    wait(true)
+    if (await act('login', link ? { email } : { email, code, id: sent.id })) go('profile')
+    wait(false)
+  }
+
   return (
-    <form
-      className="narrow stack"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        if (busy) return
-        if (!sent) await send()
-        else {
-          wait(true)
-          if (await act('login', { email, code, id: sent.id })) go('profile')
-          wait(false)
-        }
-      }}
-    >
-      <h2>{sent ? '인증 코드를 입력해 주세요' : '한양대 이메일로 시작해요'}</h2>
-      <p>
-        {sent
-          ? '학교 메일로 받은 숫자 6자리를 입력하세요. 다시 받으면 이전 코드는 만료돼요.'
-          : '처음이면 회원가입, 이미 가입했다면 로그인돼요. 거래는 ERICA 소속 확인 후 가능해요.'}
-      </p>
-      <Field
-        type="email"
-        autoComplete="email"
-        disabled={busy}
-        placeholder="id@hanyang.ac.kr"
-        label="학교 이메일"
-        value={email}
-        onChange={(e) => {
-          set(e.target.value)
-          save(null)
-        }}
-      />
-      {sent && (
-        <>
-          <Field
-            key={sent.id}
-            label={otp ? '인증 코드 · ' + (seconds
-              ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
-              : '만료됨') : '인증 코드 6자리 · 3분 내 입력'}
-            autoFocus
-            autoComplete="one-time-code"
-            inputMode="numeric"
-            pattern="[0-9]{6}"
-            placeholder="숫자 6자리"
-            disabled={busy}
-            value={code}
-            onChange={(e) => change(e.target.value.replace(/\D/g, '').slice(0, 6))}
+    <form ref={form} className={web ? 'login-form' : 'narrow stack'} onSubmit={submit}>
+      <div className={web ? 'login-body' : 'stack'}>
+        {web ? (
+          <>
+            <div className="brand"><img src="./mark.svg" alt="" />에리카쉐어</div>
+            <LoginTitle key={title} text={title} delay={sent ? 80 : 300} />
+          </>
+        ) : <h2>{title}</h2>}
+        <label className="login-field">
+          <input
+            type="email"
+            placeholder="id@hanyang.ac.kr"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint={link ? 'go' : 'next'}
+            required
+            readOnly={busy}
+            value={email}
+            onChange={(e) => {
+              clearNotice?.()
+              setEmail(e.target.value)
+              save(null)
+              setCode('')
+            }}
           />
-          {sent.hint && <p>데모 코드 {sent.hint}</p>}
-          <button type="button" className="blue" onClick={send} disabled={busy || (otp && seconds > 150)}>
-            {otp && seconds > 150 ? (seconds - 150) + '초 후 다시 받기' : '코드 재발급'}
-          </button>
-        </>
-      )}
-      <Btn type="submit" disabled={busy || Boolean(sent && (code.length !== 6 || (otp && !seconds)))}>
-        {busy ? '처리 중…' : sent ? '인증하기' : '인증 코드 받기'}
-      </Btn>
-      {demo && (
-        <Btn
-          kind="sub"
-          onClick={async () => {
-            if (await act('demo', { user: '1' })) go('home')
-          }}
-        >
-          데모로 둘러보기
+          <span>한양대 이메일</span>
+        </label>
+        {verifying && (
+          <div className="login-code" key={sent.id || sent.deadline}>
+            <label className="login-field">
+              <input
+                autoFocus
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                enterKeyHint="go"
+                pattern="[0-9]{6}"
+                placeholder="숫자 6자리"
+                required={!expired}
+                disabled={expired}
+                readOnly={busy}
+                value={code}
+                onChange={(e) => {
+                  clearNotice?.()
+                  setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                }}
+              />
+              <span>인증번호</span>
+              <time role="timer" aria-label="남은 시간">
+                {expired ? '만료' : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')}
+              </time>
+            </label>
+            {sent.hint && <p>데모 코드 {sent.hint}</p>}
+            {expired ? (
+              <p className="login-help" role="status">인증 시간이 지났어요. 새 코드를 받아 주세요.</p>
+            ) : (
+              <div className="login-resend">
+                <span>메일이 오지 않았나요?</span>
+                <button type="button" onClick={send} disabled={busy || cooldown > 0}>
+                  {cooldown ? cooldown + '초 후 다시 받기' : '다시 받기'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {emailLink && (
+          <p className="login-help">
+            {link ? '로그인 링크를 요청했던 학교 이메일을 입력해 주세요.'
+              : sent ? '메일 속 로그인 링크를 열어 인증을 완료하세요.'
+              : '학교 메일로 로그인 링크를 보내요.'}
+          </p>
+        )}
+        {(loginNotice || loginError) && (
+          <p className="login-error" ref={notice} role="alert">{loginNotice || loginError}</p>
+        )}
+        {link && <a href="./">처음부터 다시 인증하기</a>}
+      </div>
+      <div className={web ? 'login-actions' : 'stack'}>
+        {web && !sent && !link && <p>처음 인증하면 자동으로 가입돼요.</p>}
+        <Btn type="submit" disabled={busy || !ready}>
+          {busy ? (verifying && !expired || link ? '확인 중…' : '보내는 중…') : action}
         </Btn>
-      )}
+        {demo && (
+          <Btn kind="sub" onClick={async () => {
+            if (await act('demo', { user: '1' })) go('home')
+          }}>
+            데모로 둘러보기
+          </Btn>
+        )}
+      </div>
     </form>
   )
 }

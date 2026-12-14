@@ -273,21 +273,9 @@ function App() {
       !d.me)
   if (need && window.ericaWeb)
     return (
-      <ctx.Provider value={{ ...d, act, say }}>
+      <ctx.Provider value={{ ...d, act, say, loginNotice: toast, clearNotice: () => msg('') }}>
         <main className="access">
-          <div className="brand">
-            <img src="./mark.svg" alt="" />
-            에리카쉐어
-          </div>
-          <div className="access-art">
-            <img src="./pals.svg" alt="" />
-          </div>
           <Login />
-          {toast && (
-            <div className="toast" role="status">
-              {toast}
-            </div>
-          )}
         </main>
       </ctx.Provider>
     )

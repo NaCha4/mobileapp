@@ -305,51 +305,64 @@ main {
   gap: 20px;
 }
 .banner {
-  background: #e9e0ff;
+  background: #ac0508;
   position: relative;
   isolation: isolate;
   overflow: hidden;
   border-radius: 21px;
   flex: 1;
-  height: clamp(150px, 42vw, 206px);
+  height: clamp(150px, 42vw, 312px);
   text-align: left;
   padding-left: 6.3%;
-  color: #321b69;
+  color: white;
 }
 .banner strong {
   display: block;
-  font-size: clamp(21px, 6.3vw, 32px);
-  line-height: 1.2;
+  font-size: clamp(22px, 6.7vw, 42px);
+  line-height: 1.12;
   letter-spacing: -0.052em;
-  font-weight: 810;
+  font-weight: 850;
+}
+.banner em {
+  font-style: normal;
+  color: #ffe580;
 }
 .banner img {
   position: absolute;
-  right: 1%;
-  width: 54%;
-  height: 98%;
-  top: 1%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 35% 40%;
   z-index: -1;
 }
 .banner span {
-  font-size: 14px;
-  font-weight: 670;
+  width: fit-content;
+  padding: 7px 12px;
+  border-radius: 24px;
+  font-size: clamp(12px, 3.2vw, 15px);
+  font-weight: 720;
   gap: 5px;
-  margin-top: 17px;
-  color: #5d2aba;
+  margin-top: clamp(12px, 3.7vw, 22px);
+  background: white;
+  color: #a6090b;
 }
 .b1 {
-  background: #ffedb7;
-  color: #51360d;
+  background: #d6c8fa;
+  color: #211440;
+}
+.b1 em {
+  color: #5923b8;
 }
 .b1 span {
-  color: #704807;
+  background: #34205e;
+  color: white;
 }
 .pager {
   position: absolute;
   right: 12px;
   bottom: 10px;
-  background: #1c274fa8;
+  background: #171028bf;
   border-radius: 20px;
   color: #fff;
   font-size: 11px;
@@ -1521,8 +1534,8 @@ nav .chat-count {
   .count {
     font-size: 12px;
   }
-  .banner strong {
-    font-size: 20px;
+  .banner span {
+    padding: 6px 10px;
   }
   .clock {
     left: 6px;
@@ -1533,12 +1546,6 @@ nav .chat-count {
 @media (min-width: 570px) {
   .food {
     flex-basis: 31%;
-  }
-  .banner img {
-    max-width: 315px;
-  }
-  .banner {
-    height: 213px;
   }
 }
 @media (min-width: 800px) {
@@ -1563,14 +1570,15 @@ nav .chat-count {
     display: none;
   }
   .banner {
-    padding-left: 3.6%;
+    padding-left: 3.2%;
     height: clamp(172px, 18vw, 218px);
   }
   .banner strong {
-    font-size: clamp(23px, 2.6vw, 32px);
+    font-size: clamp(26px, 3vw, 37px);
   }
   .banner span {
-    font-size: 16px;
+    font-size: clamp(13px, 1.35vw, 15px);
+    margin-top: 1.15em;
   }
   .rail {
     gap: 20px;
@@ -1978,22 +1986,11 @@ textarea,
   background: #e6edfc;
   color: #161c29;
 }
-[data-theme='dark'] .banner {
-  background: #322552;
-  color: #e2ebff;
-}
-[data-theme='dark'] .banner span {
-  color: #d4c2ff;
-}
-[data-theme='dark'] .b1,
 [data-theme='dark'] .Calculator,
 [data-theme='dark'] .Utensils,
 [data-theme='dark'] .warning {
   background: #43331e;
   color: #ffdfa5;
-}
-[data-theme='dark'] .b1 span {
-  color: #ffcd7d;
 }
 [data-theme='dark'] .BatteryCharging {
   background: #183c32;

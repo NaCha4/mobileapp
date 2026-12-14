@@ -34,6 +34,11 @@ const server = spawn(process.execPath, ['server.mjs'], {
     const shot = async (n) => page.screenshot({ path: '.tools/' + n + '.png' })
     await shot('home')
     const banners = page.locator('.banners')
+    const photos = await banners.locator('img').evaluateAll(async images => {
+      await Promise.all(images.map(image => image.decode()))
+      return images.map(image => new URL(image.src).pathname)
+    })
+    require('node:assert/strict').deepEqual(photos, ['/photos/share-pizza.jpg', '/photos/campus-rental.jpg'])
     await banners.locator('.b1.current').waitFor({ timeout: 8000 })
     require('node:assert/strict').equal(await banners.locator('.pager button').count(), 1)
     await banners.getByRole('button', { name: '다음 배너' }).click()

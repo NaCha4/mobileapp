@@ -1,6 +1,6 @@
 const promotions = [
-  { kind: 'food', image: './pals.svg', title: '오늘 배달비,', subtitle: '같이 아껴요!', link: '반띵 파티 찾기' },
-  { kind: 'rent', image: './gear.svg', title: '잠깐 쓸 물건,', subtitle: '학교에서 빌려요', link: '대여 요청 보기' },
+  { kind: 'food', image: './photos/share-pizza.jpg', title: '배달비도', subtitle: '반띵할래요?', link: '반띵 파티 찾기' },
+  { kind: 'rent', image: './photos/campus-rental.jpg', title: '잠깐 쓸 땐', subtitle: '빌려 써요!', link: '대여 요청 보기' },
 ]
 function HomeBanners() {
   const [slide, setSlide] = use(0),
@@ -55,8 +55,8 @@ function HomeBanners() {
           className={'banner b' + i + (i === slide ? ' current' : '')}
           onClick={() => go(kind)}
         >
-          <img src={image} alt="" />
-          <strong>{title}<br />{subtitle}</strong>
+          <img src={image} alt="" draggable={false} />
+          <strong>{title}<br /><em>{subtitle}</em></strong>
           <span className="flex">{link}<I n="ArrowRight" s={16} /></span>
         </button>
       ))}

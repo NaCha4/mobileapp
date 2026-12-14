@@ -127,6 +127,105 @@ function Field({ label, ...props }) {
     </label>
   )
 }
+function Dropdown({ label, options, value, onChange, name, compact = false }) {
+  const id = React.useId()
+  const trigger = ref(), menu = ref()
+  const [active, highlight] = use(null)
+  const open = active !== null
+  const selected = Math.max(0, options.findIndex(([key]) => key === value))
+  const close = () => highlight(null)
+  function choose(index) {
+    onChange(options[index][0])
+    close()
+    trigger.current.focus({ preventScroll: true })
+  }
+
+  // Keep the popup inside the visible viewport, including in the review dialog.
+  React.useLayoutEffect(() => {
+    if (!open) return
+    const button = trigger.current, list = menu.current
+    const viewport = window.visualViewport
+    function position() {
+      const box = button.getBoundingClientRect()
+      const top = viewport?.offsetTop || 0
+      const bottom = top + (viewport?.height || innerHeight)
+      if (box.bottom < top || box.top > bottom) return close()
+      const above = box.top - top - 16, below = bottom - box.bottom - 16
+      const up = below < Math.min(list.scrollHeight + 2, 292) && above > below
+      const width = Math.max(box.width, compact ? 164 : 0)
+      list.style.width = width + 'px'
+      list.style.left = (compact ? box.right - width : box.left) + 'px'
+      list.style.maxHeight = Math.min(292, up ? above : below) + 'px'
+      list.style.top = (up ? box.top - 6 - list.offsetHeight : box.bottom + 6) + 'px'
+    }
+    function outside(e) {
+      if (!button.contains(e.target) && !list.contains(e.target)) close()
+    }
+    position()
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('focusin', outside)
+    window.addEventListener('scroll', position, true)
+    window.addEventListener('resize', position)
+    viewport?.addEventListener('resize', position)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('focusin', outside)
+      window.removeEventListener('scroll', position, true)
+      window.removeEventListener('resize', position)
+      viewport?.removeEventListener('resize', position)
+    }
+  }, [open, compact])
+  React.useLayoutEffect(() => {
+    if (open) menu.current.children[active].scrollIntoView({ block: 'nearest' })
+  }, [active])
+
+  function keyDown(e) {
+    const last = options.length - 1
+    if (e.key === 'Tab') return close()
+    if (e.key === 'Escape' && open) close()
+    else if (e.key === 'Enter' || e.key === ' ') open ? choose(active) : highlight(selected)
+    else if (e.key === 'Home') highlight(0)
+    else if (e.key === 'End') highlight(last)
+    else if (e.key === 'ArrowDown') highlight(open ? Math.min(active + 1, last) : selected)
+    else if (e.key === 'ArrowUp') highlight(open ? Math.max(active - 1, 0) : selected)
+    else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  return (
+    <div className={'dropdown' + (compact ? ' compact' : '')}>
+      {!compact && <label htmlFor={id}>{label}</label>}
+      {name && <input type="hidden" name={name} value={value} />}
+      <button
+        type="button" id={id} ref={trigger} role="combobox" className="dropdown-trigger"
+        aria-label={label} aria-expanded={open} aria-haspopup="listbox"
+        aria-controls={open ? id + '-list' : undefined}
+        aria-activedescendant={open ? id + '-' + active : undefined}
+        onKeyDown={keyDown}
+        onClick={() => {
+          trigger.current.focus({ preventScroll: true })
+          open ? close() : highlight(selected)
+        }}
+      >
+        {compact && <I n="ArrowUpDown" s={15} />}
+        {options[selected][1]}
+        <I n="ChevronDown" s={compact ? 16 : 19} />
+      </button>
+      {open && (
+        <div className="dropdown-menu" id={id + '-list'} role="listbox" aria-label={label}
+          ref={menu} onMouseDown={(e) => e.preventDefault()}>
+          {options.map(([key, text], i) => (
+            <div key={key} role="option" id={id + '-' + i} aria-selected={i === selected}
+              className={i === active ? 'highlighted' : ''} onClick={() => choose(i)}>
+              {text}
+              {i === selected && <I n="Check" s={18} />}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 function Section({ title, link, children }) {
   return (
     <section>

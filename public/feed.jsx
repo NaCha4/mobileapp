@@ -237,11 +237,10 @@ function Browse() {
           <input type="checkbox" checked={only} onChange={() => toggle(!only)} />
           모집 중만
         </label>
-        <select aria-label="정렬" value={sort} onChange={(e) => setS(e.target.value)}>
-          <option value="new">최신순</option>
-          <option value="time">마감순</option>
-          <option value="price">낮은 가격순</option>
-        </select>
+        <Dropdown
+          compact label="정렬" value={sort} onChange={setS}
+          options={[['new', '최신순'], ['time', '마감순'], ['price', '낮은 가격순']]}
+        />
       </div>
       <div className="rows">
         {list.map((x) => (

@@ -420,6 +420,7 @@ function Sheet({ type: t }) {
     dialog = ref(),
     [image, set] = use(''),
     [avatar, setAvatar] = use(),
+    [stars, setStars] = use(5),
     [readingPhoto, setReadingPhoto] = use(false)
   effect(() => {
     dialog.current.showModal()
@@ -516,16 +517,10 @@ function Sheet({ type: t }) {
             )}
             {t.action === 'review' && (
               <>
-                <label>
-                  매너 점수
-                  <select name="stars">
-                    {[5, 4, 3, 2, 1].map((x) => (
-                      <option key={x} value={x}>
-                        {x}점
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Dropdown
+                  label="매너 점수" name="stars" value={stars} onChange={setStars}
+                  options={[5, 4, 3, 2, 1].map((x) => [x, x + '점'])}
+                />
                 <Field name="text" label="후기" maxLength={160} />
               </>
             )}
@@ -812,14 +807,10 @@ function Editor() {
           {input('title', '제목', 'text', {
             placeholder: food ? '함께 주문할 음식은 무엇인가요?' : '어떤 물건이 필요하세요?',
           })}
-          <label>
-            카테고리
-            <select value={v.category} onChange={(e) => change({ category: e.target.value })}>
-              {cats[kind].map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
+          <Dropdown
+            label="카테고리" value={v.category} onChange={(category) => change({ category })}
+            options={cats[kind].map((c) => [c, c])}
+          />
           {input('items', food ? '메뉴와 수량' : '물품과 구성품', 'text', { maxLength: 250 })}
           {food ? (
             <>

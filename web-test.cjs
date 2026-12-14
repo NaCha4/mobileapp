@@ -129,9 +129,16 @@ let otpServer, app
         await page.getByPlaceholder('id@hanyang.ac.kr').fill(email)
         await page.getByRole('button', { name: '인증 완료' }).click()
       }
-      await page.waitForSelector('.panel, input[maxlength="12"]')
+      await page.waitForSelector('.banners, input[maxlength="12"]')
       const request = async (body) => page.evaluate((b) => window.ericaWeb.request(b), body)
       const state = await request()
+      if (state.me.verified) {
+        assert.equal(new URL(page.url()).hash, '#home', 'Verified users should land on home')
+        await page.locator('.banners').waitFor()
+      } else {
+        await page.getByText(/운영자 소속 확인 대기/).waitFor()
+        assert.equal(await page.locator('.banners').count(), 0)
+      }
       console.log('signed in', state.admin, state.me?.verified)
       return { page, request, u: state.u }
     }
@@ -145,8 +152,39 @@ let otpServer, app
     assert.equal(a.u, existing.u)
     assert.ok((await a.request()).admin)
     assert.equal((await b.request()).me.verified, false)
-    await a.request({ action: 'verifyCampus', target: b.u, allow: true })
+    const clickAccount = (name) => a.page.getByRole('button', { name, exact: true }).click()
+    const heading = (name) => a.page.getByRole('heading', { name, exact: true }).waitFor()
+    await clickAccount('내 활동')
+    await clickAccount('프로필 설정')
+    await heading('내 프로필')
+    await a.page.getByLabel('닉네임').fill('테스트운영자')
+    await clickAccount('저장')
+    await heading('테스트운영자님')
+    await clickAccount('내 신고 내역')
+    await heading('신고 내역')
+    await clickAccount('뒤로')
+    await heading('내 프로필')
+    await clickAccount('운영 관리')
+    await heading('ERICA 소속 확인 대기')
+    await a.page.getByRole('button', { name: /확인 후 승인/ }).filter({
+      hasText: 'guest' + seed,
+    }).click()
     await b.page.waitForFunction(async () => (await window.ericaWeb.request()).me?.verified)
+    await b.page.locator('.banners').waitFor()
+    await clickAccount('뒤로')
+    await heading('내 프로필')
+    await clickAccount('뒤로')
+    await heading('내 활동')
+    await clickAccount('프로필 설정')
+    await clickAccount('홈')
+    await a.page.locator('.banners').waitFor()
+    // A session opened by the previous release has no reliable in-app history.
+    await a.page.evaluate(() => history.replaceState({ depth: true }, '', '#profile'))
+    await a.page.reload()
+    await heading('내 프로필')
+    await clickAccount('뒤로')
+    await a.page.locator('.banners').waitFor()
+    console.log('Home, profile, reports, admin, approval and back navigation OK')
     const base = {
       title: '시험용 음식',
       body: '시연',

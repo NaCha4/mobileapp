@@ -1027,7 +1027,8 @@ function Login() {
     if (!link && (!verifying || expired)) return send()
     clearNotice?.()
     wait(true)
-    if (await act('login', link ? { email } : { email, code, id: sent.id })) go('profile')
+    const result = await act('login', link ? { email } : { email, code, id: sent.id })
+    if (result?.me && !web) go('home')
     wait(false)
   }
 
@@ -1136,9 +1137,13 @@ function Profile() {
       </p>
       <Field label="닉네임" maxLength={12} value={name} onChange={(e) => set(e.target.value)} />
       <Btn onClick={() => act('name', { name }, '저장했어요.')}>저장</Btn>
-      <Btn kind="sub" onClick={() => go('reports')}>
-        내 신고 내역
-      </Btn>
+      {me.verified ? (
+        <Btn kind="sub" onClick={() => go('reports')}>
+          내 신고 내역
+        </Btn>
+      ) : (
+        <p className="muted">이메일 인증이 끝났어요. 운영자가 ERICA 소속을 확인하면 서비스를 이용할 수 있어요.</p>
+      )}
       {admin && (
         <Btn kind="sub" onClick={() => go('admin')}>
           운영 관리

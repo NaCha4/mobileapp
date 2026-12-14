@@ -147,7 +147,8 @@ async function finish(email, url = location.href) {
   await signInWithEmailLink(auth, address(email), url)
   localStorage.removeItem(mailKey)
   loginError = ''
-  history.replaceState(null, '', location.pathname + '#profile')
+  // Strip the sign-in URL without adding a login entry to the back stack.
+  history.replaceState(null, '', location.pathname + '#home')
   window.dispatchEvent(new Event('hashchange'))
 }
 const ready = (async () => {

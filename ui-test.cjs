@@ -127,13 +127,39 @@ const server = spawn(process.execPath, ['server.mjs'], {
     })
     require('fs').writeFileSync('.tools/receipt.png', Buffer.from(receipt, 'base64'))
     await page.locator('input[type=file]').setInputFiles('.tools/receipt.png')
-    await page.waitForFunction(
-      () =>
-        document.querySelector('.scan') && !document.querySelector('.scan').innerText.includes('읽고'),
-      null,
-      { timeout: 18000 },
-    )
-    console.log(await page.locator('.scan').innerText())
+    await page.getByText('빈칸은 직접 입력해 주세요.', { exact: true }).waitFor({ timeout: 25000 })
+    const assert = require('node:assert/strict')
+    assert.equal(await page.getByLabel('메뉴와 수량').inputValue(), '피자')
+    assert.equal(await page.locator('.scan').count(), 0)
+    assert.doesNotMatch(await page.locator('form').innerText(), /총액\s+16,000원/)
+    // The next image has only a subtotal. Keep the manual delivery fee and drop stale OCR values.
+    const subtotalOnly = await page.evaluate(() => {
+      const c = document.createElement('canvas')
+      c.width = 390
+      c.height = 120
+      const g = c.getContext('2d')
+      g.fillStyle = '#171717'
+      g.fillRect(0, 0, c.width, c.height)
+      g.fillStyle = '#eee'
+      g.font = '16px Pretendard'
+      g.fillText('메뉴 합계', 20, 55)
+      g.textAlign = 'right'
+      g.fillText('20,000원', 370, 55)
+      return c.toDataURL().split(',')[1]
+    })
+    const fee = page.getByLabel('배달비 (원)')
+    await fee.fill('3000')
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'subtotal.png', mimeType: 'image/png', buffer: Buffer.from(subtotalOnly, 'base64'),
+    })
+    await page.waitForSelector('.upload input:enabled', { timeout: 25000, state: 'attached' })
+    assert.equal(await page.getByLabel('메뉴와 수량').inputValue(), '')
+    assert.deepEqual(await page.locator('input[type=number]').evaluateAll((xs) => xs.map((x) => x.value)),
+      ['20000', '3000', '0', '2', ''])
+    await fee.fill('')
+    await page.locator('input[type=file]').setInputFiles('.tools/receipt.png')
+    await page.waitForSelector('.upload input:enabled', { timeout: 25000, state: 'attached' })
+    console.log('Receipt autofill, replacement and manual edits OK')
     await page.getByPlaceholder('함께 주문할 음식은 무엇인가요?').fill('시연 피자')
     await page.getByPlaceholder('은행명, 계좌번호, 예금주').fill('테스트 계좌')
     await page.getByLabel('수령 장소').fill('학생회관')

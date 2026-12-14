@@ -553,7 +553,7 @@ function Privacy() {
     </label>
   )
 }
-function Upload({ onFile, avatar = false, onBusy }) {
+function Upload({ onFile, avatar = false, onBusy, onReceipt, reading = false }) {
   const { say } = useApp()
   async function load(e) {
     const f = e.target.files[0]
@@ -561,6 +561,7 @@ function Upload({ onFile, avatar = false, onBusy }) {
     e.target.value = ''
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type) || f.size > 8000000)
       return say('JPG, PNG, WebP 형식의 8MB 이하만 가능해요.')
+    if (onReceipt) return onReceipt(f)
     onBusy?.(true)
     try {
       const img = await createImageBitmap(f),
@@ -591,56 +592,10 @@ function Upload({ onFile, avatar = false, onBusy }) {
   return (
     <label className="upload">
       <I n="ImagePlus" />
-      {avatar ? '사진 변경' : '주문 화면 첨부'}
-      <input type="file" accept="image/jpeg,image/png,image/webp" onChange={load} />
+      {avatar ? '사진 변경' : reading ? '주문 내역을 읽고 있어요…' : '주문 화면 첨부'}
+      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={reading} onChange={load} />
     </label>
   )
-}
-async function recognize(image) {
-  if (!window.Tesseract)
-    await new Promise((resolve, reject) => {
-      const s = document.createElement('script')
-      s.src = './vendor/tesseract.js'
-      s.onload = resolve
-      s.onerror = reject
-      document.head.append(s)
-    })
-  const dir = new URL('./vendor/', location.href).href
-  const worker = await Tesseract.createWorker('kor+eng', 1, {
-    workerPath: dir + 'worker.min.js',
-    corePath: dir + 'tesseract-core-lstm.wasm.js',
-    langPath: dir,
-    workerBlobURL: false,
-  })
-  try {
-    const {
-        data: { text },
-      } = await worker.recognize(image),
-      result = {},
-      items = []
-    let sum = 0
-    for (const line of text.split('\n')) {
-      const m = line.match(/([\d,]{3,})\s*원?\s*$/)
-      if (!m) continue
-      const n = Number(m[1].replaceAll(',', '')),
-        k = line.slice(0, m.index).replace(/\s/g, '')
-      if (/할인|쿠폰/.test(k)) result.discount = n
-      else if (/배달|배송/.test(k)) result.delivery = n
-      else if (/메뉴금액|상품금액|주문금액|소계/.test(k)) result.subtotal = n
-      else if (/결제|총|합계/.test(k)) result.total = n
-      else if (k) {
-        items.push(k)
-        sum += n
-      }
-    }
-    if (items.length) {
-      result.items = items.join(', ')
-      result.subtotal ??= sum
-    }
-    return { text, result }
-  } finally {
-    worker.terminate()
-  }
 }
 function Editor() {
   const { p, u, pid, page, act, say, me } = useApp(),
@@ -700,11 +655,23 @@ function Editor() {
       return initial
     }
   })
-  const [scan, update] = use(''),
-    [reading, wait] = use(false),
+  const [reading, wait] = use(false),
+    manual = ref(new Set()),
+    scanned = ref([]),
+    active = ref(true),
     [preview, previewSet] = use(false)
   const total = +v.subtotal + Number(v.delivery) - Number(v.discount)
-  function change(obj) {
+  effect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
+  function change(obj, fromPhoto = false) {
+    if (!fromPhoto) {
+      for (const k of Object.keys(obj)) {
+        if (obj[k] === '') manual.current.delete(k)
+        else manual.current.add(k)
+      }
+    }
     set((old) => {
       const next = { ...old, ...obj }
       const { account, ...draft } = next
@@ -714,19 +681,22 @@ function Editor() {
       return next
     })
   }
-  async function read(image) {
+  async function read(file) {
     wait(true)
-    update('기기에서 문자를 읽고 있어요…')
     try {
-      const { result, text } = await recognize(image)
-      change(result)
-      update(
-        text
-          ? '인식한 내용을 확인하고 누락된 값은 직접 입력하세요.\n' + text
-          : '인식하지 못했어요. 직접 입력해 주세요.',
-      )
+      const { recognizeReceipt } = await import('./receipt.js')
+      const result = await recognizeReceipt(file)
+      if (!active.current) return
+      // Replacing a photo clears old OCR values, but keeps entries typed by the user.
+      const values = {}
+      for (const k of scanned.current) values[k] = ['delivery', 'discount'].includes(k) ? 0 : ''
+      Object.assign(values, result)
+      for (const k of manual.current) delete values[k]
+      scanned.current = Object.keys(result)
+      change(values, true)
+      say(scanned.current.length ? '빈칸은 직접 입력해 주세요.' : '주문 내역을 읽지 못했어요. 직접 입력해 주세요.')
     } catch {
-      update('인식에 실패했어요. 직접 입력해 주세요.')
+      if (active.current) say('주문 내역을 읽지 못했어요. 직접 입력해 주세요.')
     } finally {
       wait(false)
     }
@@ -799,9 +769,8 @@ function Editor() {
           <small>계좌와 첨부 사진을 제외한 작성 내용은 이 기기에 임시 저장돼요.</small>
           {food && (
             <>
-              <Upload onFile={read} />
+              <Upload onReceipt={read} reading={reading} />
               <small>선택 사항 · 개인정보를 가린 이미지만 사용하세요. 기기에서만 인식해요.</small>
-              {scan && <p className="scan">{scan}</p>}
             </>
           )}
           {input('title', '제목', 'text', {

@@ -1,0 +1,123 @@
+// Process the order screenshot locally. Only return fields used by the food form.
+const price = /(?:[₩￦]\s*)?(\d{1,3}(?:[,.]\d{3})+|\d{1,8})\s*(?:원|₩)?$/
+const privateLine = /전화|연락처|주소|요청|번호|계좌|카드|승인|매장|사업자|대표자|고객|주문자|수령인|배달지|공동현관|비밀번호|@|https?:|0\d{1,2}-\d{3,4}-/
+const quantity = /(?:\d+\s*(?:개|세트|인분)|[xX×]\s*\d+)$/
+
+function field(label) {
+  if (/할인|쿠폰|포인트사용/.test(label)) return 'discount'
+  if (/배달비|배달팁|배송비|배달료|배달요금|배달금액|^배달$/.test(label)) return 'delivery'
+  if (/결제|지불|최종|총액|총합계|총주문합계/.test(label)) return 'total'
+  if (/^(?:총)?(?:메뉴|음식|상품|주문|제품)(?:금액|금맥|가격|합계|총액|소계)|^소계/.test(label)) return 'subtotal'
+  if (/^(?:총|합계|총금액)$/.test(label)) return 'total'
+}
+
+export function parseReceipt(text) {
+  const result = {}, items = []
+  let sum = 0, discounts = 0, discountTotal, unpriced = false
+  const lines = text.normalize('NFKC').split(/\r?\n/).map((line) =>
+    line.trim().replace(/\s+/g, ' ').replace(/(\d)\s*([,.])\s*(?=\d)/g, '$1$2'),
+  ).filter(Boolean)
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i]
+    const compact = line.replace(/\s/g, '')
+    if (privateLine.test(compact)) continue
+    // Some layouts put the amount just below the label.
+    if ((quantity.test(line) || (field(compact) && !price.test(line))) &&
+        /^[₩+\-−\d][\d.,\s원]*$/.test(lines[i + 1] || ''))
+      line += ' ' + lines[++i]
+    const match = line.match(price)
+    // Don't turn a malformed price such as 3,0008 into a separate 8-won charge.
+    if (match && /[\d,.]$/.test(line.slice(0, match.index))) continue
+    const label = (match ? line.slice(0, match.index) : line).replace(/[\s:₩+\-−]+$/, '')
+    const key = label.replace(/\s/g, '')
+    if (!key) continue
+    const type = field(key)
+    if (type === 'delivery' && /무료/.test(key)) {
+      result.delivery = 0
+      continue
+    }
+    if (!match || (!type && !/[원₩,.]/.test(match[0]) && match[1].length < 3)) {
+      if (!type && quantity.test(line) && /[가-힣a-z]/i.test(line)) {
+        items.push(line)
+        unpriced = true
+      }
+      continue
+    }
+    const value = Number(match[1].replace(/[,.]/g, ''))
+    if (value > 10000000 || (!value && (type === 'total' || type === 'subtotal'))) continue
+    if (type === 'discount') {
+      if (/^(?:총|할인(?:금액|합계)?$)|할인합계/.test(key)) discountTotal = value
+      else discounts += value
+    } else if (type) {
+      result[type] = value
+    } else if (value > 0 && /[가-힣a-z]/i.test(label) &&
+      !/적립|부가세|과세|공급가|수수료|최소주문|주문내역|주문일|잔액|혜택|현금|거스름|포인트|^총/.test(key)) {
+      items.push(label)
+      sum += value
+    }
+  }
+  if (discountTotal !== undefined || discounts) result.discount = discountTotal ?? discounts
+  if (items.length) result.items = items.join(', ').slice(0, 250)
+  if (sum && !unpriced && sum <= 10000000) result.subtotal ??= sum
+  return result
+}
+
+async function prepareReceipt(file) {
+  const image = await createImageBitmap(file)
+  const canvas = document.createElement('canvas')
+  try {
+    const { width, height } = image
+    // Enlarge small type without overallocating memory for long screenshots.
+    const scale = Math.min(2.5, Math.max(1, 1100 / width), 4096 / Math.max(width, height),
+      Math.sqrt(4000000 / (width * height)))
+    canvas.width = Math.round(width * scale)
+    canvas.height = Math.round(height * scale)
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const frame = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const pixels = frame.data
+    let brightness = 0
+    for (let i = 0; i < pixels.length; i += 4) {
+      pixels[i] = (pixels[i] * 3 + pixels[i + 1] * 6 + pixels[i + 2]) / 10
+      brightness += pixels[i]
+    }
+    const dark = brightness < 128 * canvas.width * canvas.height
+    for (let i = 0; i < pixels.length; i += 4) {
+      const gray = dark ? 255 - pixels[i] : pixels[i]
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = (gray - 128) * 1.5 + 128
+    }
+    ctx.putImageData(frame, 0, 0)
+    return canvas
+  } finally {
+    image.close()
+  }
+}
+
+export async function recognizeReceipt(file) {
+  if (!window.Tesseract)
+    await new Promise((resolve, reject) => {
+      const s = document.createElement('script')
+      s.src = './vendor/tesseract.js'
+      s.onload = resolve
+      s.onerror = reject
+      document.head.append(s)
+    })
+  const image = await prepareReceipt(file)
+  const dir = new URL('./vendor/', location.href).href
+  const worker = await Tesseract.createWorker('kor+eng', 1, {
+    workerPath: dir + 'worker.min.js',
+    corePath: dir + 'tesseract-core-lstm.wasm.js',
+    langPath: dir,
+    workerBlobURL: false,
+  })
+  try {
+    // Read each row as a unit so right-aligned prices stay with their labels.
+    await worker.setParameters({ tessedit_pageseg_mode: '6', user_defined_dpi: '300' })
+    const { data } = await worker.recognize(image)
+    return parseReceipt(data.text)
+  } finally {
+    await worker.terminate()
+  }
+}

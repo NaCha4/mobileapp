@@ -829,13 +829,6 @@ textarea {
   cursor: pointer;
   margin: 0;
 }
-.scan {
-  max-height: 180px;
-  overflow: auto;
-  background: var(--bg);
-  padding: 12px;
-  font-size: 14px;
-}
 .dock {
   position: fixed;
   bottom: var(--nav);

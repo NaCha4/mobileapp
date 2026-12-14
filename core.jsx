@@ -65,8 +65,16 @@ const remain = (p) =>
         ? Math.floor(left(p) / 60) + '시간 남음'
         : Math.floor(left(p) / 1440) + '일 남음'
 const status = (p) => (p.stage === 'open' && left(p) < 1 ? '모집 마감' : stages[p.stage])
-const go = (path) => (location.hash = path)
-const back = () => (history.state?.depth ? history.back() : go('home'))
+const go = (path) => {
+  if (location.hash === '#' + path) return
+  location.hash = path
+  // Only a navigation initiated here guarantees a previous in-app screen.
+  history.replaceState({ ericaNavigation: true }, '')
+}
+const back = () => {
+  if (history.state?.ericaNavigation) history.back()
+  else location.replace('#home')
+}
 function I({ n, s = 22, fill = 'none' }) {
   const icon = lucide.icons[n] || lucide.icons.Circle
   return (
@@ -176,7 +184,6 @@ function App() {
     function change() {
       positions[last] = scrollY
       last = location.hash
-      if (history.state === null) history.replaceState({ depth: true }, '')
       show(null)
       setRoute(last.slice(1) || 'home')
       if (window.ericaWeb) refresh()
@@ -232,6 +239,8 @@ function App() {
     )
   const p = d.posts.find((x) => x.id === pid),
     main = nav.some((x) => x[0] === page),
+    pendingApproval = !d.demo && d.me && !d.me.verified,
+    accountPage = ['profile', 'reports', 'admin'].includes(page),
     unread = d.alerts.some((a) => a.at > d.me?.seen)
   const guard = (fn) =>
     !d.me ? go('login') : !d.me.verified ? (say('ERICA 인증 후 이용할 수 있어요.'), go('profile')) : fn()
@@ -283,7 +292,9 @@ function App() {
     <ctx.Provider value={{ ...d, p, page, pid, room, guard, run, act, say, show, toast }}>
       <header>
         <div className="bar">
-          {page === 'home' ? (
+          {pendingApproval ? (
+            <h1>소속 확인 대기</h1>
+          ) : page === 'home' ? (
             <button className="brand" onClick={() => scrollTo(0, 0)}>
               <img src="./mark.svg" />
               에리카쉐어
@@ -294,20 +305,20 @@ function App() {
               <h1>{title}</h1>
             </div>
           )}
-          <nav className={main ? '' : 'secondary'}>
+          {!pendingApproval && <nav className={main || accountPage ? '' : 'secondary'}>
             {nav.map(([key, n, label]) => (
               <button
                 key={key}
-                className={page === key ? 'active' : ''}
+                className={page === key || (accountPage && key === 'activity') ? 'active' : ''}
                 onClick={() => (page === key ? scrollTo(0, 0) : go(key))}
               >
                 <I n={n} s={23} fill={page === key ? '#dbe5ff' : 'none'} />
                 {label}
               </button>
             ))}
-          </nav>
+          </nav>}
           <div className="flex">
-            {main && (
+            {main && !pendingApproval && (
               <>
                 <Icon n="Search" label="검색" onClick={() => go('search')} />
                 <span className={unread ? 'dot' : ''}>
@@ -315,7 +326,7 @@ function App() {
                 </span>
               </>
             )}
-            {page === 'activity' && (
+            {!pendingApproval && page === 'activity' && (
               <Icon n="Settings" label="프로필 설정" onClick={() => go('profile')} />
             )}
             {page === 'detail' && p && (
@@ -354,7 +365,7 @@ function App() {
       <main key={route + (d.u || '')}>
         {need ? (
           <Login />
-        ) : !d.demo && !d.me?.verified ? (
+        ) : pendingApproval ? (
           <Profile />
         ) : (
           screens[page] || <Empty title="글을 찾을 수 없어요" />

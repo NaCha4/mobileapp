@@ -655,7 +655,7 @@ function App() {
           <div className="flex">
             {main && (
               <>
-                {page !== 'chats' && <Icon n="Search" label="검색" onClick={() => go('search')} />}
+                {page !== 'chats' && page !== 'activity' && <Icon n="Search" label="검색" onClick={() => go('search')} />}
                 {page !== 'activity' && (
                   <span className={unread ? 'dot' : ''}>
                     <Icon n="Bell" label="알림" onClick={() => go('alerts')} />

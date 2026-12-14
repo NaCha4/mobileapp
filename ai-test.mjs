@@ -35,6 +35,17 @@ function setup({ verify = async () => 'host', readChat = async () => [message], 
   return { send, calls }
 }
 
+test('NPC lender owns the item and chat cannot overwrite booking terms', async () => {
+  const p = {kind:'rent',stage:'open',host:'npc21',npcLender:true,items:'계산기',place:'공학관',
+    at:3600000,end:7200000,rate:500,period:'시간당',price:500,deposit:3000}
+  const api = setup({reply:{reply:'커버도 같이 돌려주세요.',offer:true,price:0,deposit:0},
+    npc:(_,b,respond)=>respond(p,'대학생',[],b.text)})
+  const {result}=await api.send({task:'npc',action:'chat',text:'커버도 반납해야 하나요?'})
+  assert.equal(JSON.parse(api.calls[0].input).role,'물건을 빌려주는 소유자')
+  assert.doesNotMatch(api.calls[0].instructions,/나는 빌리는 학생/)
+  assert.deepEqual(result,{text:'커버도 같이 돌려주세요.',ready:false})
+})
+
 test('NPC borrows and returns the book, keeps its budget private and quotes the actual offer', async () => {
   const at = Date.parse('2026-12-14T15:08:00+09:00')
   const book = {kind:'rent',stage:'open',host:'npc11',title:'교재',items:'미적분학',place:'공학관',

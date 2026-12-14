@@ -1,6 +1,6 @@
 const openChat = (chat) => go('chat/' + chat.pid + '/' + chat.room)
 const chatPeer = (chat, p, u) => p.host === u ? chat.room : p.host
-const chatTitle = (chat, p, { u, users }) => p.npc ? p.npcName : chat.room
+const chatTitle = (chat, p, { u, users }) => p.npcLender ? p.npcName+' · NPC' : p.npc ? p.npcName : chat.room
   ? users[chatPeer(chat, p, u)]?.name || '대여 문의'
   : p.title + ' · ' + p.members.length + '명'
 const chatStatus = (c, p) => p.npc && p.stage === 'open' ? '조건 협의 중' : c.room && c.closed && p.members[1] !== c.room

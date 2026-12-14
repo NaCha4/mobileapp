@@ -110,9 +110,9 @@ function npcStep(p) {
   const [action, text] = ({
     open: p.suggestion ? ['accept','거래 수락'] : [null,'채팅으로 조건 협의'],
     pickup: ['confirm','음식 수령 확인'],
-    handoff: ['confirm','물품 전달 확인'],
-    using: ['return','반납 요청'],
-    return: ['confirm','반납 확인'],
+    handoff: ['confirm',p.npcLender ? '물품 수령 확인' : '물품 전달 확인'],
+    using: ['return',p.npcLender ? '반납하기' : '반납 요청'],
+    return: ['confirm',p.npcLender ? '반납 완료 확인' : '반납 확인'],
   })[p.stage] || [null,status(p)]
   return { action, text, mine: !!action }
 }

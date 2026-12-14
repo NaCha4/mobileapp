@@ -33,7 +33,8 @@ function StockDetail() {
   effect(()=>{if(!s.deleted) rememberRecent(session.viewed,s.id)},[s.id,s.deleted,session])
   if (s.deleted) return <Empty title="삭제된 물건이에요"/>
   const mine = s.host===u
-  const deals = posts.filter(p=>p.stockId===s.id && p.members.includes(u))
+  const deals = posts.filter(p=>(p.stockId===s.id || p.listingId===s.id) && p.members.includes(u))
+  const room = s.npcLender ? u : s.host
   const current = deals.find(p=>!ended(p))
   const start = Date.parse(v.at), end = Date.parse(v.end)
   const price = rentalCost(s,start,end)
@@ -45,7 +46,7 @@ function StockDetail() {
     wait(true)
     const result = await run('book',{at:start,end})
     wait(false)
-    if (result?.created) go('chat/'+result.created+'/'+s.host)
+    if (result?.created) go('chat/'+result.created+'/'+room)
   }
   return <div className="stack narrow stock-detail">
     {s.image && <img src={s.image} className="stock-cover" alt={s.title}/>}
@@ -58,6 +59,7 @@ function StockDetail() {
       </div>
     </div>
     <section className="stock-card stack">
+      {s.npcLender && <small className="accent">NPC 대여 체험 · 실제 물건 전달이나 결제는 없어요.</small>}
       <button className="flex" onClick={()=>go('profile/'+s.host)}>
         <Avatar user={owner}/><b>{owner.name}</b><small>소유자 · {owner.score?'★ '+owner.score:'평가 전'}</small>
         <I n="ChevronRight" s={16}/>
@@ -96,27 +98,19 @@ function StockDetail() {
           onClick={()=>set({...v,end:local(start+n*rentalHour)})}>{n===24?'하루':n+'시간'}</button>)}</div>
         {valid ? <div className="stock-slots"><b>예상 대여료 {money(price)}</b>
           <small>보증금 포함 {money(price+s.deposit)}{s.price>0 && s.period!=='건당'?' · '+(s.period==='하루'?'24시간':'1시간')+' 단위 올림':''}</small>
-          <small>채팅에서 양쪽이 조건에 동의하면 예약이 확정돼요.</small>
+          <small>{s.npcLender ? '채팅에서 거래 수락을 누르면 선택한 시간이 예약돼요.' : '채팅에서 양쪽이 조건에 동의하면 예약이 확정돼요.'}</small>
         </div> : <small className="trade-warning" role="alert">예약 시간을 피해 대여 가능 기간 안에서 1분~90일을 선택해 주세요.</small>}
       </section>}
       <div className="flex muted">
         <button onClick={()=>guard(()=>show({action:'report',title:'운영자에게 신고',input:'신고 사유와 상황'}))}>신고하기</button>
         <button className="end" onClick={()=>run('block',{target:s.host})}>{me?.blocked.includes(s.host)?'차단 해제':'차단'}</button>
       </div>
-      <div className="dock">{current ? <Btn onClick={()=>go('chat/'+current.id+'/'+s.host)}>거래 채팅 열기</Btn> :
+      <div className="dock">{current ? <Btn onClick={()=>go('chat/'+current.id+'/'+room)}>거래 채팅 열기</Btn> :
         <Btn disabled={!open || !valid || sending || me?.blocked.includes(s.host)} onClick={()=>guard(()=>show({
-          title:'대여를 신청할까요?',text:s.title+' · '+date(start)+' ~ '+date(end)+' · 예상 대여료 '+money(price),submit:book,
+          title:s.npcLender?'NPC 대여를 체험할까요?':'대여를 신청할까요?',text:s.title+' · '+date(start)+' ~ '+date(end)+' · 예상 대여료 '+money(price),submit:book,
         }))}>{open?'빌리고 싶어요':'현재 신청할 수 없어요'}</Btn>}</div>
     </>}
   </div>
-}
-const rentalHour = 3600000
-function rentalCost(s, start, end) {
-  const unit = s.period === '하루' ? 24 * rentalHour : s.period === '시간당' ? rentalHour : Infinity
-  return s.price * Math.max(1, Math.ceil((end - start) / unit))
-}
-function slotFree(s, at, end) {
-  return !s.paused && s.from <= at && end <= s.at && !s.slots.some(x => x.at < end && at < x.end)
 }
 function initialDates(s) {
   let at = Math.ceil(Math.max(Date.now()+15*60000,s.from)/60000)*60000

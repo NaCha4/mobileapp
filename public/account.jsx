@@ -42,7 +42,7 @@ function Activity() {
           <Row
             x={x}
             hint={
-              x.host === u
+              x.npcLender && x.stage==='open' ? '대여 신청' : x.host === u || x.npcLender
                 ? x.kind === 'food'
                   ? '파티장'
                   : ended(x) ? '빌린 물건' : '빌리는 중'
@@ -85,7 +85,7 @@ function Profile() {
   const visible = posts.filter((p) => !p.deleted)
   const completed = visible.filter((p) => p.stage === 'done' && p.members.includes(id) && !!p.npc === !!user.npc)
   const reviews = completed.flatMap((p) => p.reviews.filter((r) => r.to === id).map((r) => ({ p, r })))
-  const listings = visible.filter((p) => p.host === id)
+  const listings = visible.filter((p) => p.host === id && !p.booking)
   if (postsDenied && page !== 'profile') return <Empty title="거래 기록을 불러올 수 없어요" />
   if (page === 'listings') return (
     <div className="narrow">

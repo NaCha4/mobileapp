@@ -1,6 +1,6 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
-import { mergeNpc, npcPayload } from './npc-web.js?v=npc2'
+import { mergeNpc, npcPayload } from './npc-web.js?v=lenders1'
 import { transactionModel, roomId, roomKeys } from './domain.js?v=lending1'
 import {
   initializeApp,
@@ -356,7 +356,7 @@ async function read(action) {
   state.alerts.sort((a, b) => b.at - a.at)
   if (!state.postsDenied && !watched.get('npcBoard')?.denied && !watched.get('npcTrades')?.denied) {
     const slots = value('npcBoard') || []
-    if (!local && Date.now() >= nextNpcSync && (slots.length < 20 || slots.some(s => s.post.at <= Date.now()))) {
+    if (!local && Date.now() >= nextNpcSync && (slots.length < 26 || slots.some(s => s.post.at <= Date.now()))) {
       nextNpcSync = Date.now() + 30000
       askAi({ task:'npc', action:'sync' }).catch(() => { nextNpcSync = Date.now() + 10000 })
     }
@@ -473,6 +473,7 @@ async function perform(body) {
       const { deal } = await askAi(npcPayload(body))
       // The HTTP acknowledgement can arrive before the live snapshot.
       if (deal && current === u) {
+        if (body.action === 'book') created = deal.pid
         const w = watched.get('npcTrades')
         const existing = w?.data?.find(d => d.pid === deal.pid)
         if (w && (!existing || existing.post.revision < deal.post.revision))
@@ -480,7 +481,9 @@ async function perform(body) {
       }
     } catch (e) {
       const message = {
-        409:'모집이 마감됐거나 조건이 바뀌었어요. 최신 대화를 확인해 주세요.',
+        409:state.posts.some(p=>p.id===body.pid && p.npcLender)
+          ? '예약 가능 시간이나 조건이 바뀌었어요. 일정을 다시 확인해 주세요.'
+          : '모집이 마감됐거나 조건이 바뀌었어요. 최신 대화를 확인해 주세요.',
         422:'거래에 관한 내용만 보내 주세요. 계좌나 연락처는 제외해 주세요.',
         429:'요청이 많아요. 잠시 후 다시 시도해 주세요.',
         400:'금액과 거래 일정을 확인해 주세요.',

@@ -104,6 +104,14 @@ const ended = (p) => ['done', 'cancel'].includes(p.stage)
 // Only the viewer's open NPC room can have a pending offer. Keep the
 // listing's deadline and revision intact for expiration and server checks.
 const offered = p => !!(p.npc && p.stage === 'open' && p.suggestion)
+const rentalHour = 3600000
+function rentalCost(s, start, end) {
+  const unit = s.period === '하루' ? 24 * rentalHour : s.period === '시간당' ? rentalHour : Infinity
+  return (s.rate ?? s.price) * Math.max(1, Math.ceil((end - start) / unit))
+}
+function slotFree(s, at, end) {
+  return !s.paused && s.from <= at && end <= s.at && !s.slots.some(x => x.at < end && at < x.end)
+}
 const currentTerms = p => offered(p) ? { ...p, ...p.suggestion } : p
 const priceLabel = p => p.kind === 'food' ? '1인' : p.lend ? p.period : offered(p) ? '협의가' : '대여료'
 const left = (p) => Math.ceil((p.at - Date.now()) / 60000)
@@ -115,7 +123,7 @@ const remain = (p) =>
       : left(p) < 1440
         ? Math.floor(left(p) / 60) + '시간 남음'
         : Math.floor(left(p) / 1440) + '일 남음'
-const status = (p) => p.lend ? stockStatus(p) : (p.lost || p.expired || p.stage === 'closed' || (p.stage === 'open' && left(p) < 1)
+const status = (p) => p.lend ? stockStatus(p) : p.npcLender && p.stage==='handoff' ? '수령 확인' : (p.lost || p.expired || p.stage === 'closed' || (p.stage === 'open' && left(p) < 1)
   ? '모집 마감' : p.npc && p.stage === 'open' && p.members.length > 1 ? '협의 중' : stages[p.stage])
 const go = (path) => {
   if (location.hash === '#' + path) return
@@ -566,7 +574,7 @@ function App() {
     activeTab = nav.findIndex(([key]) => key === (accountPage ? 'activity' : page)),
     main = activeTab >= 0 && !accountPage && !(page === 'chats' && pid),
     unread = d.alerts.some((a) => a.at > d.me?.seen) && badgeEnabled(d.u)
-  const composer = page === 'chat' && d.me?.verified && p?.npc && p.stage === 'open' && left(p) > 0 &&
+  const composer = page === 'chat' && d.me?.verified && p?.npc && !p.lend && p.stage === 'open' && left(p) > 0 &&
     (room || '') === (p.kind === 'food' ? '' : d.u)
   const chat = chats.find(c => c.pid === pid && c.room === (room || '')) ||
     (composer && { id:pid + ':' + (room || ''), pid, room:room || '', seen:0, unread:0, closed:false })
@@ -585,7 +593,7 @@ function App() {
           : pid === 'lend' ? '물건 빌려주기' : '물건 구하기'
       : p?.kind === 'food'
         ? '반띵 파티'
-        : p?.lend ? '빌려드려요' : p?.stockId ? '대여 거래' : '대여 요청')
+        : p?.lend ? '빌려드려요' : p?.npcLender ? 'NPC 대여 체험' : p?.stockId ? '대여 거래' : '대여 요청')
   const screens = {
     home: () => <Home />,
     food: () => <Browse />,

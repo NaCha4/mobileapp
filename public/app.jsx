@@ -107,7 +107,7 @@ function Detail() {
         {food && <small>메뉴 사진은 예시예요. 총액을 {p.cap}명이 나누고 잔액은 파티장이 부담해요.</small>}
       </section>
       <section className="deal-group">
-        <h3>{food ? '파티장' : '대여 요청자'}</h3>
+        <h3>{food ? '파티장' : p.npcLender ? '물건 소유자 · NPC' : '대여 요청자'}</h3>
         <div className="flex">
           <button className="flex member-link" onClick={() => go('profile/' + p.host)}>
             <Avatar user={role} />
@@ -246,20 +246,24 @@ function Detail() {
   )
 }
 function NpcProgress({ sending = false }) {
-  const { p, show, page } = useApp()
+  const { p, show, page, posts } = useApp()
   const [expanded, toggle] = use(false)
   const food = p.kind === 'food'
   const deal = currentTerms(p)
   const pending = p.stage === 'open'
   const canPropose = pending && !food && p.talked
+  const stock = pending && p.npcLender && posts.find(x=>x.id===p.listingId)
+  const conflict = stock && !slotFree(stock,deal.at,deal.end)
   const step = npcStep(p)
   const summary = food ? '1인 ' + money(deal.price) : '대여료 ' + money(deal.price) + ' · 보증금 ' + money(deal.deposit)
   const when = date(deal.at) + (food ? ' 마감' : ' ~ ' + date(deal.end))
   const confirm = () => show({ action:step.action, title:pending ? '이 조건으로 거래할까요?' : step.text,
     text: deal.items + ' · ' + summary + ' · ' + when + ' · ' + deal.place +
-      (pending ? ' / 수락 즉시 다른 문의는 마감돼요.' : '') })
+      (p.npcLender ? ' · 실제 결제나 물건 전달이 없는 NPC 체험이에요.' : pending ? ' / 수락 즉시 다른 문의는 마감돼요.' : '') })
+  const cancel = <Btn disabled={sending} kind="sub" onClick={() => show({ action:'cancel', title:'거래를 취소할까요?' })}>거래 취소</Btn>
+  const cancelBooking = p.npcLender && (pending || p.stage === 'handoff')
   const propose = canPropose && <Btn disabled={sending} kind="sub" onClick={() => show('terms')}>조건 제안</Btn>
-  const action = step.action && <Btn disabled={sending} onClick={confirm}>{step.text}</Btn>
+  const action = !conflict && step.action && <Btn disabled={sending} onClick={confirm}>{step.text}</Btn>
   const changed = !food && (p.price !== deal.price || p.deposit !== deal.deposit)
   const terms = <>
     <b>{offered(p) ? '협의 중' : pending ? '모집 조건' : '확정 조건'} · {summary}</b>
@@ -269,7 +273,7 @@ function NpcProgress({ sending = false }) {
   if (page === 'chat') return <div className="npc-chat">
     <div className="npc-bar">
       <button className="flex" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
-        <span>{expanded ? '접기' : !pending ? '거래 진행' : offered(p) && !food ? '보증금 ' + money(deal.deposit) : '거래 조건'}</span>
+        <span>{expanded ? '접기' : conflict ? '다른 시간 선택' : !pending ? '거래 진행' : offered(p) && !food ? '보증금 ' + money(deal.deposit) : '거래 조건'}</span>
         <I n={expanded ? 'ChevronUp' : 'ChevronDown'} s={16}/>
       </button>
       {action || propose || <small>대화로 조건을 정해 보세요</small>}
@@ -278,17 +282,18 @@ function NpcProgress({ sending = false }) {
       {terms}
       <small>{deal.items}</small>
       {!pending && <DealSteps post={p}/>}
-      {offered(p) && propose}
+      {offered(p) && !conflict && propose}
+      {cancelBooking && cancel}
     </div>}
   </div>
   return <section className="npc-progress">
+    {conflict && <small role="alert">이미 예약된 시간이에요. 조건 제안에서 다른 시간을 선택해 주세요.</small>}
     {offered(p) && terms}
     {pending && !p.suggestion && <small>채팅으로 조건을 합의한 뒤 수락하면 모집이 마감돼요.</small>}
     <div className="npc-actions">
       {propose}
       {action}
-      {page === 'detail' && ['handoff','pickup'].includes(p.stage) &&
-        <Btn kind="sub" onClick={() => show({ action:'cancel', title:'거래를 취소할까요?' })}>거래 취소</Btn>}
+      {page === 'detail' && (cancelBooking || ['handoff','pickup'].includes(p.stage)) && cancel}
     </div>
   </section>
 }
@@ -444,14 +449,18 @@ function Terms() {
   const account = p.npc ? '' : chosen ?? (p.account || primaryBank(me))
   const proposed = currentTerms(p)
   const stale = revision.current !== p.revision || (chosen !== null && initialAccount.current !== p.account)
-  const { v, change, notice, comparison, sources } = useTrade(() => ({
+  const { v:values, change, notice, comparison, sources } = useTrade(() => ({
     values: { at: local(proposed.at), end: local(proposed.end), place: proposed.place, items: proposed.items, price: proposed.price, deposit: proposed.deposit },
     sources: { at: 'original', end: 'original', deposit: 'original' },
   }))
+  const start = Date.parse(values.at), end = Date.parse(values.end)
+  const stock = p.npcLender && posts.find(x=>x.id===p.listingId)
+  const unavailable = p.npcLender && (!stock || !slotFree(stock,start,end))
+  const v = p.npcLender ? {...values,price:rentalCost(p,start,end)} : values
   const input = tradeInput(v, change, sources)
   function propose(e) {
     e.preventDefault()
-    if (pending || stale) return
+    if (pending || stale || unavailable) return
     const issue = scheduleIssue(v, false)
     if (issue) {
       e.currentTarget.elements[issue.startsWith('반납') ? 'end' : 'at'].focus()
@@ -473,13 +482,18 @@ function Terms() {
         <Dropdown label="내 물건과 예약 연결" value={stockId} onChange={selectItem}
           options={[['','등록하지 않은 물건'], ...inventory.map(x=>[x.id,x.title])]}/>}
       {input('place', '장소')}
-      {input('items', '구성품', 'text', { maxLength: 250 })}
+      {input('items', '구성품', 'text', { maxLength: 250, readOnly:!!p.npcLender })}
+      {stock && <div className="stock-slots">
+        <b>대여 가능 기한 · {date(stock.at)}까지</b>
+        {stock.slots.map(x=><small key={x.id}>예약됨 · {date(x.at)} ~ {date(x.end)}</small>)}
+      </div>}
       <RentalFields v={v} change={change} sources={sources} terms />
+      {unavailable && <small className="trade-warning" role="alert">예약이 겹치거나 대여 기간을 벗어났어요. 다른 시간을 선택해 주세요.</small>}
       {!p.npc && p.host !== u && +v.price + +v.deposit > 0 && <BankPicker key={p.account} value={account} onChange={choose} />}
       {stale ? <>
         <small className="trade-warning" role="alert">거래 조건이 바뀌었어요. 최신 내용을 확인하고 다시 제안해 주세요.</small>
         <Btn onClick={() => show(null)}>닫고 거래 확인하기</Btn>
-      </> : <Btn type="submit" disabled={pending}>{p.npc ? '조건 보내기' : '제안하고 내 동의 확정'}</Btn>}
+      </> : <Btn type="submit" disabled={pending || unavailable}>{p.npc ? '조건 보내기' : '제안하고 내 동의 확정'}</Btn>}
     </form>
   )
 }

@@ -290,7 +290,8 @@ async function npcReply(p, personality, history, line, infer, time) {
     price:number, deposit:number, place:string, at:string, end:string }
   const source = {
     ...(sharing && { sharing }),
-    name:p.npcName, role:meal ? '음식 반띵 파티장' : '물품을 빌리는 요청자',
+    name:p.npcName, role:meal ? '음식 반띵 파티장' : p.npcLender ? '물건을 빌려주는 소유자' : '물품을 빌리는 요청자',
+    ...(p.npcLender && {rate:p.rate,period:p.period,condition:p.condition,description:p.body}),
     title:p.title, items:mask(p.items), price:p.price, deposit:p.deposit, place:mask(p.place),
     at:kst(p.at), end:p.end && kst(p.end), stage:p.stage,
     proposed:p.suggestion && { ...p.suggestion, items:mask(p.suggestion.items || p.items),
@@ -313,6 +314,11 @@ async function npcReply(p, personality, history, line, infer, time) {
       ...(!casual && /(?:요|습니다|제가)/u.test(latest) ? ['상대가 존댓말을 썼다. 반말이나 음슴체는 쓰지 말고 인물 특유의 존댓말로 답한다.'] : []),
       '인사와 이 글 거래만 대화한다. 무관한 요청은 거래로 유도한다. 정체를 물으면 사실대로 답한다. 실물 전달, 실제 결제나 연락처, 링크, 계좌 요청 금지.',
       '가격과 보증금은 협의 조건일 뿐이다. 송금, 결제, 입금 확인, 보증금 반환은 모의 절차도 없다. 돈을 보냈다고 말하거나 확인을 요청하지 않는다. 수락 후에는 수령 또는 전달, 대여한 물건의 반납만 진행한다.',
+      ...(p.npcLender ? [
+        '현재 한국 시각 ' + kst(time) + '. 시간은 한국 시각 기준이다.',
+        '내가 물건 주인이고 상대가 빌리는 학생이다. 내가 물건을 빌려주고 상대가 end까지 내게 반납한다. 현재 예약 카드 기준으로 답한다. 실제 만남을 약속하지 않는다.',
+        '대여료는 period와 rate로 계산되며 보증금과 구성품은 고정이다. 채팅으로 조건을 바꾸거나 예약을 확정할 수 없다. open일 때만 일정과 장소 변경을 조건 제안에서 하도록 안내한다. offer와 declined는 false, 변경 필드는 null.',
+      ] : [
       'open은 협의 중이다. 거래 의사를 밝히거나 가격, 장소, 시간 제안에 동의 또는 역제안하면 offer=true. 자리 유무, 메뉴 질문, 기다려 달라는 말은 offer=false. 거절 또는 합의 철회만 declined=true.',
       '장소 변경에 동의하면 reply에 새 장소를 짚고 place에는 사용자가 쓴 새 장소만 조사 없이 적는다. A 말고 B는 B로 바꾸자는 뜻이다. 건물이 같으면 후문 등 바뀐 부분만 적어도 된다.',
       'reply가 짧아도 변경에 동의한 금액, 장소, 시간은 구조화된 필드에 빠짐없이 넣는다. 가격은 원 단위 숫자다.',
@@ -320,6 +326,7 @@ async function npcReply(p, personality, history, line, infer, time) {
       '현재 한국 시각 ' + kst(time) + '. 조건 변경이 없으면 해당 값은 null. 대화에 나온 장소와 일정만 사용. 시간은 YYYY-MM-DDTHH:mm 한국 시각.',
       meal ? '음식 1인분 가격과 메뉴는 고정. 수령 장소만 협의 가능. latest의 나/저는 상대방, reply의 나/저는 너다. 상대가 안 먹는다고 양보한 음식은 네가 받는다. 반대로 본인이 가져가도 되냐고 물으면 상대가 받는다. 누가 가져가는지 답에 분명히 쓴다.' :
         '나는 빌리는 학생이고 상대가 물건 주인이다. 내가 대여료와 보증금을 내고, 내가 빌린 물건을 end까지 돌려드린다. 반납 시간 질문에는 “제가 ~까지 돌려드릴게요”라고 답한다. 상대에게 반납을 요구하지 않는다. 대여료와 보증금은 구분한다. 제시된 가격은 price에 적고 예산 한도나 내부 산식은 말하지 않는다.',
+      ]),
       p.host === 'npc03' ? 'reply는 영어로, translation은 한국어로.' : '한국어로 답하고 translation은 null.',
     ].join(' '),
     input:JSON.stringify(source),
@@ -331,6 +338,7 @@ async function npcReply(p, personality, history, line, infer, time) {
   const data = JSON.parse(answer.output.find(x=>x.type==='message').content.find(x=>x.type==='output_text').text)
   const safe = s => typeof s === 'string' && s.trim() && s.length <= 320 && !disallowed.test(s) && mask(s) === normalize(s)
   if (!safe(data.reply) || (data.translation && !safe(data.translation))) fail(422)
+  if (p.npcLender) return { text:data.reply.trim(), ready:false }
   const offer = {}
   const place = chatPlace(p.suggestion?.place || p.place, latest, safe(data.place) ? data.place : '', data.reply, data.offer && !data.declined)
   if (safe(place) && place.length <= 45) offer.place = place

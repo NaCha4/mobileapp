@@ -158,6 +158,10 @@ function RentalFields({ v, change, sources, terms = false }) {
     </div>
     <div className="trade-section">
       <h3>대여 비용</h3>
+      {terms && p.npcLender ? <div className="trade-total" aria-live="polite">
+        <b>{valid && !issue ? '예상 대여료 '+money(v.price) : '대여 일정을 확인해 주세요.'}</b>
+        <small>{p.period} {money(p.rate)} · 보증금 {money(p.deposit)} · NPC 체험용 금액이에요.</small>
+      </div> : <>
       <div className="grid">
         {input('price', terms ? '대여료' : '희망 대여료 (원)', 'number')}
         {input('deposit', terms ? '보증금' : '보증금 (원)', 'number')}
@@ -171,6 +175,7 @@ function RentalFields({ v, change, sources, terms = false }) {
         <small>{terms && p.npc ? '채팅에서 수락하면 이 조건으로 확정돼요.' :
           +v.deposit ? '반납 후 ' + (lender ? '돌려줄' : '돌려받을') + ' 보증금 ' + money(v.deposit) + ' 포함' : '보증금 없이 대여해요.'}</small>
       </div>}
+      </>}
     </div>
   </>
 }

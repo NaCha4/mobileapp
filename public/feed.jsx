@@ -70,7 +70,7 @@ function HomeBanners() {
 }
 function Home() {
   const { posts, me, u, guard } = useApp()
-  const open = posts.filter((p) => !p.paused && p.stage === 'open' && left(p) > 0 && !me?.blocked.includes(p.host))
+  const open = posts.filter((p) => !p.paused && !p.booking && p.stage === 'open' && left(p) > 0 && !me?.blocked.includes(p.host))
   const foods = open.filter((p) => p.kind === 'food').sort((a, b) => a.at - b.at),
     rent = open.filter((p) => p.kind === 'rent')
   const active = posts.filter((p) => !p.lend && p.members.includes(u) && !ended(p))
@@ -157,7 +157,8 @@ function Row({ x, hint }) {
         <Picture x={x} />
         <div className="grow">
           <div className="meta">
-            {!food && !hint && <span className={x.lend ? 'lend-tag' : 'want-tag'}>{x.lend ? '빌려드려요' : '구해요'}</span>}
+            {x.npcLender ? <span className="lend-tag">{x.lend ? '빌려드려요 · NPC' : 'NPC 체험'}</span> :
+              !food && !hint && <span className={x.lend ? 'lend-tag' : 'want-tag'}>{x.lend ? '빌려드려요' : '구해요'}</span>}
             {hint || (
               <>
                 {deal.place} · {x.lend ? status(x) : date(deal.at)}

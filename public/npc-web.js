@@ -25,6 +25,7 @@ export function npcPayload(b) {
   const args = { task:'npc', action, pid }
   if (action === 'readChat') return { ...args, mid }
   args.revision = revision
+  if (action === 'book') return { ...args, at, end }
   if (action === 'chat') return { ...args, text }
   if (action === 'review') return { ...args, text, stars }
   if (action === 'terms') return { ...args, price, deposit, items, place, at, end }

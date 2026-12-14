@@ -205,6 +205,14 @@ async function read() {
   if (current !== u) return null
   const me = { ...value('self'), ...value('prefs') }
   const state = { users: { [u]: me }, posts: [], messages: [], reports: [], alerts: [] }
+  if (me.verified && !local && !availabilityChecked) {
+    availabilityChecked = true
+    // Do not block login or expose unusable controls before the function exists.
+    fetch(aiUrl, { method: 'HEAD', credentials: 'omit', redirect: 'error',
+      referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) })
+      .then(r => { if (r.status === 204) { aiAvailable = true; refresh() } })
+      .catch(() => {})
+  }
   if (!me.verified) {
     if (value('roles')?.adminEmail === user.email) {
       const batch = writeBatch(db)
@@ -403,6 +411,22 @@ async function perform(body) {
   return { ...model(data).view(u), backend: 'web', postsDenied: data.postsDenied, chatUnavailable: data.chatUnavailable, created }
 }
 let pending = Promise.resolve()
+const aiUrl = 'https://asia-northeast3-mobileapp-5651a.cloudfunctions.net/ericaAi'
+let availabilityChecked = false
+export let aiAvailable = false
+export async function askAi(data) {
+  if (local || !auth.currentUser) throw err('학교 계정 로그인 후 이용해 주세요.')
+  const token = await auth.currentUser.getIdToken()
+  const r = await fetch(aiUrl, {
+    method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(28000),
+    redirect: 'error',
+  })
+  if (!r.ok) throw err('AI 요청 실패', r.status)
+  return r.json()
+}
 export function request(body) {
   const next = pending.then(() => perform(body))
   pending = next.catch(() => {})

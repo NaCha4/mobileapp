@@ -172,6 +172,7 @@ function Chat({ chat }) {
         <div className={'bubble ' + (u === m.from ? 'mine' : '')} key={m.id}>
           <small>{users[m.from]?.name} · {date(m.at)}</small>
           <p>{m.text}</p>
+          {aiReady() && <AiTranslation message={m.text} />}
         </div>
       ))}
       <div ref={last} className="chat-end" />

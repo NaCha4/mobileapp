@@ -77,6 +77,9 @@ function Home() {
   return (
     <>
       <HomeBanners />
+      {aiReady() && me?.verified && <div className="ai-home">
+        <AiButton onClick={() => go('search/ai')}>AI 검색 · 물품 사진 매칭<I n="ChevronRight" s={16} /></AiButton>
+      </div>}
       {active.length > 0 && (
         <button className="strip" onClick={() => go('activity')}>
           <I n="Clock3" s={18} />
@@ -171,12 +174,15 @@ function Row({ x, hint }) {
   )
 }
 function Browse() {
-  const { page, posts, me } = useApp(),
+  const { page, posts, me, pid } = useApp(),
+    [smart, setSmart] = use(pid === 'ai'),
     [q, setQ] = use(''),
     [cat, setC] = use('전체'),
     [sort, setS] = use('new'),
     [only, toggle] = use(page !== 'likes'),
     [kind, setK] = use(['food', 'rent'].includes(page) ? page : 'all')
+  const enabled = aiReady() && me?.verified && page === 'search'
+  if (enabled && smart) return <AiFinder initial={q} close={() => setSmart(false)} />
   const list = posts.filter(
     (p) =>
       (page !== 'likes' || me.likes.includes(p.id)) &&
@@ -204,6 +210,7 @@ function Browse() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
+        {enabled && <AiButton onClick={() => setSmart(true)}>AI 검색</AiButton>}
       </div>
       {['search', 'likes'].includes(page) && (
         <Tabs

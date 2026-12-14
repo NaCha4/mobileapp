@@ -2,7 +2,8 @@ import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
 import { onRequest } from 'firebase-functions/v2/https'
-import { defineJsonSecret } from 'firebase-functions/params'
+import { defineJsonSecret, defineSecret } from 'firebase-functions/params'
+import { aiHandler } from './ai.mjs'
 import nodemailer from 'nodemailer'
 import { otpEmail } from './otp-email.mjs'
 import { createOtp, otpHandler } from './otp.mjs'
@@ -10,6 +11,27 @@ import { createOtp, otpHandler } from './otp.mjs'
 const settings = defineJsonSecret('ERICA_OTP_CONFIG')
 const origin = 'https://nacha4.github.io'
 const app = initializeApp()
+const aiKey = defineSecret('OPENAI_API_KEY')
+export const ericaAi = onRequest({
+  region: 'asia-northeast3',
+  minInstances: 0,
+  maxInstances: 1,
+  cpu: 'gcf_gen1',
+  concurrency: 1,
+  memory: '256MiB',
+  timeoutSeconds: 30,
+  serviceAccount: 'erica-otp@mobileapp-5651a.iam.gserviceaccount.com',
+  secrets: [aiKey],
+  invoker: 'public',
+}, aiHandler({
+  getKey: () => aiKey.value(),
+  verify: async (token) => {
+    const user = await getAuth(app).verifyIdToken(token)
+    if (!user.email_verified || !user.email?.endsWith('@hanyang.ac.kr')) return null
+    const profile = await getFirestore(app).collection('profiles').doc(user.uid).get()
+    return profile.get('verified') === true ? user.uid : null
+  },
+}))
 let handle
 
 function buildHandler() {

@@ -381,9 +381,26 @@ function Progress() {
 }
 const local = (t) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 function Terms() {
-  const { p, u, run, me } = useApp(),
+  const { p, u, run, me, page } = useApp(),
     [account, choose] = use(() => p.account || primaryBank(me)),
+    [values, setValues] = use(() => ({
+      at: local(p.at), end: local(p.end), place: p.place, items: p.items, price: p.price, deposit: p.deposit,
+    })),
+    edited = ref(new Set()),
     revision = ref(p.revision)
+  const bind = (key) => ({
+    name: key, value: values[key],
+    onChange: (e) => {
+      edited.current.add(key)
+      setValues({ ...values, [key]: e.target.value })
+    },
+  })
+  function applyTerms(result) {
+    const labels = { at: '대여', end: '반납', place: '장소', items: '구성품', price: '대여료', deposit: '보증금' }
+    const keys = Object.keys(labels).filter(k => result[k] != null && !edited.current.has(k))
+    setValues(old => ({ ...old, ...Object.fromEntries(keys.map(k => [k, result[k]])) }))
+    return keys.map(k => labels[k])
+  }
   return (
     <form
       className="stack"
@@ -401,16 +418,16 @@ function Terms() {
       }}
     >
       <h2>대여 조건 제안</h2>
-      <Field label="대여" name="at" type="datetime-local" defaultValue={local(p.at)} />
-      <Field label="반납" name="end" type="datetime-local" defaultValue={local(p.end)} />
+      {aiReady() && page === 'chat' && <AiTerms apply={applyTerms} />}
+      <Field label="대여" type="datetime-local" {...bind('at')} />
+      <Field label="반납" type="datetime-local" {...bind('end')} />
       {['place', 'items', 'price', 'deposit'].map((k, i) => (
         <Field
           key={k}
           label={['장소', '구성품', '대여료', '보증금'][i]}
-          name={k}
+          {...bind(k)}
           type={i > 1 ? 'number' : 'text'}
           min="0"
-          defaultValue={p[k]}
         />
       ))}
       {p.host !== u && <BankPicker value={account} onChange={choose} />}
@@ -845,6 +862,7 @@ function Editor() {
     return { ...initial, ...draft, account: food ? (edit ? account || '' : primaryBank(me)) : '' }
   })
   const [reading, wait] = use(false),
+    [cloudReceipt, useCloud] = use(false),
     manual = ref(new Set()),
     scanned = ref([]),
     active = ref(true),
@@ -874,7 +892,15 @@ function Editor() {
     wait(true)
     try {
       const { recognizeReceipt } = await import('./receipt.js')
-      const result = await recognizeReceipt(file)
+      let result
+      if (cloudReceipt && aiReady()) {
+        try {
+          const data = await window.ericaWeb.askAi({ task: 'receipt', image: await aiImage(file) })
+          if (data.items || data.subtotal || data.total) result = data
+        } catch { /* Keep on-device recognition available on a network or quota failure. */ }
+      }
+      const fallback = cloudReceipt && !result
+      if (!result) result = await recognizeReceipt(file)
       if (!active.current) return
       // Replacing a photo clears old OCR values, but keeps entries typed by the user.
       const values = {}
@@ -883,7 +909,9 @@ function Editor() {
       for (const k of manual.current) delete values[k]
       scanned.current = Object.keys(result)
       change(values, true)
-      say(scanned.current.length ? '빈칸은 직접 입력해 주세요.' : '주문 내역을 읽지 못했어요. 직접 입력해 주세요.')
+      say(scanned.current.length
+        ? (fallback ? '기기에서 읽었어요. 빈칸은 직접 입력해 주세요.' : '빈칸은 직접 입력해 주세요.')
+        : '주문 내역을 읽지 못했어요. 직접 입력해 주세요.')
     } catch {
       if (active.current) say('주문 내역을 읽지 못했어요. 직접 입력해 주세요.')
     } finally {
@@ -961,10 +989,24 @@ function Editor() {
       ) : (
         <>
           <small>계좌와 첨부 사진을 제외한 작성 내용은 이 기기에 임시 저장돼요.</small>
+          {aiReady() && <AiWriter kind={kind} disabled={reading} apply={fields => {
+            for (const k of Object.keys(fields)) {
+              if (manual.current.has(k) || scanned.current.includes(k)) delete fields[k]
+            }
+            change(fields, true)
+            return Object.keys(fields).length
+          }} />}
           {food && (
             <>
+              {aiReady() && <label className="flex ai-opt">
+                <input type="checkbox" checked={cloudReceipt} disabled={reading}
+                  onChange={e => useCloud(e.target.checked)} />
+                주문 사진을 OpenAI에 보내 AI로 읽기
+              </label>}
               <Upload onReceipt={read} reading={reading} />
-              <small>선택 사항 · 개인정보를 가린 이미지만 사용하세요. 기기에서만 인식해요.</small>
+              <small>{cloudReceipt
+                ? '주소·연락처·결제 정보를 가려 주세요. AI 연결 실패 시 기기에서 읽어요.'
+                : '선택 사항 · 개인정보를 가린 이미지만 사용하세요. 기기에서만 인식해요.'}</small>
             </>
           )}
           {input('title', '제목', 'text', {

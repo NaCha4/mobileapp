@@ -358,21 +358,6 @@ main {
   border-radius: 16px;
   outline-offset: -6px;
 }
-.pager .autoplay {
-  margin-left: -6px;
-}
-.pager button:last-child {
-  margin-right: -2px;
-  padding-right: 6px;
-}
-.pager .autoplay::after {
-  content: '';
-  position: absolute;
-  height: 12px;
-  top: 6px;
-  right: 42px;
-  border-right: 1px solid #ffffff59;
-}
 @media (max-width: 799px) {
   .banners {
     display: grid;
@@ -1958,7 +1943,6 @@ textarea,
   color: #ffb2bc;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pager .autoplay { display: none; }
   .banners button,
   #launch *, .launch-mark::before, .launch-mark::after,
   nav button, .tab-indicator, .tab-indicator span,

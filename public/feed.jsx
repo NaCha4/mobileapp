@@ -5,21 +5,19 @@ const promotions = [
 function HomeBanners() {
   const [slide, setSlide] = use(0),
     [direction, setDirection] = use(null),
-    [paused, setPaused] = use(false),
     start = ref(null)
   function move(step) {
     setDirection(step > 0 ? 'next' : 'previous')
     setSlide((i) => (i + step + promotions.length) % promotions.length)
   }
   effect(() => {
-    if (paused) return
     const autoplay = matchMedia('(max-width: 799px) and (prefers-reduced-motion: no-preference)')
     let timer
     function schedule() {
       clearTimeout(timer)
       if (!autoplay.matches || document.hidden) return
       timer = setTimeout(() => {
-        if (start.current) schedule()
+        if (start.current || document.activeElement?.matches('.banner:focus-visible')) schedule()
         else move(1)
       }, 5000)
     }
@@ -31,7 +29,7 @@ function HomeBanners() {
       autoplay.removeEventListener('change', schedule)
       document.removeEventListener('visibilitychange', schedule)
     }
-  }, [paused, slide])
+  }, [slide])
   function endSwipe(e) {
     const from = start.current
     start.current = null
@@ -55,7 +53,6 @@ function HomeBanners() {
         <button
           key={kind}
           className={'banner b' + i + (i === slide ? ' current' : '')}
-          onFocus={(e) => { if (e.target.matches(':focus-visible')) setPaused(true) }}
           onClick={() => go(kind)}
         >
           <img src={image} alt="" />
@@ -64,13 +61,6 @@ function HomeBanners() {
         </button>
       ))}
       <div className="pager">
-        <button
-          className="autoplay"
-          aria-label={paused ? '배너 자동 재생' : '배너 일시정지'}
-          onClick={() => setPaused(!paused)}
-        >
-          <I n={paused ? 'Play' : 'Pause'} s={12} fill="currentColor" />
-        </button>
         <button aria-label="다음 배너" onClick={() => move(1)}>
           {slide + 1} / {promotions.length}
         </button>

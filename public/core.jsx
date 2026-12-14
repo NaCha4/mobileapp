@@ -655,6 +655,7 @@ function App() {
           <div className="flex">
             {main && (
               <>
+                {d.backend === 'preview' && <small className="accent">데모</small>}
                 {page === 'food' || page === 'rent'
                   ? visible && <BrowseSearchShortcut key={page} content={tabContent} />
                   : page !== 'chats' && page !== 'activity' && <Icon n="Search" label="검색" onClick={() => go('search')} />}

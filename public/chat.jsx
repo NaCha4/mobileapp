@@ -49,7 +49,7 @@ function Inbox() {
     const p = byId.get(c.pid)
     if (!p || (pid && pid !== c.pid) || (kind !== 'all' && p.kind !== kind)) return false
     const names = c.room ? chatTitle(c, p, data) : p.members.map((id) => users[id]?.name).join(' ')
-    return (p.title + ' ' + names).toLowerCase().includes(query.trim().toLowerCase())
+    return matchesQuery(query, [p.title, names, p.place, p.items])
   })
   const active = matching.filter((c) => !c.closed)
   const closed = matching.filter((c) => c.closed)
@@ -58,7 +58,7 @@ function Inbox() {
     <div className="narrow inbox">
       <div className="search">
         <I n="Search" s={20} />
-        <input type="search" aria-label="채팅 검색" placeholder="거래 제목, 닉네임 검색"
+        <input type="search" aria-label="채팅 검색" placeholder="제목, 장소, 닉네임 검색"
           value={query} onChange={(e) => search(e.target.value)} />
       </div>
       <Tabs choices={{ all: '전체', food: '반띵', rent: '대여' }} value={kind} set={filter} />
@@ -89,7 +89,10 @@ function Inbox() {
       })}
       {!list.length && <Empty icon="MessageCircle"
         title={query ? '검색 결과가 없어요' : archive ? '종료된 채팅이 없어요' : '진행 중인 채팅이 없어요'}
-        sub={!query && !archive ? '반띵에 참여하거나 대여를 제안하면 채팅이 시작돼요.' : ''} />}
+        sub={query || kind !== 'all' ? <button className="accent reset-search" onClick={() => {
+          search('')
+          filter('all')
+        }}>검색어와 필터 초기화</button> : !archive && '반띵에 참여하거나 대여를 제안하면 채팅이 시작돼요.'} />}
       {!archive && closed.length > 0 && (
         <button className="archive-link flex" onClick={() => toggle(true)}>
           <I n="Archive" s={18} /> 종료된 채팅 {closed.length}
@@ -139,10 +142,15 @@ function ChatDeal({ chat }) {
 function Chat({ chat }) {
   const { p, u, users, run, messages, me, chatUnavailable = [] } = useApp()
   const [text, set] = use(''), [sending, wait] = use(false)
-  const last = ref()
+  const last = ref(), composer = ref()
   const list = messages.filter((m) => m.pid === p.id && m.room === chat.room)
   const latest = list.at(-1)
   const blocked = (chat.room ? [chatPeer(chat, p, u)] : p.members).some((id) => me.blocked.includes(id))
+  const starters = p.kind === 'food'
+    ? ['수령 장소를 자세히 알려 주실 수 있나요?', '몇 시쯤 주문할 예정인가요?']
+    : p.host === u
+      ? ['요청한 시간에 대여 가능하신가요?', '구성품과 상태를 알려 주실 수 있나요?']
+      : ['안녕하세요, 대여 가능해요.', '만날 장소와 시간을 조율할까요?']
   effect(() => {
     if (!latest) return
     function read() {
@@ -175,6 +183,13 @@ function Chat({ chat }) {
           {aiReady() && <AiTranslation message={m.text} />}
         </div>
       ))}
+      {!blocked && !chat.closed && !text && !list.some(m => !m.event) && !(p.kind === 'food' && p.host === u) &&
+        <div className="trade-places" role="group" aria-label="첫 메시지 예시">
+          {starters.map(line => <button type="button" key={line} onClick={() => {
+            set(line)
+            composer.current.focus()
+          }}>{line}</button>)}
+        </div>}
       <div ref={last} className="chat-end" />
       {chat.closed || blocked ? (
         <div className="dock chat-closed">{chat.closed ? '종료된 채팅이에요.' : '차단한 사용자와는 대화할 수 없어요.'}</div>
@@ -187,7 +202,8 @@ function Chat({ chat }) {
           if (sent) set((current) => current === text ? '' : current)
           wait(false)
         }}>
-          <input value={text} placeholder="메시지 입력" maxLength={600} onChange={(e) => set(e.target.value)} />
+          <input ref={composer} value={text} aria-label="메시지 입력" placeholder="메시지 입력" enterKeyHint="send"
+            maxLength={600} onChange={(e) => set(e.target.value)} />
           <Btn type="submit" aria-label="보내기" disabled={sending || !text.trim()}><I n="Send" /></Btn>
         </form>
       )}

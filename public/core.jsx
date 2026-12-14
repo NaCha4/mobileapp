@@ -51,6 +51,11 @@ const cats = {
   rent: ['전자기기', '학습용품', '생활용품', '기타'],
 }
 const money = (n) => Number(n || 0).toLocaleString('ko-KR') + '원'
+function matchesQuery(query, fields) {
+  if (!query.trim()) return true
+  const haystack = fields.map(value => String(value || '').replace(/\s+/g, '')).join(' ').normalize('NFC').toLowerCase()
+  return query.normalize('NFC').toLowerCase().trim().split(/\s+/).every(word => haystack.includes(word))
+}
 const time = (t) => new Date(t).toTimeString().slice(0, 5)
 const date = (t) => {
   const d = new Date(t)

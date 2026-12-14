@@ -94,7 +94,10 @@ let otpServer, app
       const submit = page.locator('button[type="submit"]')
       await page.getByRole('heading', { name: '학교 이메일을 입력해 주세요' }).waitFor()
       assert.ok(await submit.isDisabled())
-      await page.getByPlaceholder('id@hanyang.ac.kr').fill(email)
+      const address = page.getByPlaceholder('id@hanyang.ac.kr')
+      await address.fill(email.split('@')[0])
+      await page.getByRole('button', { name: '@hanyang.ac.kr 붙이기' }).click()
+      assert.equal(await address.inputValue(), email)
       if (otp) {
         await page.getByRole('button', { name: '인증 코드 받기' }).click()
         const field = page.getByPlaceholder('숫자 6자리')

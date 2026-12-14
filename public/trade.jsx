@@ -1,0 +1,192 @@
+// The source travels with each value, including across draft restores. Late AI
+// and receipt responses must merge with the latest edits, never a captured form.
+const tradeLabels = {
+  title: '제목', items: '내용', category: '카테고리', body: '설명', at: '시간', place: '장소',
+  cap: '인원', subtotal: '메뉴 합계', delivery: '배달비', discount: '할인', total: '총액',
+  end: '반납', price: '대여료', deposit: '보증금',
+}
+const filled = value => value != null && String(value).trim() !== ''
+const hourMs = 3600000
+const validDuration = ms => ms >= 60000 && ms <= 90 * 24 * hourMs
+function suggestCategory(kind, title, items) {
+  const text = [items, title].join(' ').replace(/\s+/g, '')
+  const direct = cats[kind].find(c => c !== '기타' && text.includes(c))
+  if (direct) return direct
+  const hints = kind === 'food'
+    ? [['일식', /초밥|돈[까가]스|라멘/], ['양식', /파스타|리조또/], ['분식', /떡볶이|김밥/], ['한식', /찌개|국밥|비빔밥/]]
+    : [['학습용품', /계산기|전공책|교재|필기구|문구류/], ['전자기기', /충전기|배터리|케이블|젠더|노트북|이어폰|카메라/], ['생활용품', /우산|돗자리|담요/]]
+  return hints.find(([,pattern]) => pattern.test(text))?.[0] || '기타'
+}
+
+function useTrade(initial, save) {
+  const [state, set] = use(initial)
+  const latest = ref(state)
+  function update(next) {
+    latest.current = next
+    set(next)
+    save?.(next)
+  }
+  function change(patch, source = 'manual') {
+    const old = latest.current
+    const values = { ...old.values }, sources = { ...old.sources }
+    const automatic = source === 'ai' || source === 'photo'
+    const before = automatic ? {} : { ...old.before }
+    const keys = Object.keys(patch).filter(k => !automatic ||
+      (tradeLabels[k] && !['manual','duration'].includes(sources[k]) && !(source === 'ai' && sources[k] === 'photo')))
+    if (!keys.length) return []
+    function put(key, value, origin) {
+      if (automatic) before[key] = [values[key], sources[key]]
+      else delete before[key]
+      values[key] = value
+      sources[key] = filled(value) ? origin : undefined
+    }
+    if (source === 'photo') {
+      for (const k of Object.keys(sources)) {
+        if (sources[k] === 'photo' && !keys.includes(k)) put(k, ['delivery','discount'].includes(k) ? 0 : undefined, undefined)
+      }
+    }
+    for (const k of keys) put(k, patch[k], source)
+    // Only a relative return time follows a changed start. Keep explicit dates fixed.
+    if (keys.includes('at') && !keys.includes('end') && values.end &&
+        (!sources.end || sources.end === 'duration') && Number.isFinite(Date.parse(values.at))) {
+      const duration = Date.parse(old.values.end) - Date.parse(old.values.at)
+      put('end', local(Date.parse(values.at) + (validDuration(duration) ? duration : 3 * hourMs)), sources.end)
+    }
+    update({ values, sources, before, origin: automatic ? source : old.origin })
+    return keys
+  }
+  function undo() {
+    const old = latest.current
+    const values = { ...old.values }, sources = { ...old.sources }
+    for (const [key, [value, source]] of Object.entries(old.before)) {
+      values[key] = value
+      sources[key] = source
+    }
+    update({ values, sources })
+  }
+  const changed = Object.keys(state.before || {})
+  const notice = changed.length > 0 && (
+    <div className="trade-notice">
+      <small role="status">{state.origin === 'photo' ? '주문 사진' : 'AI'}에서 반영한 조건 · {changed.map(k => tradeLabels[k]).join(', ')}</small>
+      <button type="button" className="accent" onClick={undo}>되돌리기</button>
+    </div>
+  )
+  return { v: state.values, sources: state.sources, change, notice }
+}
+
+function tradeInput(v, change) {
+  return (name, label, type = 'text', props = {}) => {
+    const number = type === 'number'
+    const input = value => change({ [name]: value })
+    return <Field label={label} name={name} type={type} value={v[name] ?? ''}
+      onChange={e => input(e.target.value)}
+      {...(type === 'text' && { maxLength: 45, pattern: '.*\\S.*', title: '공백 외의 내용도 입력해 주세요.' })}
+      {...(number && {
+        min: 0, max: 10000000, inputMode: 'numeric',
+        onFocus: e => { if (e.target.value === '0') e.target.select() },
+        onPaste: e => {
+          const text = e.clipboardData.getData('text').trim()
+          if (/^(?:\d+|\d{1,3}(?:,\d{3})+)\s*원?$/.test(text)) {
+            e.preventDefault()
+            input(text.replace(/\D/g, ''))
+          }
+        },
+      })}
+      {...props} />
+  }
+}
+
+function scheduleIssue(v, food) {
+  const at = Date.parse(v.at)
+  if (!(at > Date.now() + 1000)) return food ? '마감 시간을 다시 선택해 주세요.' : '대여 시작은 지금보다 늦게 설정해 주세요.'
+  if (at > Date.now() + 366 * 24 * hourMs) return '오늘부터 366일 안으로 선택해 주세요.'
+  if (!food && !validDuration(Date.parse(v.end) - at)) return '반납은 대여 시작 후 1분부터 90일 사이로 선택해 주세요.'
+  return ''
+}
+function RentalFields({ v, change, terms = false }) {
+  const { p, u } = useApp()
+  const lender = terms && p.host !== u
+  const input = tradeInput(v, change)
+  const start = Date.parse(v.at)
+  const duration = Date.parse(v.end) - start
+  const issue = scheduleIssue(v, false)
+  const valid = ['price','deposit'].every(k => filled(v[k]) && Number.isInteger(+v[k]) && +v[k] >= 0 && +v[k] <= 10000000)
+  const sum = +v.price + +v.deposit
+  return <>
+    <div className="trade-section">
+      <h3>대여 일정</h3>
+      {input('at', terms ? '대여' : '대여 시작', 'datetime-local')}
+      <div className="deadline-options" role="group" aria-label="대여 기간">
+        {[1, 3, 6, 24].map(h => (
+          <button type="button" key={h} disabled={!Number.isFinite(start)}
+            aria-pressed={duration === h * hourMs}
+            onClick={() => change({ end: local(start + h * hourMs) }, 'duration')}>
+            {h === 24 ? '하루' : h + '시간'}
+          </button>
+        ))}
+      </div>
+      {input('end', terms ? '반납' : '반납 예정', 'datetime-local')}
+      {issue && <small className="trade-warning" role="status">{issue}</small>}
+    </div>
+    <div className="trade-section">
+      <h3>대여 비용</h3>
+      <div className="grid">
+        {input('price', terms ? '대여료' : '희망 대여료 (원)', 'number')}
+        {input('deposit', terms ? '보증금' : '보증금 (원)', 'number')}
+      </div>
+      <div className="deadline-options">
+        <button type="button" onClick={() => change({price: 0})} aria-pressed={filled(v.price) && +v.price === 0}>무료 대여</button>
+        <button type="button" onClick={() => change({deposit: 0})} aria-pressed={filled(v.deposit) && +v.deposit === 0}>보증금 없음</button>
+      </div>
+      {valid && <div className="trade-total" aria-live="polite">
+        <div>{lender ? '처음 받을 금액' : '처음 보낼 금액'} <strong>{money(sum)}</strong></div>
+        <small>{+v.deposit ? '반납 후 ' + (lender ? '돌려줄' : '돌려받을') + ' 보증금 ' + money(v.deposit) + ' 포함' : '보증금 없이 대여해요.'}</small>
+      </div>}
+    </div>
+  </>
+}
+
+function splitBill(v) {
+  const fees = +v.delivery - +v.discount
+  const inferred = v.subtotal == null && filled(v.total) && +v.total - fees > 0
+  const subtotal = inferred ? +v.total - fees : v.subtotal
+  const sum = +subtotal + fees
+  const valid = filled(subtotal) && +subtotal > 0 && sum > 0 && Number.isInteger(sum)
+  const total = filled(v.total) ? v.total : valid ? sum : ''
+  const mismatch = valid && +total !== sum
+  const share = valid && !mismatch && Number.isInteger(+v.cap) && +v.cap >= 2 && +v.cap <= 8 ? Math.floor(sum / v.cap) : null
+  return { subtotal, total, inferred, sum, valid, mismatch, share, remainder: share == null ? 0 : sum % v.cap }
+}
+function SplitFields({ v, change, bill }) {
+  const input = tradeInput(v, change)
+  const { subtotal, total, inferred, sum, valid, mismatch, share, remainder } = bill
+  return <div className="trade-section">
+    <h3>주문 금액과 인원</h3>
+    <div className="grid">
+      {input('subtotal', '메뉴 합계 (원)', 'number', { min: 1, value: subtotal ?? '', placeholder: '0' })}
+      {input('delivery', '배달비 (원)', 'number')}
+      {input('discount', '할인 (원)', 'number')}
+      <div className="party-count">
+        {input('cap', '본인 포함 인원', 'number', { min: 2, max: 8 })}
+        {[-1,1].map(step => <button type="button" key={step} aria-label={step < 0 ? '인원 줄이기' : '인원 늘리기'}
+          disabled={step < 0 ? +v.cap <= 2 : +v.cap >= 8}
+          onClick={() => change({ cap: Math.min(8, Math.max(2, +v.cap + step)) })}>
+          <I n={step < 0 ? 'Minus' : 'Plus'} s={16} />
+        </button>)}
+      </div>
+    </div>
+    {inferred && <small>총액에서 배달비를 빼고 할인을 더해 메뉴 합계를 계산했어요.</small>}
+    <div className="trade-total" aria-live="polite">
+      <div>한 사람당 <strong>{share == null ? '—' : money(share)}</strong></div>
+      {share != null && <small>{money(sum)} ÷ {v.cap}명{remainder > 0 && ' · 파티장은 나머지 ' + money(remainder) + ' 추가 부담'}</small>}
+      {v.total != null && input('total', '주문 총액 확인 (원)', 'number', {
+        min: 1, max: 20000000, placeholder: '주문 내역과 비교해 주세요',
+        onFocus: e => e.target.select(),
+      })}
+      {mismatch ? <>
+        <small className="trade-warning">입력한 총액과 계산 금액이 {money(Math.abs(+total - sum))} 달라요.</small>
+        <button type="button" className="accent" onClick={() => change({ total: null })}>{money(sum)}으로 다시 계산</button>
+      </> : !valid && filled(v.subtotal) && <small className="trade-warning">할인을 적용한 총액이 1원 이상이어야 해요.</small>}
+    </div>
+  </div>
+}

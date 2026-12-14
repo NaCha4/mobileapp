@@ -180,6 +180,14 @@ function Browse() {
     [kind, setK] = use(['food', 'rent'].includes(page) ? page : 'all')
   const canMatch = page === 'rent' && aiReady() && me?.verified
   if (canMatch && matching) return <PhotoMatch close={() => setMatching(false)} />
+  const initialKind = ['food', 'rent'].includes(page) ? page : 'all'
+  const filtered = q.trim() || cat !== '전체' || kind !== initialKind || only !== (page !== 'likes')
+  function resetSearch() {
+    setQ('')
+    setC('전체')
+    setK(initialKind)
+    toggle(page !== 'likes')
+  }
   const list = posts.filter(
     (p) =>
       (page !== 'likes' || me.likes.includes(p.id)) &&
@@ -188,10 +196,7 @@ function Browse() {
       !me?.blocked.includes(p.host) &&
       (kind === 'all' || p.kind === kind) &&
       (cat === '전체' || p.category === cat) &&
-      [p.title, p.place, p.items, p.body, p.category]
-        .join(' ')
-        .toLowerCase()
-        .includes(q.trim().toLowerCase()),
+      matchesQuery(q, [p.title, p.place, p.items, p.body, p.category]),
   )
   list.sort((a, b) =>
     sort === 'new' ? b.created - a.created : sort === 'time' ? a.at - b.at : a.price - b.price,
@@ -202,6 +207,8 @@ function Browse() {
         <I n="Search" s={20} />
         <input
           placeholder="음식, 물건, 장소 검색"
+          aria-label="음식, 물건, 장소 검색"
+          enterKeyHint="search"
           type="search"
           autoFocus={page === 'search'}
           value={q}
@@ -248,8 +255,9 @@ function Browse() {
       {!list.length && (
         <Empty
           icon="Search"
-          title={page === 'likes' ? '찜한 글이 없어요' : '검색 결과가 없어요'}
-          sub="검색어나 필터를 바꿔 보세요."
+          title={page === 'likes' && !filtered ? '찜한 글이 없어요' : '검색 결과가 없어요'}
+          sub={filtered ? <button className="accent reset-search" onClick={resetSearch}>검색어와 필터 초기화</button>
+            : page !== 'likes' && only && <button className="accent reset-search" onClick={() => toggle(false)}>마감된 글도 보기</button>}
         />
       )}
     </>

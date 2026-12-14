@@ -118,6 +118,7 @@ function Detail() {
                 '반납 예정': date(p.end),
                 구성품: p.items,
                 보증금: money(p.deposit),
+                '대여료와 보증금 합계': money(p.price + p.deposit),
               }
         }
       />
@@ -381,57 +382,38 @@ function Progress() {
 }
 const local = (t) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 function Terms() {
-  const { p, u, run, me, page } = useApp(),
+  const { p, u, run, me, page, say } = useApp(),
     [account, choose] = use(() => p.account || primaryBank(me)),
-    [values, setValues] = use(() => ({
-      at: local(p.at), end: local(p.end), place: p.place, items: p.items, price: p.price, deposit: p.deposit,
-    })),
-    edited = ref(new Set()),
+    [pending, wait] = use(false),
     revision = ref(p.revision)
-  const bind = (key) => ({
-    name: key, value: values[key],
-    onChange: (e) => {
-      edited.current.add(key)
-      setValues({ ...values, [key]: e.target.value })
-    },
-  })
-  function applyTerms(result) {
-    const labels = { at: '대여', end: '반납', place: '장소', items: '구성품', price: '대여료', deposit: '보증금' }
-    const keys = Object.keys(labels).filter(k => result[k] != null && !edited.current.has(k))
-    setValues(old => ({ ...old, ...Object.fromEntries(keys.map(k => [k, result[k]])) }))
-    return keys.map(k => labels[k])
+  const { v, change, notice } = useTrade(() => ({
+    values: { at: local(p.at), end: local(p.end), place: p.place, items: p.items, price: p.price, deposit: p.deposit },
+    sources: { end: 'original' },
+  }))
+  const input = tradeInput(v, change)
+  function propose(e) {
+    e.preventDefault()
+    if (pending) return
+    const issue = scheduleIssue(v, false)
+    if (issue) {
+      e.currentTarget.elements[issue.startsWith('반납') ? 'end' : 'at'].focus()
+      return say(issue)
+    }
+    run('terms', {
+      ...v, revision: revision.current, ...(p.host !== u && { account }),
+      price: +v.price, deposit: +v.deposit, at: Date.parse(v.at), end: Date.parse(v.end),
+    })
   }
   return (
-    <form
-      className="stack"
-      onSubmit={(e) => {
-        e.preventDefault()
-        let v = Object.fromEntries(new FormData(e.target))
-        run('terms', {
-          ...v,
-          revision: revision.current,
-          price: +v.price,
-          deposit: +v.deposit,
-          at: +new Date(v.at),
-          end: +new Date(v.end),
-        })
-      }}
-    >
+    <form className="stack trade-form" onSubmit={propose}>
       <h2>대여 조건 제안</h2>
-      {aiReady() && page === 'chat' && <AiTerms apply={applyTerms} />}
-      <Field label="대여" type="datetime-local" {...bind('at')} />
-      <Field label="반납" type="datetime-local" {...bind('end')} />
-      {['place', 'items', 'price', 'deposit'].map((k, i) => (
-        <Field
-          key={k}
-          label={['장소', '구성품', '대여료', '보증금'][i]}
-          {...bind(k)}
-          type={i > 1 ? 'number' : 'text'}
-          min="0"
-        />
-      ))}
+      {aiReady() && page === 'chat' && <AiTerms apply={fields => change(fields, 'ai')} onBusy={wait} />}
+      {notice}
+      {input('place', '장소')}
+      {input('items', '구성품', 'text', { maxLength: 250 })}
+      <RentalFields v={v} change={change} terms />
       {p.host !== u && <BankPicker value={account} onChange={choose} />}
-      <Btn type="submit">제안하고 내 동의 확정</Btn>
+      <Btn type="submit" disabled={pending}>제안하고 내 동의 확정</Btn>
     </form>
   )
 }
@@ -585,7 +567,7 @@ function Sheet({ type: t }) {
               </label>
             )}
             {t.amount != null && (
-              <Field label={'실제 금액 입력 · ' + money(t.amount)} name="amount" type="number" min="0" />
+              <Field label={'실제 금액 입력 · ' + money(t.amount)} name="amount" type="number" inputMode="numeric" min="0" />
             )}
             {t.action === 'review' && (
               <>
@@ -598,6 +580,8 @@ function Sheet({ type: t }) {
                 <Field
                   label="실제 총액"
                   type="number"
+                  inputMode="numeric"
+                  min="1"
                   name="actual"
                   defaultValue={p.subtotal + p.delivery - p.discount}
                 />
@@ -625,7 +609,7 @@ function Privacy() {
     </label>
   )
 }
-function Upload({ onFile, avatar = false, onBusy, onReceipt, reading = false }) {
+function Upload({ onFile, avatar = false, onBusy, onReceipt, reading = false, disabled = false }) {
   const { say } = useApp()
   async function load(e) {
     const f = e.target.files[0]
@@ -664,8 +648,8 @@ function Upload({ onFile, avatar = false, onBusy, onReceipt, reading = false }) 
   return (
     <label className="upload">
       <I n="ImagePlus" />
-      {avatar ? '사진 변경' : reading ? '주문 내역을 읽고 있어요…' : '주문 화면 첨부'}
-      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={reading} onChange={load} />
+      {avatar ? '사진 변경' : reading ? '주문 내역을 읽고 있어요…' : onReceipt ? '주문 사진으로 채우기' : '주문 화면 첨부'}
+      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={reading || disabled} onChange={load} />
     </label>
   )
 }
@@ -806,88 +790,57 @@ function DeadlinePicker({ value, onChange }) {
   )
 }
 function Editor() {
-  const { p, u, pid, page, act, say, me } = useApp(),
+  const { p, u, pid, page, act, say, me, posts } = useApp(),
     revision = ref(p?.revision),
     edit = page === 'edit',
     kind = edit ? p.kind : pid,
     food = kind === 'food',
     key = 'draft-' + u + '-' + pid
-  const [v, set] = use(() => {
-    const {
-      title,
-      category,
-      items,
-      body,
-      place,
-      cap,
-      price,
-      subtotal,
-      delivery,
-      discount,
-      account,
-      deposit,
-      at,
-      end,
-    } = p || {}
+  const { v, sources, change, notice } = useTrade(() => {
     const initial = edit
       ? {
-          total: subtotal + delivery - discount,
-          title,
-          category,
-          items,
-          body,
-          place,
-          cap,
-          price,
-          subtotal,
-          delivery,
-          discount,
-          deposit,
-          at: local(at),
-          end: food ? '' : local(end),
+          title: p.title, category: p.category, items: p.items, body: p.body,
+          place: p.place, at: local(p.at),
+          ...(food ? { cap: p.cap, subtotal: p.subtotal, delivery: p.delivery, discount: p.discount }
+            : { price: p.price, deposit: p.deposit, end: local(p.end) }),
         }
       : {
-          key: crypto.randomUUID(),
-          kind,
-          category: cats[kind][0],
-          cap: 2,
+          key: crypto.randomUUID(), category: '기타',
           at: local(Date.now() + (food ? 30 : 60) * 60000),
-          end: local(Date.now() + 14400000),
-          delivery: 0,
-          discount: 0,
-          deposit: 0,
+          ...(food ? { cap: 2, delivery: 0, discount: 0 }
+            : { deposit: 0, end: local(Date.now() + 4 * hourMs) }),
         }
     let draft
     try { draft = JSON.parse(localStorage.getItem(key)) } catch {}
-    return { ...initial, ...draft, account: food ? (edit ? account || '' : primaryBank(me)) : '' }
+    if (edit && draft?._revision != null && draft._revision !== revision.current) draft = null
+    const { _sources, _revision, ...saved } = draft || {}
+    const values = { ...initial, ...saved, account: food ? (edit ? p.account || '' : primaryBank(me)) : '' }
+    // Old drafts do not distinguish typed values from suggestions. Preserve them.
+    const sources = _sources || Object.fromEntries(Object.keys(edit ? values : saved)
+      .filter(k => tradeLabels[k] && filled(values[k])).map(k => [k, 'manual']))
+    return { values, sources }
+  }, ({ values, sources }) => {
+    const { account, ...draft } = values
+    const { account: privateSource, ...publicSources } = sources
+    try {
+      localStorage.setItem(key, JSON.stringify({ ...draft, _sources: publicSources, _revision: revision.current }))
+    } catch {}
   })
   const [reading, wait] = use(false),
+    [writing, setWriting] = use(false),
     [cloudReceipt, useCloud] = use(false),
-    manual = ref(new Set()),
-    scanned = ref([]),
     active = ref(true),
     [preview, previewSet] = use(false)
-  const total = +v.subtotal + Number(v.delivery) - Number(v.discount)
+  const input = tradeInput(v, change)
+  const bill = food && splitBill(v)
+  const title = v.title?.trim() || v.items?.trim().slice(0, 45) || ''
+  const category = sources.category ? v.category : suggestCategory(kind, title, v.items)
+  const places = [...new Set(posts.filter(x => x.host === u && !x.deleted && x.place)
+    .sort((a,b) => b.created - a.created).map(x => x.place))].slice(0, 3)
   effect(() => {
     active.current = true
     return () => { active.current = false }
   }, [])
-  function change(obj, fromPhoto = false) {
-    if (!fromPhoto) {
-      for (const k of Object.keys(obj)) {
-        if (obj[k] === '') manual.current.delete(k)
-        else manual.current.add(k)
-      }
-    }
-    set((old) => {
-      const next = { ...old, ...obj }
-      const { account, ...draft } = next
-      try {
-        localStorage.setItem(key, JSON.stringify(draft))
-      } catch {}
-      return next
-    })
-  }
   async function read(file) {
     wait(true)
     try {
@@ -902,167 +855,136 @@ function Editor() {
       const fallback = cloudReceipt && !result
       if (!result) result = await recognizeReceipt(file)
       if (!active.current) return
-      // Replacing a photo clears old OCR values, but keeps entries typed by the user.
-      const values = {}
-      for (const k of scanned.current) values[k] = ['delivery', 'discount'].includes(k) ? 0 : ''
-      Object.assign(values, result)
-      for (const k of manual.current) delete values[k]
-      scanned.current = Object.keys(result)
-      change(values, true)
-      say(scanned.current.length
-        ? (fallback ? '기기에서 읽었어요. 빈칸은 직접 입력해 주세요.' : '빈칸은 직접 입력해 주세요.')
-        : '주문 내역을 읽지 못했어요. 직접 입력해 주세요.')
+      const keys = ['items','subtotal','delivery','discount','total'].filter(k => result[k] != null)
+      if (!keys.length) return say('주문 내역을 읽지 못했어요. 직접 입력해 주세요.')
+      const used = change(Object.fromEntries(keys.map(k => [k, result[k]])), 'photo')
+      if (!used.length) return say('직접 입력한 값은 그대로 유지했어요.')
+      say(fallback ? '기기에서 읽었어요. 빈칸은 직접 입력해 주세요.' : '빈칸은 직접 입력해 주세요.')
     } catch {
       if (active.current) say('주문 내역을 읽지 못했어요. 직접 입력해 주세요.')
     } finally {
       wait(false)
     }
   }
-  const input = (k, label, type = 'text', props = {}) => (
-    <Field
-      label={label}
-      type={type}
-      value={v[k] ?? ''}
-      min={type === 'number' ? 0 : undefined}
-      maxLength={type === 'text' ? 45 : undefined}
-      onChange={(e) => change({ [k]: e.target.value })}
-      {...props}
-    />
-  )
   async function submit(e) {
     e.preventDefault()
-    if (food && !(Date.parse(v.at) > Date.now() + 1000)) {
+    if (reading || writing) return
+    function invalid(selector, message) {
       previewSet(false)
-      requestAnimationFrame(() => document.querySelector('.deadline-open')?.focus())
-      return say('마감 시간이 지났어요. 다시 선택해 주세요.')
+      requestAnimationFrame(() => document.querySelector('.trade-form ' + selector)?.focus())
+      say(message)
     }
-    if (food && (!Number.isFinite(total) || total <= 0 || total !== +v.total))
-      return say('메뉴 합계 + 배달비 − 할인과 총액이 일치해야 해요.')
+    const issue = scheduleIssue(v, food)
+    if (issue) return invalid(food ? '.deadline-open' : issue.startsWith('반납') ? '[name=end]' : '[name=at]', issue)
+    if (food && (!bill.valid || bill.mismatch))
+      return invalid(bill.mismatch ? '[name=total]' : '[name=subtotal]', '메뉴 합계 + 배달비 − 할인과 총액이 일치해야 해요.')
+    if (food && !filled(v.account)) return invalid('[name=account]', '입금 계좌를 입력해 주세요.')
     if (!preview) {
       previewSet(true)
       scrollTo(0, 0)
       return
     }
     const data = {
-      ...v,
-      kind,
-      body: v.body || '',
-      pid,
-      revision: revision.current,
-      at: +new Date(v.at),
-      end: +new Date(v.end),
+      key: v.key, title, category, items: v.items, place: v.place, kind, body: v.body || '',
+      pid, revision: revision.current, at: Date.parse(v.at),
+      ...(food ? {
+        cap: +v.cap, subtotal: +bill.subtotal, delivery: +v.delivery, discount: +v.discount,
+        total: +bill.total, account: v.account,
+      } : { price: +v.price, deposit: +v.deposit, end: Date.parse(v.end) }),
     }
-    for (const k of ['cap', 'subtotal', 'delivery', 'discount', 'total', 'price', 'deposit'])
-      data[k] = +v[k] || 0
-    const r = await act(edit ? 'edit' : 'create', data, edit ? '변경했어요.' : '등록했어요.')
-    if (r) {
-      localStorage.removeItem(key)
-      location.replace('#detail/' + (r.created || pid))
+    const result = await act(edit ? 'edit' : 'create', data, edit ? '변경했어요.' : '등록했어요.')
+    if (result) {
+      try { localStorage.removeItem(key) } catch {}
+      location.replace('#detail/' + (result.created || pid))
     }
   }
   if (!me.verified) return <Empty title="ERICA 인증 후 작성할 수 있어요" />
   return (
-    <form className="stack narrow" onSubmit={submit}>
+    <form className="stack narrow trade-form" onSubmit={submit}>
       {preview ? (
         <>
-          <h2>{v.title}</h2>
+          <h2>{title}</h2>
           <Details
             data={{
+              카테고리: category,
               장소: v.place,
-              ...(food ? foodSchedule(Date.parse(v.at)) : { 일정: date(+new Date(v.at)) + ' ~ ' + date(+new Date(v.end)) }),
+              ...(food ? foodSchedule(Date.parse(v.at)) : { 일정: date(Date.parse(v.at)) + ' ~ ' + date(Date.parse(v.end)) }),
               내용: v.items,
-              ...(food
-                ? {
-                    인원: v.cap + '명',
-                    총액: money(v.total),
-                    '1인 부담': money(Math.floor(total / v.cap)),
-                    계좌: v.account,
-                  }
-                : { 대여료: money(v.price), 보증금: money(v.deposit) }),
+              ...(food ? {
+                인원: v.cap + '명',
+                총액: money(bill.total),
+                '1인 부담': money(bill.share),
+                ...(bill.remainder > 0 && { '파티장 부담': money(bill.share + bill.remainder) }),
+                계좌: v.account,
+              } : { 대여료: money(v.price), 보증금: money(v.deposit), '처음 보낼 금액': money(+v.price + +v.deposit) }),
             }}
           />
-          <p>{v.body}</p>
-          <Btn kind="sub" onClick={() => previewSet(false)}>
-            다시 수정
-          </Btn>
+          {v.body && <p>{v.body}</p>}
+          <Btn kind="sub" onClick={() => { previewSet(false); scrollTo(0,0) }}>다시 수정</Btn>
         </>
       ) : (
         <>
-          <small>계좌와 첨부 사진을 제외한 작성 내용은 이 기기에 임시 저장돼요.</small>
-          {aiReady() && <AiWriter kind={kind} disabled={reading} apply={fields => {
-            for (const k of Object.keys(fields)) {
-              if (manual.current.has(k) || scanned.current.includes(k)) delete fields[k]
-            }
-            change(fields, true)
-            return Object.keys(fields).length
-          }} />}
-          {food && (
-            <>
-              {aiReady() && <label className="flex ai-opt">
-                <input type="checkbox" checked={cloudReceipt} disabled={reading}
-                  onChange={e => useCloud(e.target.checked)} />
-                주문 사진을 OpenAI에 보내 AI로 읽기
-              </label>}
-              <Upload onReceipt={read} reading={reading} />
-              <small>{cloudReceipt
-                ? '주소·연락처·결제 정보를 가려 주세요. AI 연결 실패 시 기기에서 읽어요.'
-                : '선택 사항 · 개인정보를 가린 이미지만 사용하세요. 기기에서만 인식해요.'}</small>
-            </>
-          )}
-          {input('title', '제목', 'text', {
-            placeholder: food ? '함께 주문할 음식은 무엇인가요?' : '어떤 물건이 필요하세요?',
-          })}
-          <Dropdown
-            label="카테고리" value={v.category} onChange={(category) => change({ category })}
-            options={cats[kind].map((c) => [c, c])}
-          />
-          {input('items', food ? '메뉴와 수량' : '물품과 구성품', 'text', { maxLength: 250 })}
+          <div className="trade-tools">
+            {aiReady() && <AiWriter kind={kind} disabled={reading} onBusy={setWriting} apply={fields => change(fields, 'ai')} />}
+            {food && (
+              <>
+                <Upload onReceipt={read} reading={reading} disabled={writing} />
+                {aiReady() && <label className="flex ai-opt">
+                  <input type="checkbox" checked={cloudReceipt} disabled={reading || writing}
+                    onChange={e => useCloud(e.target.checked)} />
+                  주문 사진을 OpenAI에 보내 AI로 읽기
+                </label>}
+                <small>{cloudReceipt
+                  ? '주소·연락처·결제 정보를 가려 주세요. AI 연결 실패 시 기기에서 읽어요.'
+                  : '개인정보를 가려 주세요. 사진은 이 기기에서만 읽어요.'}</small>
+              </>
+            )}
+            {notice && <div className="trade-assist">
+              {notice}
+              <button type="submit" className="accent" disabled={reading || writing}>
+                {(!filled(v.items) || !filled(v.place) || (food ? !filled(v.account) || !bill.valid : !filled(v.price)))
+                  ? '남은 입력칸으로 이동' : '미리보기로 이동'}
+                <I n="ArrowRight" s={16} />
+              </button>
+            </div>}
+          </div>
+          <div className="trade-section">
+            <h3>{food ? '함께 주문할 음식' : '빌리고 싶은 물건'}</h3>
+            {input('items', food ? '메뉴와 수량' : '물품과 구성품', 'text', {
+              maxLength: 250, placeholder: food ? '예) 페퍼로니 피자 L 한 판' : '예) 공학용 계산기 1개',
+            })}
+            {input('title', '제목 (선택)', 'text', {
+              required: false, 'aria-label': '제목',
+              placeholder: v.items?.trim().slice(0, 45) || (food ? '함께 주문할 음식은 무엇인가요?' : '어떤 물건이 필요하세요?'),
+            })}
+            {!filled(v.title) && <small className="trade-hint">비워 두면 위 내용을 제목으로 사용해요.</small>}
+            <Dropdown label="카테고리" value={category} onChange={category => change({ category })}
+              options={cats[kind].map(c => [c, c])} />
+          </div>
           {food ? (
             <>
-              <div className="grid">
-                {input('subtotal', '메뉴 합계 (원)', 'number')}
-                {input('delivery', '배달비 (원)', 'number')}
-                {input('discount', '할인 (원)', 'number')}
-                {input('cap', '본인 포함 인원', 'number', { min: 2, max: 8 })}
-              </div>
-              <div className="panel stack">
-                <b>
-                  계산 금액 {money(total || 0)} · 1인 {money(Math.floor(total / v.cap) || 0)}
-                </b>
-                {input('total', '주문 총액 확인 (원)', 'number', { min: 1 })}
-                <button type="button" className="accent" onClick={() => change({ total: total || 0 })}>
-                  계산 금액으로 채우기
-                </button>
-              </div>
-              <BankPicker value={v.account} onChange={(account) => change({ account })} food />
+              <SplitFields v={v} change={change} bill={bill} />
+              <FoodDeadline value={v.at} onChange={at => change({ at })} />
             </>
-          ) : (
-            <div className="grid">
-              {input('price', '희망 대여료 (원)', 'number')}
-              {input('deposit', '보증금 (원)', 'number')}
-            </div>
-          )}
-          {food ? (
-            <FoodDeadline value={v.at} onChange={(at) => change({ at })} />
-          ) : (
-            <>
-              {input('at', '대여 시작', 'datetime-local')}
-              {input('end', '반납 예정', 'datetime-local')}
-            </>
-          )}
-          {input('place', food ? '수령 장소' : '거래 장소')}
-          <label>
-            상세 설명
-            <textarea
-              value={v.body || ''}
-              maxLength="700"
-              placeholder="함께 거래할 분에게 알려주세요."
-              onChange={(e) => change({ body: e.target.value })}
-            />
-          </label>
+          ) : <RentalFields v={v} change={change} />}
+          <div className="trade-section">
+            {input('place', food ? '수령 장소' : '거래 장소', 'text', { placeholder: '건물과 만날 지점을 적어 주세요' })}
+            {!!places.length && <div className="trade-places" role="group" aria-label="최근 사용한 장소">
+              {places.map(place => <button type="button" key={place} aria-pressed={v.place === place}
+                onClick={() => change({ place })}><I n="MapPin" s={14}/>{place}</button>)}
+            </div>}
+            {food && <BankPicker value={v.account} onChange={account => change({ account })} food />}
+            <label>
+              상세 설명 (선택)
+              <textarea value={v.body || ''} maxLength="700" rows={2}
+                placeholder="함께 거래할 분에게 알려주세요."
+                onChange={(e) => change({ body: e.target.value })} />
+            </label>
+            <small>계좌와 첨부 사진을 제외한 작성 내용은 이 기기에 임시 저장돼요.</small>
+          </div>
         </>
       )}
-      <Btn type="submit" disabled={reading}>
+      <Btn type="submit" disabled={reading || writing}>
         {preview ? (edit ? '수정 완료' : '등록하기') : '내용 확인'}
       </Btn>
     </form>
@@ -1243,6 +1165,7 @@ function Login() {
         <label className="login-field">
           <input
             type="email"
+            maxLength={78}
             placeholder="id@hanyang.ac.kr"
             autoComplete="email"
             autoCapitalize="none"
@@ -1261,6 +1184,12 @@ function Login() {
           <span>한양대 이메일</span>
           {web && <I n="Mail" s={21} />}
         </label>
+        {!busy && !sent && /^[a-z0-9._+-]{1,64}@?$/i.test(email) && (
+          <button type="button" className="accent school-address" onClick={() => {
+            clearNotice?.()
+            setEmail(email.replace(/@$/, '') + '@hanyang.ac.kr')
+          }}>@hanyang.ac.kr 붙이기</button>
+        )}
         {verifying && (
           <div className="login-code" key={sent.id || sent.deadline}>
             <label className="login-field">

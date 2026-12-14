@@ -37,6 +37,7 @@ if (local) {
 const path = (...parts) => doc(db, ...parts)
 const group = (...parts) => collection(db, ...parts)
 const adminRef = path('settings', 'roles')
+const bankBook = (uid) => path('people', uid, 'private', 'bankAccounts')
 const secret = (pid) => path('posts', pid, 'private', 'data')
 const room = (pid, key) => group('posts', pid, 'rooms', key || 'party', 'messages')
 const clean = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined))
@@ -101,7 +102,7 @@ function watch(key, target) {
           return
         }
         // A rejected listing subscription must not block account access or retry every 4s.
-        if (key === 'posts' && error.code === 'permission-denied') {
+        if ((key === 'posts' || key === 'banks') && error.code === 'permission-denied') {
           w.data = []
           w.denied = true
           resolve()
@@ -215,6 +216,7 @@ async function read() {
   staff = value('roles')?.adminEmail === user.email
   await Promise.all([
     watch('profiles', group('profiles')),
+    watch('banks', bankBook(u)),
     watch('posts', group('posts')),
     watch('reads', group('people', u, 'chatReads')),
     watch('alerts', query(group('alerts'), where('to', '==', u))),
@@ -226,6 +228,8 @@ async function read() {
   ])
   if (current !== u) return null
   state.postsDenied = watched.get('posts')?.denied
+  if (watched.get('banks')?.denied) me.banksUnavailable = true
+  else me.bankBook = value('banks')
   for (const p of value('profiles') || []) {
     if (p.id !== u)
       state.users[p.id] = {
@@ -336,6 +340,8 @@ async function apply(state, u, b) {
   if (['seen', 'like', 'block'].includes(a)) {
     const field = { seen: 'seen', like: 'likes', block: 'blocked' }[a]
     toWrite.update(path('people', u), { [field]: state.users[u][field] })
+  } else if (a === 'bankBook') {
+    toWrite.set(bankBook(u), state.users[u].bankBook)
   } else if (a === 'name') {
     const update = { name: state.users[u].name }
     if (b.avatar !== undefined) update.avatar = state.users[u].avatar

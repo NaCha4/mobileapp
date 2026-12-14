@@ -19,6 +19,7 @@ const titles = {
   profile: '내 프로필',
   settings: '설정',
   account: '계정 정보',
+  banks: '입금 계좌 관리',
   blocked: '차단 사용자 관리',
   reviews: '받은 거래 후기',
   listings: '작성한 모집 글',
@@ -377,7 +378,7 @@ function App() {
   const unreadChats = chats.reduce((total, c) => total + c.unread, 0)
   const p = d.posts.find((x) => x.id === pid),
     pendingApproval = !d.demo && d.me && !d.me.verified,
-    accountPage = ['profile', 'reviews', 'listings', 'settings', 'account', 'blocked', 'reports', 'admin'].includes(page),
+    accountPage = ['profile', 'reviews', 'listings', 'settings', 'account', 'banks', 'blocked', 'reports', 'admin'].includes(page),
     activeTab = nav.findIndex(([key]) => key === (accountPage ? 'activity' : page)),
     main = activeTab >= 0 && !accountPage && !(page === 'chats' && pid),
     unread = d.alerts.some((a) => a.at > d.me?.seen) && badgeEnabled(d.u)
@@ -416,6 +417,7 @@ function App() {
     listings: <Profile />,
     settings: <Settings />,
     account: <AccountInfo />,
+    banks: <BankAccounts />,
     blocked: <Blocked />,
     alerts: <Alerts />,
     reports: <Reports />,

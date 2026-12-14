@@ -311,14 +311,7 @@ function Progress() {
           )}
           <div className="flex">
             <b>{p.account}</b>
-            <button type="button" className="end accent copy-account" onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(p.account)
-                say('계좌를 복사했어요.')
-              } catch {
-                say('계좌를 길게 눌러 복사해 주세요.')
-              }
-            }}>계좌 복사</button>
+            <button type="button" className="end accent copy-account" onClick={() => copyBank(p.account, say)}>계좌 복사</button>
           </div>
           <p>{money(amount)} · 앱 밖에서 직접 송금해 주세요. 송금 표시만으로 돈이 이체되지 않아요.</p>
           {payer
@@ -388,7 +381,8 @@ function Progress() {
 }
 const local = (t) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 function Terms() {
-  const { p, u, run } = useApp(),
+  const { p, u, run, me } = useApp(),
+    [account, choose] = use(() => p.account || primaryBank(me)),
     revision = ref(p.revision)
   return (
     <form
@@ -419,7 +413,7 @@ function Terms() {
           defaultValue={p[k]}
         />
       ))}
-      {p.host !== u && <Field label="입금 계좌" name="account" defaultValue={p.account} />}
+      {p.host !== u && <BankPicker value={account} onChange={choose} />}
       <Btn type="submit">제안하고 내 동의 확정</Btn>
     </form>
   )
@@ -538,6 +532,8 @@ function Sheet({ type: t }) {
           <DeadlinePicker value={t.value} onChange={t.onChange} />
         ) : t === 'terms' ? (
           <Terms />
+        ) : t.action === 'bankBook' ? (
+          <BankForm {...t} />
         ) : (
           <form className="stack" onSubmit={submit}>
             <h2>{t.title}</h2>
@@ -844,11 +840,9 @@ function Editor() {
           discount: 0,
           deposit: 0,
         }
-    try {
-      return { ...initial, ...JSON.parse(localStorage.getItem(key)), account: account || '' }
-    } catch {
-      return initial
-    }
+    let draft
+    try { draft = JSON.parse(localStorage.getItem(key)) } catch {}
+    return { ...initial, ...draft, account: food ? (edit ? account || '' : primaryBank(me)) : '' }
   })
   const [reading, wait] = use(false),
     manual = ref(new Set()),
@@ -998,10 +992,7 @@ function Editor() {
                   계산 금액으로 채우기
                 </button>
               </div>
-              {input('account', '입금 계좌 · 참여자에게만 공개', 'text', {
-                placeholder: '은행명, 계좌번호, 예금주',
-                maxLength: 70,
-              })}
+              <BankPicker value={v.account} onChange={(account) => change({ account })} food />
             </>
           ) : (
             <div className="grid">
@@ -1354,6 +1345,7 @@ function Profile() {
           </section>
         </>
       )}
+      {id === u && <BankMenuItem />}
     </div>
   )
 }
@@ -1410,6 +1402,7 @@ function Settings() {
         {me.verified ? (
           <>
             <ProfileItem icon="UserRound" onClick={() => go('account')}>계정 정보</ProfileItem>
+            <BankMenuItem />
             <ProfileItem icon="Ban" onClick={() => go('blocked')}>차단 사용자 관리</ProfileItem>
             <ProfileItem icon="Flag" onClick={() => go('reports')}>내 신고 내역</ProfileItem>
           </>

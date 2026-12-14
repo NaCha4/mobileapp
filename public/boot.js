@@ -1,7 +1,7 @@
 // JSX is transformed in the browser by Babel Standalone.
 async function boot() {
   const sources = await Promise.all(
-    ['core', 'feed', 'chat', 'app'].map(async (name) => {
+    ['core', 'feed', 'chat', 'banks', 'app'].map(async (name) => {
       const r = await fetch('./' + name + '.jsx')
       if (!r.ok) throw Error(name)
       return r.text()

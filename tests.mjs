@@ -83,6 +83,31 @@ const data = {
   price: 1000,
   deposit: 5000,
 }
+test('내 계좌만 관리하고 대표 변경·삭제 후에도 기존 입금 계좌 유지', async () => {
+  const owner = client(), other = client()
+  await owner('demo', { user: '4' })
+  await other('demo', { user: '5' })
+  const item = { bank: '예시은행', number: '000-111-222', holder: '한양인', memo: '비공개 메모' }
+  const save = { ...item, operation: 'save', index: -1, bookRevision: 0 }
+  await owner('bankBook', { ...save, number: '------' }, 400)
+  const first = (await owner('bankBook', save)).me.bankBook
+  assert.deepEqual(first.entries, [item])
+  await owner('bankBook', { ...save, bookRevision: 1, number: '000111222' }, 400)
+  await owner('bankBook', { ...save, number: '999999' }, 409)
+  const next = await owner('bankBook', { ...save, bookRevision: 1, number: '999999', primary: true })
+  assert.equal(next.me.bankBook.entries[0].number, '999999')
+  const account = '예시은행 999999 (예금주 한양인)'
+  const { created } = await owner('create', { ...data, account, key: 'bank-test' })
+  const change = await owner('bankBook', { operation: 'primary', index: 1, bookRevision: 2 })
+  assert.equal(change.me.bankBook.entries[0].number, item.number)
+  await owner('bankBook', { operation: 'remove', index: 1, bookRevision: 3 })
+  const empty = await owner('bankBook', { operation: 'remove', index: 0, bookRevision: 4 })
+  assert.deepEqual(empty.me.bankBook.entries, [])
+  assert.equal(empty.posts.find((x) => x.id === created).account, account)
+  const outside = await other()
+  assert.equal(outside.users['4'].bankBook, undefined)
+  assert.equal(outside.posts.find((x) => x.id === created).account, null)
+})
 async function transaction(info) {
   const { created: pid } = await a('create', info)
   return async (who, act, fields = {}, code = 200) => {

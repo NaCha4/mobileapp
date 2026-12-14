@@ -67,6 +67,28 @@ service cloud.firestore {
       && request.resource.data.at>=resource.data.at;
    }
   }
+  // Owner only. The /people staff read permission does not extend to subcollections.
+  match /people/{owner}/private/bankAccounts {
+   function validBank(row) {
+    return row is map && row.keys().hasOnly(['bank','number','holder','memo'])
+      && text(row.bank,20) && text(row.holder,20) && row.memo is string && row.memo.size()<=30
+      && text(row.number,30) && row.number.matches('^[0-9]+(-[0-9]+)*$')
+      && row.number.replace('-','').size()>=6
+      && row.bank.size()+row.number.size()+row.holder.size()<=62;
+   }
+   function slot(rows,i){return rows.size()<=i || validBank(rows[i]);}
+   function validBook(d) {
+    let rows=d.entries;
+    return d.keys().hasOnly(['entries','revision']) && d.revision is int && rows is list
+      && rows.size()<=10 && slot(rows,0) && slot(rows,1) && slot(rows,2) && slot(rows,3)
+      && slot(rows,4) && slot(rows,5) && slot(rows,6) && slot(rows,7) && slot(rows,8) && slot(rows,9);
+   }
+   allow get: if uid()==owner && member();
+   allow create: if uid()==owner && member() && validBook(request.resource.data)
+     && request.resource.data.revision==1;
+   allow update: if uid()==owner && member() && validBook(request.resource.data)
+     && request.resource.data.revision==resource.data.revision+1;
+  }
   match /reports/{id} {
    allow read: if member() && (staff() || resource.data.from==uid());
    allow create: if member() && request.resource.data.from==uid() && request.resource.data.id==id

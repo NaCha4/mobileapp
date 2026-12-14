@@ -224,6 +224,74 @@ let otpServer, app
     await clickAccount('뒤로')
     await a.page.locator('.banners').waitFor()
     console.log('Home, profile, reports, admin, approval and back navigation OK')
+    await b.page.goto(origin + '/#profile')
+    await b.page.getByRole('button', { name: '입금 계좌 관리' }).click()
+    const bankButton = (name) => b.page.getByRole('button', { name, exact: true })
+    async function registerBank(bank, number) {
+      await bankButton('계좌 추가').click()
+      const dialog = b.page.locator('dialog')
+      await dialog.getByLabel('은행', { exact: true }).fill(bank)
+      await dialog.getByLabel('계좌번호').fill(number)
+      await dialog.getByLabel('예금주').fill('테스트')
+      await dialog.getByLabel(/메모/).fill('개인용')
+      await dialog.getByRole('button', { name: '저장' }).click()
+      await dialog.waitFor({ state: 'detached' })
+    }
+    await registerBank('가상은행', '000-222-444')
+    await registerBank('예시은행', '001-333-555')
+    await b.page.evaluate(async (uid) => {
+      const { getFirestore, doc, setDoc } = await import('/vendor/firebase.js')
+      const ref = doc(getFirestore(), 'people', uid, 'private', 'bankAccounts')
+      const valid = { bank: '예시', number: '123456', holder: '이름', memo: '' }
+      for (const bad of [
+        { revision: 2, entries: [] },
+        { revision: 3, entries: [{ ...valid, secret: true }] },
+        { revision: 3, entries: [{ ...valid, number: '1-2-3-4' }] },
+        { revision: 3, entries: Array(11).fill(valid) },
+      ]) {
+        try {
+          await setDoc(ref, bad)
+          throw Error('Unexpected bank book update')
+        } catch (e) {
+          if (e.code !== 'permission-denied') throw e
+        }
+      }
+    }, b.u)
+    await bankButton('대표계좌로 지정').click()
+    await b.page.locator('.primary-bank').getByText('예시은행').waitFor()
+    await b.page.reload()
+    await b.page.locator('.primary-bank').getByText('예시은행').waitFor()
+    assert.equal((await a.request()).users[b.u].bankBook, undefined)
+    await a.page.evaluate(async (uid) => {
+      const { getFirestore, doc, getDoc, setDoc } = await import('/vendor/firebase.js')
+      const ref = doc(getFirestore(), 'people', uid, 'private', 'bankAccounts')
+      for (const run of [() => getDoc(ref), () => setDoc(ref, { revision: 4, entries: [] })]) {
+        try {
+          await run()
+          throw Error('Another user can access the bank book')
+        } catch (e) {
+          if (e.code !== 'permission-denied') throw e
+        }
+      }
+    }, b.u)
+    await b.page.goto(origin + '/#new/food')
+    const bankInput = b.page.locator('.bank-picker input[name=account]')
+    await bankInput.waitFor({state: 'attached'})
+    assert.equal(await bankInput.inputValue(), '예시은행 001-333-555 (예금주 테스트)')
+    await b.page.locator('.bank-picker [role=combobox]').click()
+    await b.page.getByRole('option', { name: /가상은행/ }).click()
+    assert.equal(await bankInput.inputValue(), '가상은행 000-222-444 (예금주 테스트)')
+    assert.equal(await b.page.evaluate(() => JSON.stringify(localStorage).includes('000-222-444')), false)
+    await b.page.goto(origin + '/#banks')
+    await b.page.locator('.bank-card:not(.primary-bank)').getByText('수정').click()
+    await b.page.locator('dialog').getByLabel('메모 (선택)').fill('대여용')
+    await b.page.locator('dialog').getByText('저장', { exact: true }).click()
+    await b.page.getByText(/예금주 테스트 · 대여용/).waitFor()
+    await b.page.locator('.primary-bank').getByText('수정').click()
+    await bankButton('삭제').click()
+    await bankButton('삭제 확인').click()
+    await b.page.locator('.primary-bank').getByText('가상은행').waitFor()
+    console.log('Private account book, default, editing, deletion and payment selection OK')
     const base = {
       title: '시험용 음식',
       body: '시연',
@@ -375,7 +443,15 @@ let otpServer, app
     await r(b, 'join')
     await r(b, 'chat', { room: b.u, text: '안녕하세요' })
     await r(a, 'choose', { target: b.u })
+    await bankButton('조건 제안·수정').click()
+    await bankInput.waitFor({ state: 'attached' })
+    assert.equal(await bankInput.inputValue(), '가상은행 000-222-444 (예금주 테스트)')
+    await bankButton('닫기').click()
     await r(b, 'terms', { account: '테스트' })
+    await bankButton('조건 제안·수정').click()
+    await bankInput.waitFor({ state: 'attached' })
+    assert.equal(await bankInput.inputValue(), '테스트')
+    await bankButton('닫기').click()
     await r(a, 'terms', { price: 1200 })
     await assert.rejects(() => r(a, 'agree'), /이미 확인/)
     await r(b, 'terms', { price: 1000, account: '테스트' })

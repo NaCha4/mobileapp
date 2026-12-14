@@ -14,6 +14,34 @@ const num = (v, min = 0, max = 10000000) => {
   return v
 }
 const done = (p) => ['done', 'cancel'].includes(p.stage)
+// The first entry is the default. A revision protects positional edits across devices.
+function updateBankBook(me, b) {
+  const book = me.bankBook || { revision: 0, entries: [] }
+  check(b.bookRevision === book.revision, '계좌 목록이 변경됐어요. 다시 열어 주세요.', 409)
+  const entries = [...book.entries]
+  const { index } = b
+  const adding = b.operation === 'save' && index === -1
+  if (!adding) check(Number.isInteger(index) && index >= 0 && index < entries.length)
+  if (b.operation === 'remove') entries.splice(index, 1)
+  else if (b.operation === 'primary') entries.unshift(...entries.splice(index, 1))
+  else {
+    check(b.operation === 'save')
+    check(!adding || entries.length < 10, '계좌는 최대 10개까지 등록할 수 있어요.')
+    const bank = str(b.bank, 20), holder = str(b.holder, 20), memo = str(b.memo || '', 30, false)
+    const number = str(b.number, 40).replace(/\s/g, '')
+    const digits = number.replace(/-/g, '')
+    check(/^\d+(-\d+)*$/.test(number) && digits.length >= 6 && number.length <= 30,
+      '계좌번호는 숫자 6자리 이상, 하이픈 포함 30자 이내로 입력해 주세요.')
+    check(bank.length + number.length + holder.length <= 62, '은행명과 예금주 이름을 조금 줄여 주세요.')
+    check(!entries.some((x, i) => i !== index && x.bank === bank && x.number.replace(/-/g, '') === digits),
+      '이미 등록한 계좌예요.')
+    const entry = { bank, number, holder, memo }
+    if (adding) entries.push(entry)
+    else entries[index] = entry
+    if (b.primary) entries.unshift(...entries.splice(adding ? entries.length - 1 : index, 1))
+  }
+  me.bankBook = { entries, revision: book.revision + 1 }
+}
 const audience = (p) => p.stage === 'open' ? [...p.members, ...p.offers] : p.members
 // A party belongs to its current members. Each rental offer has a separate room.
 export function roomKeys(p, u) {
@@ -190,6 +218,7 @@ export function transactionModel(
       return
     }
     check(me.verified, 'ERICA 인증이 필요해요.', 403)
+    if (a === 'bankBook') return updateBankBook(me, b)
     if (a === 'block') {
       check(users[b.target] && u !== b.target)
       me.blocked = me.blocked.includes(b.target)

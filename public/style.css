@@ -1165,6 +1165,66 @@ textarea {
   margin-left: auto;
   color: var(--sub);
 }
+.bank-page {
+  padding-top: 10px;
+}
+.bank-card {
+  padding: 14px 18px 4px;
+  border: 1px solid var(--control-line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+.primary-bank {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--tint) 32%, var(--surface));
+}
+.bank-icon, .bank-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--accent);
+  background: var(--tint);
+  border-radius: 12px;
+}
+.bank-icon { width: 36px; height: 36px; }
+.bank-badge { padding: 4px 8px; font-size: 12px; }
+.bank-card h3 { word-break: break-word; }
+.bank-number {
+  display: block;
+  margin: 14px 0 4px;
+  font-size: 22px;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+.bank-edit, .bank-copy, .bank-remove {
+  flex: none;
+  font-size: 14px;
+  min-height: 42px;
+}
+.bank-edit { color: var(--sub); }
+.bank-remove { padding: 0 16px; }
+.bank-buttons {
+  display: flex;
+  margin-top: 16px;
+  border-top: 1px solid var(--control-line);
+}
+.bank-buttons button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 48px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.bank-picker { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.bank-picker .dropdown-trigger, .bank-picker [role='option'] {
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
+}
 .account-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;

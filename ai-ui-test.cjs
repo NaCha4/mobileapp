@@ -35,7 +35,6 @@ const origin = 'http://127.0.0.1:4497/'
             case 'draft':
               if (data.kind === 'food') return { items:'피자 L 한 판', total:18001, cap:3, account:'ignored' }
               return { title:'계산기 대여', category:'학습용품', items:'계산기', price:3000, place:'제1공학관' }
-            case 'photo': return { keywords:['보조배터리'], summary:'보조배터리' }
             case 'translate': return { translation:'I can lend it.' }
             case 'terms': return { price:4000,deposit:13000,place:'학생회관' }
             case 'receipt':
@@ -76,20 +75,22 @@ const origin = 'http://127.0.0.1:4497/'
     assert.equal(await removed.count(),0)
     assert.equal(await page.evaluate(() => window.calls.length),0)
     await go('rent')
-    await page.getByRole('button',{name:'물품 사진 매칭'}).waitFor()
+    await page.getByRole('heading',{name:'물품 대여',exact:true}).waitFor()
+    assert.equal(await page.getByRole('button',{name:'물품 사진 매칭'}).count(),0)
+    assert.equal(await page.locator('.search input[type=file]').count(),0)
+    assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
+      .some(entry => new URL(entry.name).pathname.endsWith('/ai.jsx'))),false)
     await search.fill('보조 배터리')
     await page.locator('.row h3').filter({hasText:'보조배터리'}).waitFor()
+    await page.getByRole('checkbox',{name:'모집 중만'}).uncheck()
     await search.fill('결과가 없는 물품')
     await click('검색어와 필터 초기화')
     assert.equal(await search.inputValue(),'')
+    assert.ok(await page.getByRole('checkbox',{name:'모집 중만'}).isChecked())
     await search.fill('계산기')
-    await click('물품 사진 매칭')
-    assert.equal(await page.getByText(/OpenAI|외부 AI/).count(),0)
-    await fits()
-    await page.locator('input[type=file]').setInputFiles('public/photos/pizza.jpg')
-    await page.locator('.row h3').filter({hasText:'보조배터리'}).waitFor()
-    await click('목록으로')
     assert.equal(await search.inputValue(),'계산기')
+    assert.equal(await page.evaluate(() => window.calls.length),0)
+    await fits()
     await go('new/rent')
     await click('AI로 초안 작성')
     await page.getByLabel('거래 장소').fill('도서관')
@@ -107,7 +108,7 @@ const origin = 'http://127.0.0.1:4497/'
     await category.filter({hasText:'학습용품'}).waitFor()
     await category.click()
     await page.getByRole('option',{name:'전자기기'}).click()
-    assert.deepEqual(await page.evaluate(() => window.calls.map(c=>c.task)),['photo','draft'])
+    assert.deepEqual(await page.evaluate(() => window.calls.map(c=>c.task)),['draft'])
     await page.reload()
     await click('AI로 초안 작성')
     await field('초안 요청').fill('계산기 대여')
@@ -241,6 +242,6 @@ const origin = 'http://127.0.0.1:4497/'
     assert.ok(await page.evaluate(() => window.calls.every(c =>
       !c.account && !c.text?.includes('010-0000') && (!c.image || c.image.startsWith('data:image/jpeg;base64,')))))
     assert.deepEqual(errors,[])
-    console.log('Local search, rental photo matching, drafts, receipts, translation and terms OK')
+    console.log('Text-only rental search, drafts, receipts, translation and terms OK')
   } finally { await browser.close() }
 })().catch(e => { console.error(e);process.exitCode=1 }).finally(() => server.kill())

@@ -17,21 +17,19 @@
 }
 .ai-button:disabled, .ai-translation button:disabled { opacity: .55; }
 .ai-card > .ai-button { width: 100%; }
-.search .icon { flex-shrink: 0; color: var(--sub); }
 .search input { min-width: 0; }
-.ai-card, .ai-result {
+.ai-card {
   padding: 12px;
   border: 1px solid var(--control-line);
   border-radius: 18px;
   background: var(--surface);
 }
 .ai-card:not(.ai-body) { padding: 0; border: 0; }
-.ai-body, .ai-result { display: grid; gap: 10px; min-width: 0; }
+.ai-body { display: grid; gap: 10px; min-width: 0; }
 .ai-button + .ai-body { margin-top: 10px; }
 .ai-body textarea { margin: 0; width: 100%; min-height: 78px; resize: vertical; }
 .ai-languages { display: flex; gap: 6px; flex-wrap: wrap; }
-.ai-card small, .ai-result small, .ai-translation small { line-height: 1.5; font-size: 13px; color: var(--sub); }
-.ai-result { background: var(--bg); border: 0; gap: 5px; }
+.ai-card small, .ai-translation small { line-height: 1.5; font-size: 13px; color: var(--sub); }
 .policy-link {
   color: var(--accent);
   font-weight: 700;

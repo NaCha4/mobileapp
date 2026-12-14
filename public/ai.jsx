@@ -83,55 +83,6 @@ function AiWriter({ kind, apply, disabled, onBusy }) {
   </div>
 }
 
-const aiNormalize = (s) => String(s || '').toLowerCase().replace(/[^가-힣a-z0-9]/g, '')
-function PhotoMatch({ close }) {
-  const { posts, me, u } = useApp()
-  const [item, setItem] = use(null), [reading, wait] = use(false)
-  const [issue, warn] = use('')
-  const { ask, pending, error } = useAi()
-  const file = ref()
-  const busy = pending || reading
-  async function identify(e) {
-    const photo = e.target.files[0]
-    e.target.value = ''
-    if (!photo) return
-    wait(true)
-    setItem(null)
-    warn('')
-    try {
-      const image = await aiImage(photo)
-      await ask({ task: 'photo', image }, (result) => {
-        const words = (result.keywords || []).map(aiNormalize).filter(Boolean)
-        if (!words.length) return warn('물품을 구분하지 못했어요. 가까이에서 다시 찍어 주세요.')
-        setItem({ name: result.summary || result.keywords[0], words })
-      })
-    } catch { warn('8MB 이하 JPG, PNG, WebP 사진을 선택해 주세요.') }
-    finally { wait(false) }
-  }
-  const matches = !item ? [] : posts.filter(p => {
-    if (p.deleted || p.stage !== 'open' || left(p) <= 0 || me.blocked.includes(p.host)) return false
-    if (p.kind !== 'rent' || p.host === u) return false
-    const haystack = aiNormalize([p.title, p.items, p.category, p.body].join(' '))
-    return item.words.some(w => haystack.includes(w))
-  }).sort((a,b) => a.at - b.at)
-  return <div className="stack narrow">
-    <div className="heading"><h2>물품 사진 매칭</h2><button className="accent" onClick={close}>목록으로</button></div>
-    <div className="ai-card ai-body">
-      <AiButton icon="Camera" disabled={busy} onClick={() => file.current.click()}>물품 사진 선택</AiButton>
-      <input hidden ref={file} type="file" accept="image/jpeg,image/png,image/webp" onChange={identify} />
-      {(issue || error || busy) && <small role="status">{busy ? '물품을 확인하고 있어요…' : issue || error}</small>}
-    </div>
-    {item && <>
-      <div className="ai-result" role="status">
-        <b>{item.name}</b>
-        <small>이 물건을 구하는 글 {matches.length}건</small>
-      </div>
-      {matches.map(x => <Row key={x.id} x={x} />)}
-      {!matches.length && <Empty icon="Camera" title="지금은 이 물건을 구하는 글이 없어요" />}
-    </>}
-  </div>
-}
-
 function AiTranslation({ message }) {
   const [open, toggle] = use(false), [translated, set] = use('')
   const { ask, pending, error } = useAi()

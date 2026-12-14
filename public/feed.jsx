@@ -175,14 +175,11 @@ function Row({ x, hint }) {
 }
 function Browse() {
   const { page, posts, me, session } = useApp(),
-    [matching, setMatching] = use(false),
     [q, setQ] = useScreenValue('query', ''),
     [cat, setC] = useScreenValue('category', '전체'),
     [sort, setS] = useScreenValue('sort', 'new'),
     [only, toggle] = useScreenValue('open', page !== 'likes'),
     [kind, setK] = useScreenValue('kind', ['food', 'rent'].includes(page) ? page : 'all')
-  const canMatch = page === 'rent' && aiReady() && me?.verified
-  if (canMatch && matching) return <PhotoMatch close={() => setMatching(false)} />
   const initialKind = ['food', 'rent'].includes(page) ? page : 'all'
   const filtered = q.trim() || cat !== '전체' || kind !== initialKind || only !== (page !== 'likes')
   function resetSearch() {
@@ -224,7 +221,6 @@ function Browse() {
             }
           }}
         />
-        {canMatch && <Icon n="Camera" label="물품 사진 매칭" onClick={() => setMatching(true)} />}
       </div>
       {page === 'search' && !filtered && <SearchHistory search={setQ}/>}
       {['search', 'likes'].includes(page) && (

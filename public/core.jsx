@@ -363,7 +363,6 @@ function ListSkeleton() {
 // The entry script only defines the login and shared navigation. Fetch each
 // signed-in screen's dependencies once, in parallel with its live data.
 const viewFiles = {
-  rent: ['ai'],
   new: ['editor', 'trade', 'banks', 'ai'],
   edit: ['editor', 'trade', 'banks', 'ai'],
   chat: ['chat', 'app', 'trade', 'banks', 'ai'],

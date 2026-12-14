@@ -1,5 +1,4 @@
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
-import { Timestamp } from 'firebase-admin/firestore'
 
 const minute = 60_000
 const failure = (status, error) => ({ status, data: { error } })
@@ -25,7 +24,7 @@ export function createOtp({ db, key, send, issueLink, now = Date.now }) {
         const times = (user.data()?.times || []).filter((x) => x > t - 10 * minute)
         const requests = (source.data()?.times || []).filter((x) => x > t - 60 * minute)
         if (times.length >= 4 || times.at(-1) > t - 30_000 || requests.length >= 30) return false
-        const purgeAt = Timestamp.fromMillis(t + 60 * minute)
+        const purgeAt = new Date(t + 60 * minute)
         tx.set(host, { times: [...requests, t], purgeAt })
         tx.set(ref, {
           times: [...times, t], purgeAt, id, digest: hash(id + ':' + code),
@@ -63,12 +62,12 @@ export function createOtp({ db, key, send, issueLink, now = Date.now }) {
   }
 }
 
-export function otpHandler(origin, verify) {
+export function otpHandler(origin, verify, path = '/otp') {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Type', 'application/json')
     res.setHeader('X-Content-Type-Options', 'nosniff')
-    if (req.url !== '/otp' || req.headers.origin !== origin) return res.writeHead(403).end()
+    if (req.url !== path || req.headers.origin !== origin) return res.writeHead(403).end()
     res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Access-Control-Allow-Methods', 'POST')
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
@@ -77,12 +76,18 @@ export function otpHandler(origin, verify) {
       return res.writeHead(400).end()
     let input
     try {
-      let body = ''
-      for await (const chunk of req) {
-        body += chunk
-        if (body.length > 1024) return res.writeHead(413).end()
+      if (req.rawBody) {
+        // Cloud Functions already consumed the stream.
+        if (req.rawBody.length > 1024) return res.writeHead(413).end()
+        input = req.body
+      } else {
+        let body = ''
+        for await (const chunk of req) {
+          body += chunk
+          if (body.length > 1024) return res.writeHead(413).end()
+        }
+        input = JSON.parse(body)
       }
-      input = JSON.parse(body)
     } catch {
       return res.writeHead(400).end()
     }

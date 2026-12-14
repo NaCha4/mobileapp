@@ -4,7 +4,7 @@ import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
 import nodemailer from 'nodemailer'
 import config from './public/firebase-config.js'
-import { createOtp, otpHandler } from './otp.mjs'
+import { createOtp, otpHandler } from './functions/otp.mjs'
 
 const env = process.env
 if (env.FIREBASE_AUTH_EMULATOR_HOST || env.FIRESTORE_EMULATOR_HOST)

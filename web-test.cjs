@@ -15,7 +15,7 @@ let otpServer, app
   // Never use production credentials or deliver real mail from this test.
   process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099'
   process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080'
-  const { createOtp, otpHandler } = await import('./otp.mjs')
+  const { createOtp, otpHandler } = await import('./functions/otp.mjs')
   app = require('firebase-admin/app').initializeApp({ projectId: project })
   const db = require('firebase-admin/firestore').getFirestore(app)
   const auth = require('firebase-admin/auth').getAuth(app)

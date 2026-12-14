@@ -1,5 +1,11 @@
 {
   "firestore": { "rules": "firestore.rules" },
+  "functions": [{
+    "source": "functions",
+    "codebase": "otp",
+    "runtime": "nodejs22",
+    "ignore": ["node_modules", ".env*", ".secrets*", "*.log", ".git"]
+  }],
   "emulators": {
     "auth": { "host": "127.0.0.1", "port": 9099 },
     "firestore": { "host": "127.0.0.1", "port": 8080 },

@@ -16,7 +16,15 @@ Node.js 24 환경에서 `node server.mjs`를 실행하고 [앱](http://127.0.0.1
 
 인증 서버가 설정되면 한양대 이메일로 받은 6자리 코드를 원래 앱 화면에 입력합니다. 메일을 다른 기기에서 확인해도 됩니다. 첫 인증 때 계정을 만들고 기존 사용자는 같은 Firebase 계정으로 돌아옵니다. 거래에는 별도의 ERICA 소속 승인이 필요합니다.
 
-GitHub Pages에는 정적 파일만 올라갑니다. `public/otp-config.js`의 기본값은 빈 문자열입니다. 이때 기존 이메일 링크로 로그인하며 다른 브라우저에서 링크를 열면 이메일을 다시 묻습니다. OTP 서비스가 설정된 뒤에도 이미 발송한 로그인 링크는 처리합니다.
+GitHub Pages에는 정적 파일만 올라갑니다. `public/otp-config.js`는 서울 리전의 Firebase Functions `emailOtp`를 가리킵니다. 앱 주소는 `https://nacha4.github.io/mobileapp/`입니다. 빈 문자열로 설정하면 기존 이메일 링크로 로그인하며 다른 브라우저에서 링크를 열면 이메일을 다시 묻습니다. 이미 발송한 로그인 링크는 OTP 화면 배포 후에도 처리합니다.
+
+### 발표용 Firebase 함수
+
+`functions/index.mjs`는 Node.js 22에서 실행됩니다. 의존성은 `npm ci --prefix functions`로 설치합니다. 실행 계정은 Secret Manager의 `ERICA_OTP_CONFIG`에서 발신 주소, Gmail 앱 비밀번호, OTP 검증용 키를 가져옵니다. 실제 값은 소스나 설정 파일에 넣지 않습니다. 함수의 최소 인스턴스는 0, 최대는 1입니다. 배포와 발표 종료 후 정리 절차는 [SECURITY.md](SECURITY.md)를 참고하세요.
+
+로컬 OTP 검증에는 Auth 및 Firestore 에뮬레이터와 `node web-test.cjs`를 사용하세요. 일반 개발 서버는 운영 인증 서비스에 연결됩니다.
+
+### 별도의 Node.js 서버로 운영할 경우
 
 1. 별도 Node.js 24 서버에서 `npm ci --omit=dev`로 의존성을 설치합니다. `.env.example`에 표시된 값을 서버 환경으로 주입합니다. `OTP_APP_URL`은 경로까지 포함한 웹 앱 주소입니다. SMTP 발송 계정과 무작위 비밀값은 서버에만 둡니다. Firebase Admin SDK는 해당 프로젝트의 애플리케이션 기본 사용자 인증 정보(ADC)를 사용합니다.
 2. `npm run start:otp`로 인증 서버를 실행하고 HTTPS로 `/otp`를 제공합니다. 서버는 코드 검증에 성공한 경우에만 Firebase 로그인 링크를 발급합니다. 앱은 링크를 메일이나 주소창에 노출하지 않고 Firebase SDK에 전달합니다. Firebase 이메일 링크 제공자와 승인 도메인을 유지하세요.

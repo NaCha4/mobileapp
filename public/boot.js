@@ -35,12 +35,10 @@ const loadViews = (() => {
     return pending.get(name)
   }
   async function boot() {
-    const preview = new URLSearchParams(location.search).get('demo') === '1'
-    const data = preview ? import('./preview.js' + version)
-      : window.legacyAPI ? null : import('./firebase-web.js' + version)
+    const firebase = window.legacyAPI ? null : import('./firebase-web.js' + version)
     const entry = Promise.all([source('core'), source('login'), libraries])
       .then(([core, login]) => render(core + '\n' + login, 'entry'))
-    const [adapter] = await Promise.all([data, entry])
+    const [adapter] = await Promise.all([firebase, entry])
     if (adapter) {
       window.ericaWeb = adapter
       adapter.sessionReady.then(signedIn => {

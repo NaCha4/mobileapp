@@ -26,7 +26,8 @@ for (const [name, handler] of [['OTP', otpHandler(webOrigins, assert.fail, '/')]
     for (const origin of ['https://ericashare.site', 'https://nacha4.github.io']) {
       assert.deepEqual(await preflight(handler, origin), { code: 204, allow: origin, vary: 'Origin' })
     }
-    for (const origin of [undefined, 'null', 'http://ericashare.site', 'https://ericashare.site.invalid']) {
+    for (const origin of [undefined, 'null', 'http://ericashare.site', 'https://ericashare.site.invalid',
+      'http://127.0.0.1:4175', 'http://localhost:4175']) {
       assert.deepEqual(await preflight(handler, origin), { code: 403, allow: null, vary: 'Origin' })
     }
   })

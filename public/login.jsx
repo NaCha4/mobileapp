@@ -184,6 +184,7 @@ function Login() {
           <>
             <div className="brand"><img src="./mark.svg?v=fast1" alt="" /><span>에리카쉐어</span></div>
             <LoginTitle key={title} text={title} delay={sent ? 80 : 120} />
+            {window.ericaWeb.development && <p className="login-help">로컬 테스트용 계정이에요. 메일 대신 화면에 인증번호가 표시돼요.</p>}
           </>
         ) : <h2>{title}</h2>}
         <label className="login-field">
@@ -245,7 +246,7 @@ function Login() {
               <p className="login-help" role="status">인증 시간이 지났어요. 새 코드를 받아 주세요.</p>
             ) : (
               <div className="login-resend">
-                <span>메일이 오지 않았나요?</span>
+                <span>{sent.hint ? '새 코드가 필요한가요?' : '메일이 오지 않았나요?'}</span>
                 <button type="button" onClick={send} disabled={busy || sending || cooldown > 0}>
                   {cooldown ? cooldown + '초 후 다시 받기' : '다시 받기'}
                 </button>

@@ -86,5 +86,20 @@ module.exports = async (a,b,c,origin) => {
   await wait(a,stock,9)
   assert.equal((await one(a,stock)).slots.length,0)
   assert.equal((await one(buyer,repeat)).stage,'done')
+  // These categories have a custom icon on requests, but a booking keeps Package.
+  for (const category of ['전자기기','학습용품','생활용품']) {
+    const item = (await a.request({...row,category,action:'listItem',key:crypto.randomUUID()})).created
+    await open(b,item)
+    const id = (await action(b,item,'book',dates)).created
+    await open(a,id)
+    await open(b,id)
+    await action(a,id,'terms',terms)
+    await wait(b,id,1)
+    assert.equal((await one(b,id)).photo,'Package')
+    await action(b,id,'agree')
+    await wait(a,id,2)
+    assert.equal((await one(a,id)).stage,'handoff')
+    await action(a,id,'cancel',{reason:'검증 완료'})
+  }
   console.log('Lending roles, duplicate guard, direct denial, atomic overlap, adjacency, cancellation, return and repeat OK')
 }

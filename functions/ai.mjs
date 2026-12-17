@@ -372,7 +372,7 @@ async function npcReply(p, personality, history, line, infer, time) {
 }
 
 // Per-instance backstop. Counters are bounded by the global hourly budget.
-export function aiHandler({ verify, getKey, readChat, npc, send = fetch, now = Date.now }) {
+export function aiHandler({ verify, getKey, readChat, npc, send = fetch, now = Date.now, origins = webOrigins }) {
   let minute, hour, count = 0
   const users = new Map(), hourly = new Map(), actions = new Map()
   async function infer(request) {
@@ -388,7 +388,7 @@ export function aiHandler({ verify, getKey, readChat, npc, send = fetch, now = D
     res.set('Cache-Control', 'no-store')
     const origin = req.get('origin')
     res.set('Vary', 'Origin')
-    if (!webOrigins.includes(origin)) return res.sendStatus(403)
+    if (!origins.includes(origin)) return res.sendStatus(403)
     res.set('Access-Control-Allow-Origin', origin)
     res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type')
     res.set('Access-Control-Allow-Methods', 'HEAD, POST, OPTIONS')

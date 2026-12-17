@@ -115,7 +115,7 @@ let otpServer, app
       }
       page.setDefaultTimeout(8000)
       page.on('pageerror', (e) => {
-        console.log('page failed', e.name)
+        console.log('page failed', new URL(page.url()).hash, e.stack)
         process.exitCode = 1
       })
       page.on('request', (r) => {
@@ -343,6 +343,9 @@ let otpServer, app
     await b.page.goto(origin + '/#home')
     await b.page.locator('.banners').waitFor()
     assert.equal((await b.request()).me.bankBook, undefined)
+    assert.equal((await a.request()).users[b.u], undefined)
+    await a.page.goto(origin + '/#profile/' + b.u)
+    await a.page.locator('.account-hero').waitFor()
     assert.equal((await a.request()).users[b.u].bankBook, undefined)
     await a.page.evaluate(async (uid) => {
       const { getFirestore, doc, getDoc, setDoc } = await import('/vendor/firebase.js')
@@ -641,6 +644,9 @@ let otpServer, app
     const inquiries = await make('rent', { title: tag + ' 문의' })
     await inquiries(b, 'join')
     await inquiries(b, 'chat', { room: b.u, text: '문의 A' })
+    // An unrelated food detail no longer subscribes to every new rental.
+    assert.ok(!(await c.request()).posts.some(p=>p.id===inquiries.pid))
+    await c.page.goto(origin + '/#detail/' + inquiries.pid)
     await sync(c, inquiries.pid, 'open', 1)
     await c.request({ action: 'join', pid: inquiries.pid, revision: 1 })
     await c.page.goto(origin + '/#chat/' + inquiries.pid + '/' + c.u)

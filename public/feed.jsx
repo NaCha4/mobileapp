@@ -179,16 +179,21 @@ function Row({ x, hint }) {
   )
 }
 function Browse() {
-  const { page, posts, me, session } = useApp(),
+  const { page, posts, me, session, route, browseIds, hasMorePosts } = useApp(),
     [q, setQ] = useScreenValue('query', ''),
     [side, setSide] = useScreenValue('direction', 'all'),
     [cat, setC] = useScreenValue('category', '전체'),
     [pickerOpen, setPickerOpen] = use(false),
     categoryButton = ref(),
     [sort, setS] = useScreenValue('sort', 'new'),
+    [count, extend] = useScreenValue('rowCount', 24),
     [only, toggle] = useScreenValue('open', page !== 'likes'),
     [kind, setK] = useScreenValue('kind', ['food', 'rent'].includes(page) ? page : 'all')
   const initialKind = ['food', 'rent'].includes(page) ? page : 'all'
+  effect(() => {
+    if (page !== 'likes') window.ericaWeb?.setBrowse?.(route, {sort, count, only, recent:[...session.viewed]})
+  }, [route, sort, count, only])
+  const pageIds = browseIds && new Set(browseIds)
   const filtered = q.trim() || side !== 'all' || cat !== '전체' || kind !== initialKind || only !== (page !== 'likes')
   function resetSearch() {
     setQ('')
@@ -200,7 +205,7 @@ function Browse() {
   }
   const list = posts.filter(
     (p) =>
-      !p.booking && !p.paused &&
+      (!pageIds || p.npc || pageIds.has(p.id)) && !p.booking && !p.paused &&
       (side === 'all' || Boolean(p.lend) === (side === 'lend')) &&
       (page !== 'likes' || me.likes.includes(p.id)) &&
       (!only || (p.stage === 'open' && left(p) > 0)) &&
@@ -272,8 +277,8 @@ function Browse() {
           options={[['new', '최신순'], ['time', '마감순'], ['price', '낮은 가격순']]}
         />
       </div>
-      <BrowseRows list={list} query={q} session={session} />
-      {!list.length && (
+      <BrowseRows list={list} query={q} session={session} count={count} extend={extend} remote={hasMorePosts} />
+      {!list.length && !hasMorePosts && (
         <Empty
           icon="Search"
           title={page === 'likes' && !filtered ? '찜한 글이 없어요' : '검색 결과가 없어요'}
@@ -305,10 +310,9 @@ function Tabs({ choices, value, set }) {
 
 // Keep the user's scroll position when returning to an expanded list.
 // Filtering and sorting always operate on the whole local result set.
-function BrowseRows({ list, query, session }) {
-  const [count, extend] = useScreenValue('rowCount', 24)
+function BrowseRows({ list, query, session, count, extend, remote }) {
   const more = ref()
-  const hasMore = list.length > count
+  const hasMore = list.length > count || (remote && list.length === count)
   effect(() => {
     if (!hasMore || !window.IntersectionObserver) return
     const observer = new IntersectionObserver(entries => {
@@ -325,8 +329,8 @@ function BrowseRows({ list, query, session }) {
         <Row key={x.id} x={x}
           hint={x.stage !== 'open' || left(x) < 1 ? x.place + ' · ' + date(x.at) : null} />
       ))}
-      {hasMore && <button type="button" ref={more} className="line accent" onClick={() => extend(count + 24)}>
-        더 보기
+      {(hasMore || remote) && <button type="button" ref={more} className="line accent" onClick={() => extend(count + 24)}>
+        {list.length ? '더 보기' : '다음 글에서 계속 찾기'}
       </button>}
     </div>
   )

@@ -721,6 +721,10 @@ function App() {
           </div>
         </div>
       </header>
+      {window.ericaWeb?.development && <div className="warning" role="status">
+        로컬 테스트 · {document.querySelector('meta[name="local-ai"]')?.content === 'live'
+          ? 'AI 요청은 OpenAI에 전송돼요.' : 'AI 기능은 예시 응답을 사용해요.'}
+      </div>}
       {d.postsDenied && (
         <div className="warning" role="alert">
           로그인은 완료됐지만 게시글을 읽을 권한이 없어요. 운영자에게 문의해 주세요.

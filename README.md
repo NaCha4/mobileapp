@@ -1,13 +1,26 @@
 # 에리카쉐어
 
-한양대 ERICA 학생들이 음식을 함께 주문하고 물건을 빌리는 모바일 웹 앱입니다. 기본 실행 방식은 Firebase Web SDK입니다. 브라우저에서 Firebase Authentication과 Cloud Firestore로 직접 연결됩니다. 로컬 서버는 public 폴더의 정적 파일만 제공합니다.
+한양대 ERICA 학생들이 음식을 함께 주문하고 물건을 빌리는 모바일 웹 앱입니다. 브라우저에서 Firebase Web SDK로 Authentication과 Cloud Firestore에 연결합니다.
 
 ## 실행과 Firebase 콘솔 설정
 
-Node.js 24 환경에서 `node server.mjs`를 실행하고 [앱](http://127.0.0.1:4175/)을 엽니다. 현재 PC에서는 프로젝트에 포함한 라이브러리만으로 실행할 수 있습니다. 서비스 계정, Admin SDK 설정, 별도 Storage 버킷이 필요하지 않습니다. 프로젝트 설정은 public/firebase-config.js에 있습니다.
+로컬 개발에는 Node.js 24, Java 21 이상이 필요합니다. Java를 PATH에 등록하거나 `.tools/java/bin`에 두세요. 전체 화면 테스트에는 Chrome도 필요합니다. 새 체크아웃에서 아래 명령을 순서대로 실행하세요.
+
+```sh
+npm ci
+npm ci --prefix functions
+npm install --prefix .tools/firebase firebase-tools@15
+npm start
+```
+
+`npm start` 또는 `node server.mjs`는 전용 프로젝트 `demo-erica-share`의 Auth와 Firestore 에뮬레이터를 실행합니다. 첫 실행 때 에뮬레이터를 다운로드합니다. [로컬 앱](http://127.0.0.1:4175/)에서 가상의 학교 주소로 인증 코드를 신청하고 화면에 나온 데모 코드를 입력하세요. 계정과 글은 에뮬레이터를 종료하면 사라집니다. 외부 메일은 보내지 않습니다.
+
+로컬 AI는 기본적으로 예시 응답을 사용합니다. 영수증은 기기에서 인식합니다. 실제 모델로 테스트할 때만 서버 프로세스에 `ERICA_LOCAL_OPENAI_API_KEY`를 별도로 설정하세요. 이때는 요청이 OpenAI로 전송되고 비용이 발생할 수 있습니다. 키는 소스와 공개 파일에 넣지 마세요. 로컬 주소를 운영 함수의 허용 목록에 추가할 필요가 없습니다.
+
+### 운영 Firebase 설정
 
 1. [Authentication](https://console.firebase.google.com/project/mobileapp-5651a/authentication/providers)에서 이메일/비밀번호와 이메일 링크(비밀번호가 필요 없는 로그인)를 모두 활성화합니다.
-2. [승인된 도메인](https://console.firebase.google.com/project/mobileapp-5651a/authentication/settings)에서 127.0.0.1을 추가합니다. localhost 또는 실제 배포 도메인으로 접속하면 그 호스트도 등록합니다. 포트 번호와 프로토콜은 입력하지 않습니다.
+2. [승인된 도메인](https://console.firebase.google.com/project/mobileapp-5651a/authentication/settings)에서 실제 배포 도메인을 확인합니다. 포트 번호와 프로토콜은 입력하지 않습니다.
 3. [Firestore Database](https://console.firebase.google.com/project/mobileapp-5651a/firestore)에서 기본 데이터베이스 (default)가 없다면 Standard 버전, 프로덕션 모드로 생성합니다. 전용 프로젝트에서 규칙 탭에 firestore.rules 전체를 붙여넣고 게시합니다. 공유 프로젝트는 기존 규칙을 보존하면서 해당 경로의 허용 범위를 검토해야 합니다.
 4. 데이터 탭에서 settings 컬렉션의 roles 문서에 adminEmail 문자열 필드를 만듭니다. 실제 운영자가 사용할 한양대 이메일 전체를 소문자로 저장합니다.
 5. 운영자는 내 활동 → 설정 → 운영 관리에서 신고를 처리합니다. 가입과 거래에는 운영자 승인이 필요 없습니다. 기존 데모 거래와 사용자는 자동 업로드하지 않습니다.
@@ -58,7 +71,7 @@ AI 모델은 `gpt-6-luna`, 서버는 `functions:otp:ericaAi`입니다. Firebase 
 
 `functions/index.mjs`는 Node.js 22에서 실행됩니다. 의존성은 `npm ci --prefix functions`로 설치합니다. 실행 계정은 Secret Manager의 `ERICA_OTP_CONFIG`에서 발신 주소, Gmail 앱 비밀번호, OTP 검증용 키를 가져옵니다. 실제 값은 소스나 설정 파일에 넣지 않습니다. 함수의 최소 인스턴스는 0, 최대는 1입니다. 배포와 발표 종료 후 정리 절차는 [SECURITY.md](SECURITY.md)를 참고하세요.
 
-로컬 OTP 검증에는 Auth 및 Firestore 에뮬레이터와 `node web-test.cjs`를 사용하세요. 일반 개발 서버는 운영 인증 서비스에 연결됩니다.
+로컬 OTP와 AI의 통합 검증에는 `npm run test:all`을 사용하세요. 개발 서버를 먼저 종료해 9099, 8080 포트를 비워 주세요.
 
 ### 별도의 Node.js 서버로 운영할 경우
 
@@ -73,13 +86,13 @@ AI 모델은 `gpt-6-luna`, 서버는 `functions:otp:ericaAi`입니다. Firebase 
 
 - React 18.3.1과 브라우저의 Babel Standalone 7.28.5가 JSX 화면을 구성합니다. public/boot.js가 JSX를 불러와 변환합니다. sdk-entry.js의 빌드는 Firebase 라이브러리만 갱신하며 앱 화면은 사전 컴파일하지 않습니다.
 - 시작할 때 Firebase와 core.jsx, login.jsx를 동시에 불러옵니다. 로그인 후에는 core.jsx의 viewFiles에 등록된 화면별 파일과 common.jsx, ux.jsx, feed.jsx를 브라우저에서 한 번씩 변환합니다. 새 화면을 추가할 때는 해당 화면의 직접 진입과 새로고침도 확인합니다. 정적 파일 변경 시 index.html의 배포 버전을 올려 캐시를 갱신합니다.
-- 홈 첫 진입은 모집 중인 공고를 먼저 표시하고 내 거래와 알림을 실시간으로 이어서 받습니다. 전체 검색과 거래 이력에 필요한 공고·프로필은 이후 화면에서 불러옵니다. 목록은 24개씩 렌더링합니다. 계좌·신고 구독은 사용하는 화면을 벗어나면 해제합니다.
+- 홈은 현재 시간대 이후의 모집 글을 표시하고 내 거래와 알림을 실시간으로 이어서 받습니다. 반띵·대여·검색 목록은 정렬 기준에 맞춰 24건씩 읽고 다음 페이지 유무를 한 건 더 읽어 확인합니다. 화면에서 필요한 프로필만 조회하며 화면을 벗어나면 해당 조회와 계좌·신고 구독을 해제합니다.
 - 새 아이콘을 추가하면 `node tools/startup-icons.mjs`로 icons.js를 다시 만듭니다. 화면 글꼴은 `fonttools`와 `brotli`가 있는 Python에서 `python tools/startup-font.py`로 생성합니다. 포함되지 않은 글자는 원본 Pretendard로 표시합니다. 두 원본의 라이선스는 public/vendor에 있습니다.
 - `node startup-test.cjs`는 로컬 데모에서 화면별 로딩, 실패 후 재시도, 목록 스크롤, 실시간 갱신을 검사합니다. web-test.cjs는 에뮬레이터에서 로그인 전 다운로드 목록과 화면별 구독도 검사합니다.
 - public/firebase-web.js가 인증과 Firestore 실시간 구독을 담당합니다. 프로필과 인증 상태는 profiles, 개인 이메일·찜·차단은 people, 공고·후기·거래 단계는 posts에 저장합니다. 계좌·송금 상태는 posts 아래 private/data, 주문 사진은 proofs, 대화는 rooms 아래 messages에 저장합니다. alerts는 앱 내 알림, reports는 신고입니다.
 - public/domain.js가 거래 단계를 검사합니다. Firestore 규칙에서도 사용자 자격, 참여 여부, 변경 가능한 필드, 거래 버전을 확인합니다. 클라이언트는 송금과 환불 여부를 표시하며 실제 계좌 이체는 외부에서 진행합니다. 주문 후 증빙 첨부는 글쓰기의 AI 자동 입력과 별도로 진행합니다.
 - 최초 연결에는 공고가 없습니다. 계정 두 개를 일반 창과 시크릿 창에서 사용해 거래를 시연할 수 있습니다. 상용 배포 전 규칙 검토, 요금 및 데이터 보관 정책, 분쟁 처리 절차가 필요합니다.
-- 로컬 테스트는 npm ci 후 node --test tests.mjs를 사용합니다. 이 PC의 ./emulator.ps1 -Test는 전용 Firebase 에뮬레이터와 Chrome으로 API 및 직접 연결 테스트를 실행합니다. 이미 로컬 에뮬레이터를 실행했다면 node web-test.cjs로 직접 연결 테스트만 수행할 수 있습니다. 4276 포트는 에뮬레이터 전용입니다.
+- `npm run test:all`은 SQLite, AI·영수증·도메인, 화면·초기 로딩, Firebase 에뮬레이터, 실제 규칙을 적용한 회원 간 대여, NPC 및 로컬 개발 서버 테스트를 실행합니다. SQLite 단계에서 건너뛴 Firebase 재시작 테스트는 에뮬레이터 단계에서 실행합니다. 기존 `./emulator.ps1 -Test`도 사용할 수 있습니다. 4276 포트는 브라우저 통합 테스트 전용입니다.
 - 기존 SQLite 시연은 PowerShell에서 `$env:BACKEND='sqlite'; node server.mjs`로 실행합니다. 이 모드는 4173 포트와 local.sqlite를 사용합니다. 새 PowerShell 세션에서는 다시 Web SDK가 기본입니다.
 
 ## 기존 SQLite 데모 시나리오

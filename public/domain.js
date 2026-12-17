@@ -424,7 +424,9 @@ export function transactionModel(
           }
           if (p.stockId) available(posts.find(x => x.id === p.stockId), f.at, f.end, p.id)
           if (!host && f.price + f.deposit) p.account = str(b.account, 70)
-          Object.assign(p, f)
+          // A proposal changes negotiation fields only. Keep the booking's original icon.
+          const { items, place, at, end, price, deposit } = f
+          Object.assign(p, { items, place, at, end, price, deposit })
           p.terms = u
           p.checks = [u]
           p.stage = 'agree'

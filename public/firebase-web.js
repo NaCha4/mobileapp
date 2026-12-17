@@ -1,8 +1,8 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
 import { mergeNpc, npcPayload } from './npc-web.js?v=lenders1'
-import { transactionModel, roomId, roomKeys } from './domain.js?v=lending1'
-import {
+import { transactionModel, roomId, roomKeys } from './domain.js?v=scoped1'
+const {
   initializeApp,
   getAuth,
   connectAuthEmulator,
@@ -18,14 +18,20 @@ import {
   getDocs,
   query,
   where,
+  orderBy,
+  startAfter,
+  limit,
+  documentId,
   onSnapshot,
   writeBatch,
   runTransaction,
   Bytes,
-} from './vendor/firebase.js'
+} = await import('./vendor/firebase.js' + new URL(import.meta.url).search)
 
 // Test instances use their own project identity and never send production credentials.
-const local = location.hostname === '127.0.0.1' && location.port === '4276'
+const local = ['127.0.0.1', 'localhost'].includes(location.hostname)
+const testing = local && location.port === '4276'
+export const development = local && !testing
 const app = initializeApp(
   local ? { projectId: 'demo-erica-share', apiKey: 'test-api-key', appId: 'demo-web' } : config,
 )
@@ -71,6 +77,13 @@ let loginError = '',
 const watched = new Map()
 let refreshTimer
 let nextNpcSync = 0
+const browsing = new Map()
+const pageSize = 24
+export function setBrowse(route, options) {
+  if (JSON.stringify(browsing.get(route)) === JSON.stringify(options)) return
+  browsing.set(route, options)
+  refresh()
+}
 function refresh() {
   clearTimeout(refreshTimer)
   refreshTimer = setTimeout(() => window.dispatchEvent(new Event('firebase-data')), 70)
@@ -78,6 +91,7 @@ function refresh() {
 function stop() {
   for (const w of watched.values()) w.stop()
   watched.clear()
+  browsing.clear()
   nextNpcSync = 0
   current = ''
   starting = null
@@ -95,6 +109,7 @@ function watch(key, target) {
         // Do not start member subscriptions from an uncommitted profile.
         if (key === 'self' && snapshot.metadata.hasPendingWrites) return
         w.data = snapshot.docs ? snapshot.docs.map((d) => ({ ...d.data(), id: d.id })) : snapshot.data()
+        if (key.startsWith('posts/page/')) w.cursor = snapshot.docs[pageSize - 1]
         resolve()
         refresh()
       },
@@ -134,8 +149,9 @@ onAuthStateChanged(auth, (user) => {
   }
 })
 async function otpRequest(body) {
-  const url = new URL(otpUrl)
-  if (url.protocol !== 'https:' && !(local && url.hostname === '127.0.0.1'))
+  const url = development ? new URL('/otp', location.origin) : new URL(otpUrl)
+  if (url.protocol !== 'https:' && !(development && url.origin === location.origin) &&
+      !(testing && url.hostname === '127.0.0.1'))
     throw err('인증 서버 주소를 확인해 주세요.')
   const email = address(body.email)
   const response = await fetch(url, {
@@ -157,7 +173,7 @@ async function otpRequest(body) {
     throw err(message || '인증 서비스에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.')
   }
   if (body.action === 'code' && data.sent && data.id && data.remaining > 0)
-    return { sent: true, id: data.id, remaining: data.remaining }
+    return { sent: true, id: data.id, remaining: data.remaining, ...(development && {hint:data.hint}) }
   if (body.action === 'login' && data.link && isSignInWithEmailLink(auth, data.link))
     return finish(email, data.link)
   throw err('인증을 완료하지 못했어요. 코드를 다시 받아 주세요.')
@@ -209,7 +225,8 @@ async function initialize(user) {
   await Promise.all([watch('self', profile), watch('prefs', prefs)])
   return registered
 }
-async function read(action) {
+async function read(body) {
+  const action = body?.action
   const user = auth.currentUser
   if (!user) return null
   const u = user.uid
@@ -236,17 +253,10 @@ async function read(action) {
   }
   staff = value('roles')?.adminEmail === user.email
   const posts = group('posts')
-  const home = screen === 'home' && (!action || action === 'like') && !watched.has('posts')
+  const home = screen === 'home' && !action
   const required = []
   required.push(watch('npcBoard',group('npcBoard')),
     watch('npcTrades',query(group('npcTrades'),where('owner','==',u))))
-  if (home) {
-    // Render the open feed first. Include the user's own closed rooms and
-    // active trades as those snapshots arrive, without reading all history.
-    required.push(watch('posts/open', query(posts, where('stage', '==', 'open'))))
-  } else {
-    required.push(watch('posts', posts), watch('profiles', group('profiles')))
-  }
   const banks = screen === 'banks' || (screen === 'new' && pid === 'food') ||
     ['edit', 'detail', 'chat'].includes(screen) || action === 'bankBook'
   const reports = screen === 'reports' || screen === 'admin' || action === 'resolve'
@@ -264,33 +274,115 @@ async function read(action) {
   ]
   if (!home) required.push(...badges)
   else Promise.allSettled(badges)
+  // Membership keeps personal history and unread rooms available on every screen.
+  const personal = ['members', 'offers'].map(field =>
+    watch('posts/' + field, query(posts, where(field, 'array-contains', u))))
+  if (home) Promise.allSettled(personal)
+  else required.push(...personal)
+  const scope = new Set(['posts/members', 'posts/offers'])
+  const listen = (id, target) => {
+    scope.add(id)
+    return watch(id, target)
+  }
+  const browse = ['food','rent','search'].includes(screen)
+  const profile = ['profile','listings','reviews'].includes(screen) && (pid || u)
+  const detail = ['detail','chat','edit'].includes(screen) && pid
+  const options = browsing.get(viewRoute) || {}
+  // Hourly cutoff keeps old expired listings out without a composite index.
+  const since = Math.floor(Date.now() / 3600000) * 3600000
+  if (screen === 'home' || (screen === 'new' && pid !== 'food')) {
+    required.push(listen('posts/open/' + since, query(posts, where('at', '>', since))))
+  }
+  const safeId = id => typeof id === 'string' && /^[\w-]{1,256}$/.test(id)
+  const realId = id => safeId(id) && !/^npc\d\d(?:-|$)/.test(id)
+  const byIds = (name, ids) => {
+    const keys = []
+    const sorted = [...new Set(ids.filter(realId))].sort()
+    for (let i = 0; i < sorted.length; i += 30) {
+      const chunk = sorted.slice(i,i+30)
+      const id = name + '/ids/' + chunk.join(',')
+      keys.push(listen(id,query(name === 'posts' ? posts : group(name),where(documentId(),'in',chunk))))
+    }
+    return Promise.all(keys)
+  }
+  const history = id => realId(id) && id !== u
+    ? listen('posts/history/'+id,query(posts,where('members','array-contains',id))) : null
+  if (profile) required.push(history(profile))
+  required.push(byIds('posts',[detail,body?.pid,...(screen === 'likes' ? me.likes : []),
+    ...(screen === 'search' ? options.recent || [] : [])]))
   await Promise.all(required)
   if (current !== u) return null
-  state.postsDenied = watched.get(home ? 'posts/open' : 'posts')?.denied
-  if (home && !state.postsDenied) {
-    // watch() schedules a refresh for every new snapshot.
-    Promise.allSettled(['members', 'offers'].map(field =>
-      watch('posts/' + field, query(posts, where(field, 'array-contains', u)))))
-  } else if (!home) {
-    for (const k of ['posts/open', 'posts/members', 'posts/offers']) unwatch(k)
+  if (reports || screen === 'alerts') {
+    const rows = reports ? value(reportKey) : value('alerts')
+    await byIds('posts', (rows || []).map(x => x.pid))
+  }
+  if (browse) {
+    const field = {new:'created',price:'price',time:'at'}[options.sort] || 'created'
+    const pages = Math.ceil((options.count || pageSize) / pageSize)
+    const cutoff = field === 'at' && options.only ? since : 0
+    let cursor
+    state.browseIds = []
+    for (let i=0; i<pages; i++) {
+      const id = 'posts/page/' + field + '/' + cutoff + '/' +
+        (cursor ? cursor.id + '/' + cursor.get(field) : 'first')
+      await listen(id, query(posts, ...(cutoff ? [where('at','>',cutoff)] : []),
+        orderBy(field,field === 'created' ? 'desc' : 'asc'),
+        ...(cursor ? [startAfter(cursor)] : []),limit(pageSize + 1)))
+      if (current !== u) return null
+      const rows = value(id) || []
+      state.browseIds.push(...rows.slice(0,pageSize).map(p=>p.id))
+      state.hasMorePosts = rows.length > pageSize
+      if (!state.hasMorePosts) break
+      cursor = watched.get(id).cursor
+    }
   }
   if (watched.get('banks')?.denied) me.banksUnavailable = true
   else me.bankBook = value('banks')
-  for (const p of value('profiles') || []) {
-    if (p.id !== u)
-      state.users[p.id] = {
-        name: p.name,
-        avatar: p.avatar || '',
-        verified: p.verified,
-        blocked: [],
-      }
-  }
   const listings = new Map()
-  for (const k of home ? ['posts/open', 'posts/members', 'posts/offers'] : ['posts']) {
-    for (const p of value(k) || []) {
-      if (!listings.has(p.id) || listings.get(p.id).revision < p.revision) listings.set(p.id, p)
+  const collect = () => {
+    for (const k of scope) {
+      if (!k.startsWith('posts/')) continue
+      const rows = value(k) || []
+      for (const p of k.startsWith('posts/page/') ? rows.slice(0,pageSize) : rows) {
+        if (k.startsWith('posts/open/') && p.stage !== 'open') continue
+        if (k.startsWith('posts/history/') && screen === 'detail' && !p.reviews.length) continue
+        if (!listings.has(p.id) || listings.get(p.id).revision < p.revision) listings.set(p.id, p)
+      }
     }
   }
+  collect()
+  let focused = listings.get(detail || body?.pid)
+  if (focused) {
+    const matching = focused.kind === 'rent' && focused.stage === 'open' && !focused.deleted &&
+      (screen === 'edit' || (screen === 'detail' && focused.host === u))
+    await Promise.all([screen === 'detail' && history(focused.host), byIds('posts',[focused.stockId]),
+      matching && listen('posts/open/' + since, query(posts, where('at','>',since)))])
+    collect()
+    // A participant may have joined while awaiting the related documents.
+    focused = listings.get(detail || body?.pid)
+  }
+  const people = [profile, body?.target]
+  const participants = focused ? [...focused.members, ...(focused.host === u ? focused.offers : [])] : []
+  if (screen === 'blocked') people.push(...me.blocked)
+  people.push(...participants)
+  for (const p of listings.values()) {
+    if (screen === 'chats' && roomKeys(p,u).length)
+      people.push(...p.members, ...(p.host === u ? p.offers : []))
+    if (screen === 'reviews') people.push(...p.reviews.filter(r=>r.to===profile).map(r=>r.from))
+    if (screen === 'detail' && p.stockId === pid) people.push(p.host)
+  }
+  await byIds('profiles',people.filter(id=>id !== u))
+  if (current !== u) return null
+  for (const k of watched.keys())
+    if (/^(posts|profiles)\//.test(k) && !scope.has(k)) unwatch(k)
+  state.postsDenied = [...scope].some(k => k.startsWith('posts/') && watched.get(k)?.denied)
+  for (const k of scope) if (k.startsWith('profiles/')) {
+    for (const p of value(k) || [])
+      state.users[p.id] = { name:p.name, avatar:p.avatar || '', verified:p.verified, blocked:[] }
+  }
+  // An initial cached "in" snapshot can contain only the previous participants.
+  // Render their newly joined peers while the server snapshot catches up.
+  for (const id of participants) state.users[id] ??= { name:'한양인', verified:false, blocked:[] }
   state.posts = structuredClone([...listings.values()]).sort((a, b) => b.created - a.created)
   state.alerts = [...(value('alerts') || [])].sort((a, b) => b.at - a.at)
   state.reports = structuredClone(value(reportKey) || []).sort(
@@ -356,7 +448,7 @@ async function read(action) {
   state.alerts.sort((a, b) => b.at - a.at)
   if (!state.postsDenied && !watched.get('npcBoard')?.denied && !watched.get('npcTrades')?.denied) {
     const slots = value('npcBoard') || []
-    if (!local && Date.now() >= nextNpcSync && (slots.length < 26 || slots.some(s => s.post.at <= Date.now()))) {
+    if (!testing && Date.now() >= nextNpcSync && (slots.length < 26 || slots.some(s => s.post.at <= Date.now()))) {
       nextNpcSync = Date.now() + 30000
       askAi({ task:'npc', action:'sync' }).catch(() => { nextNpcSync = Date.now() + 10000 })
     }
@@ -464,7 +556,7 @@ async function perform(body) {
     body = null
   }
   if (link()) return blank()
-  const state = await read(body?.action),
+  const state = await read(body),
     u = current
   if (!state || !u) return blank()
   let created
@@ -495,15 +587,16 @@ async function perform(body) {
   const data = body ? await read() : state
   if (!data || current !== u) return blank()
   return { ...model(data).view(u), backend: 'web', viewRoute: data.viewRoute, justRegistered: data.registered,
-    postsDenied: data.postsDenied, chatUnavailable: data.chatUnavailable, created }
+    postsDenied: data.postsDenied, chatUnavailable: data.chatUnavailable, created,
+    browseIds:data.browseIds, hasMorePosts:data.hasMorePosts }
 }
 let pending = Promise.resolve()
 const aiUrl = 'https://asia-northeast3-mobileapp-5651a.cloudfunctions.net/ericaAi'
-export const aiAvailable = !local
+export const aiAvailable = !testing
 export async function askAi(data) {
-  if ((local && data.task !== 'npc') || !auth.currentUser) throw err('학교 계정 로그인 후 이용해 주세요.')
+  if ((testing && data.task !== 'npc') || !auth.currentUser) throw err('학교 계정 로그인 후 이용해 주세요.')
   const token = await auth.currentUser.getIdToken()
-  const r = await fetch(local ? '/npc' : aiUrl, {
+  const r = await fetch(testing ? '/npc' : development ? '/ai' : aiUrl, {
     method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify(data),

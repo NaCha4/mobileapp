@@ -1,10 +1,9 @@
 .lend-tag,.want-tag {
   display:inline-flex; flex:none; padding:3px 7px; border-radius:7px;
-  font-size:11px; font-weight:700; line-height:1.35; letter-spacing:-.25px;
+  font-size:12px; font-weight:700; line-height:1.35; letter-spacing:-.25px;
 }
 .lend-tag { background:var(--tint); color:var(--accent); }
-.want-tag { background:#fff1dc; color:#944800; }
-[data-theme=dark] .want-tag { background:#47321e; color:#ffca87; }
+.want-tag { background:var(--pending-bg); color:var(--pending); }
 .row .meta:has(.lend-tag,.want-tag) { display:flex; align-items:center; flex-wrap:wrap; gap:4px 7px; }
 .stock-editor fieldset { margin:0; padding:0; min-width:0; border:0; }
 .stock-editor .trade-section { min-width:0; }

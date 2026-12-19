@@ -125,7 +125,7 @@ function Food({ x }) {
       <button onClick={() => go('detail/' + x.id)}>
         <div className="shot">
           <Picture x={x} />
-          <span className="clock">
+          <span className="clock" data-tone={statusTone(x)}>
             <I n="Clock3" s={13} />
             {remain(x)}
           </span>
@@ -170,7 +170,9 @@ function Row({ x, hint }) {
             {food || (!deal.price && x.lend) ? '' : <small>{priceLabel(x)}</small>}
             {x.lend && !deal.price ? '무료' : money(deal.price)}
             {food && <small>/인</small>}
-            <span className="count">{hint ? status(x) : food ? remain(x) : x.category}</span>
+            <span className="count" data-tone={hint || food ? statusTone(x) : undefined}>
+              {hint ? status(x) : food ? remain(x) : x.category}
+            </span>
           </div>
         </div>
       </button>

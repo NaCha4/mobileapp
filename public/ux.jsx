@@ -159,11 +159,11 @@ function nextStep(p, u) {
 
 function DealSteps({ post: p }) {
   const food = p.kind === 'food'
-  if (['cancel','refund'].includes(p.stage)) return <div className="deal-exception">{status(p)}</div>
+  if (['cancel','refund'].includes(p.stage)) return <div className="deal-exception" data-tone={statusTone(p)}>{status(p)}</div>
   const labels = food ? ['모집','입금','주문','수령','완료'] : ['협의','입금','전달','대여','반납','완료']
   const index = food ? {open:0,pay:1,order:2,delivery:2,pickup:3,done:4}[p.stage]
     : {open:0,terms:0,agree:0,pay:1,handoff:2,using:3,return:4,deposit:4,returned:4,done:5}[p.stage]
-  return <ol className="deal-steps" aria-label="거래 단계">
+  return <ol className="deal-steps" aria-label="거래 단계" data-tone={p.stage === 'open' ? undefined : statusTone(p)}>
     {labels.map((label,i) => p.npc && label === '입금' ? null : <li key={label} aria-current={index === i ? 'step' : undefined}
       className={i < index ? 'past' : ''}><span/>{label}</li>)}
   </ol>

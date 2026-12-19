@@ -6,7 +6,8 @@ const root = new URL('../public/', import.meta.url)
 const source = name => readFileSync(new URL(name, root), 'utf8')
 const context = {}
 runInNewContext(source('vendor/lucide.js'), context)
-const names = new Set(['Circle'])
+// BatteryCharging is supplied by rental listings, outside the JSX bundle.
+const names = new Set(['Circle', 'BatteryCharging'])
 for (const file of [...readdirSync(root).filter(f => f.endsWith('.jsx')), 'domain.js']) {
   for (const [, name] of source(file).matchAll(/['"]([A-Z]\w*)['"]/g)) {
     if (Object.hasOwn(context.lucide.icons, name)) names.add(name)

@@ -85,7 +85,7 @@ function StockDetail() {
         {!deals.length && <p className="muted">아직 대여 신청이 없어요.</p>}
         {deals.map(p=><button className="line" key={p.id} onClick={()=>go('chat/'+p.id+'/'+u)}>
           <span>{users[p.host]?.name}<small>{date(p.at)} ~ {date(p.end)}</small></span>
-          <b className="accent">{status(p)}</b><I n="ChevronRight" s={18}/>
+          <b className="accent" data-tone={statusTone(p)}>{status(p)}</b><I n="ChevronRight" s={18}/>
         </button>)}
       </div>
       <Btn kind="sub" onClick={()=>go('inventory')}>내 물건 관리</Btn>

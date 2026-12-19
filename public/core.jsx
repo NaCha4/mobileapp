@@ -125,6 +125,16 @@ const remain = (p) =>
         : Math.floor(left(p) / 1440) + '일 남음'
 const status = (p) => p.lend ? stockStatus(p) : p.npcLender && p.stage==='handoff' ? '수령 확인' : (p.lost || p.expired || p.stage === 'closed' || (p.stage === 'open' && left(p) < 1)
   ? '모집 마감' : p.npc && p.stage === 'open' && p.members.length > 1 ? '협의 중' : stages[p.stage])
+function statusTone(p) {
+  if (p.lend || p.lost || p.expired) return
+  if (p.stage === 'done') return 'success'
+  if (p.stage === 'cancel') return 'danger'
+  if (['pay', 'refund', 'deposit', 'returned'].includes(p.stage)) return 'pending'
+  if (p.stage === 'open' && p.kind === 'food') {
+    const minutes = left(p)
+    if (minutes > 0 && minutes <= 30) return 'pending'
+  }
+}
 const go = (path) => {
   if (location.hash === '#' + path) return
   location.hash = path
@@ -687,6 +697,12 @@ function App() {
                     <Icon n="Bell" label="알림" onClick={() => go('alerts')} />
                   </span>
                 )}
+                {d.me?.verified && !d.postsDenied && ['home', 'food', 'rent'].includes(page) && (
+                  <button className="write-post" type="button" aria-label="글쓰기" onClick={create}>
+                    <I n="Plus" s={20} />
+                    <span>글쓰기</span>
+                  </button>
+                )}
               </>
             )}
             {page === 'activity' && (
@@ -742,12 +758,6 @@ function App() {
           Object.hasOwn(screens, page) && screens[page]() || <Empty title="글을 찾을 수 없어요" />
         )}
       </main>}
-      {d.me?.verified && !d.postsDenied && ['home', 'food', 'rent'].includes(page) && (
-        <button className="fab" type="button" aria-label="글쓰기" onClick={create}>
-          <I n="Plus" s={27} />
-          <span>글쓰기</span>
-        </button>
-      )}
       {offerTerms
         ? <WritingIntro key={d.u} close={() => dismissTerms(d.u)} />
         : sheet && <Sheet type={sheet} />}

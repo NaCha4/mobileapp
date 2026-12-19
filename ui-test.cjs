@@ -101,6 +101,7 @@ const server = spawn(process.execPath, ['server.mjs'], {
     await click('확인')
     await page.locator('.chat-event').filter({ hasText: '참여했어요' }).waitFor()
     await page.locator('.deal-steps [aria-current=step]').filter({hasText:'입금'}).waitFor()
+    await page.locator('.deal-steps[data-tone=pending]').waitFor()
     await page.locator('.step-button').filter({hasText:'8,500원 송금 안내'}).waitFor()
     await click('거래 진행')
     await page.waitForSelector('.chat-progress .panel')
@@ -116,6 +117,7 @@ const server = spawn(process.execPath, ['server.mjs'], {
     await page.locator('.action-link').filter({hasText:'송금 안내'}).waitFor()
     await click('내 활동')
     await page.locator('.activity-next.next').filter({hasText:'송금 안내'}).waitFor()
+    await page.locator('.row .count[data-tone=pending]').filter({hasText:'입금 대기'}).waitFor()
     await shot('activity-due')
     await page.goto('http://127.0.0.1:4275/#chats')
     await page.locator('.chat-row').filter({ hasText: '안녕하세요' }).waitFor()
@@ -351,9 +353,10 @@ const server = spawn(process.execPath, ['server.mjs'], {
     await openAs('윤서', '페퍼로니')
     await confirm('음식 수령 완료')
     await page.getByText('거래 완료', { exact: true }).waitFor()
+    await page.locator('strong[data-tone=success]').filter({hasText:'거래 완료'}).waitFor()
     console.log('food complete')
     await page.goto('http://127.0.0.1:4275/#activity')
-    for (const width of [320, 390, 768, 820, 1440]) {
+    for (const width of [320, 360, 390, 768, 800, 880, 1440]) {
       await page.setViewportSize({ width, height: 820 })
       for (const dest of ['홈', '반띵', '대여', '채팅', '내 활동']) {
         await click(dest)
@@ -366,10 +369,13 @@ const server = spawn(process.execPath, ['server.mjs'], {
           assert.ok(await write.evaluate(button => {
             const box = button.getBoundingClientRect()
             const nav = document.querySelector('nav').getBoundingClientRect()
-            return getComputedStyle(button).position === 'fixed' && box.left > innerWidth / 2 &&
-              box.top > innerHeight / 2 && (box.bottom < nav.top || box.top > nav.bottom) &&
+            const header = button.closest('header')
+            return header && getComputedStyle(header).position === 'sticky' &&
+              box.width >= 44 && box.height >= 44 && box.left > innerWidth / 2 &&
+              box.top >= 0 && box.bottom <= header.getBoundingClientRect().bottom &&
+              box.right <= innerWidth && (box.bottom <= nav.top || box.left >= nav.right) &&
               button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
-          }), 'Floating write button at ' + width + dest)
+          }), 'Accessible header write button at ' + width + dest)
         } else assert.equal(await write.count(), 0)
       }
       await page.locator('nav').evaluate(async (bar) => {

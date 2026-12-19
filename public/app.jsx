@@ -64,7 +64,7 @@ function Detail() {
       )}
       <div>
         <div className="flex">
-          <strong className="accent">{status(p)}</strong>
+          <strong className="accent" data-tone={statusTone(p)}>{status(p)}</strong>
           <span className="muted">
             {p.category}
             {open ? ' · ' + remain(p) : ''}

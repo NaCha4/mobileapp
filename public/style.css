@@ -195,9 +195,6 @@ main,
 .bar > .flex:last-child {
   margin-right: -10px;
 }
-.bar > .flex:has(.write-post) {
-  margin-right: 0;
-}
 .bar .icon svg {
   width: 24px;
   height: 24px;
@@ -239,7 +236,7 @@ main,
 .icon,
 .tile,
 .avatar,
-.write-post,
+.fab,
 .btn,
 .upload,
 .loading,
@@ -328,23 +325,20 @@ main {
   padding-top: 8px;
   padding-bottom: calc(var(--nav) + 95px);
 }
-.write-post {
-  gap: 3px;
-  margin-left: 6px;
-  height: 44px;
-  min-width: 44px;
-  padding: 0 13px 0 10px;
-  border-radius: 24px;
-  border-block: 3px solid transparent;
+.fab {
+  position: fixed;
+  z-index: 5;
+  right: 21px;
+  bottom: calc(var(--nav) + 18px);
+  height: 54px;
+  width: 54px;
+  border-radius: 100%;
   background: var(--primary);
-  background-clip: padding-box;
   color: white;
-  font-size: 14px;
-  font-weight: 700;
+  box-shadow: 0 5px 16px #113dbb3d;
 }
-@media (max-width: 359px), (min-width: 800px) and (max-width: 879px) {
-  .write-post { padding: 0; border: 3px solid transparent; }
-  .write-post span { display: none; }
+.fab span {
+  display: none;
 }
 .banners {
   position: relative;
@@ -1744,6 +1738,21 @@ nav .chat-count {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 44px;
+  }
+  .fab {
+    bottom: 32px;
+    right: max(25px, calc(50% - 550px));
+    width: auto;
+    gap: 6px;
+    border-radius: 40px;
+    padding: 0 20px;
+    font-weight: 650;
+  }
+  .fab span {
+    display: inline;
+  }
+  .fab svg {
+    width: 21px;
   }
   dialog {
     margin: auto;

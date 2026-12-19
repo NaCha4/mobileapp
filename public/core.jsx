@@ -697,12 +697,6 @@ function App() {
                     <Icon n="Bell" label="알림" onClick={() => go('alerts')} />
                   </span>
                 )}
-                {d.me?.verified && !d.postsDenied && ['home', 'food', 'rent'].includes(page) && (
-                  <button className="write-post" type="button" aria-label="글쓰기" onClick={create}>
-                    <I n="Plus" s={20} />
-                    <span>글쓰기</span>
-                  </button>
-                )}
               </>
             )}
             {page === 'activity' && (
@@ -758,6 +752,12 @@ function App() {
           Object.hasOwn(screens, page) && screens[page]() || <Empty title="글을 찾을 수 없어요" />
         )}
       </main>}
+      {d.me?.verified && !d.postsDenied && ['home', 'food', 'rent'].includes(page) && (
+        <button className="fab" type="button" aria-label="글쓰기" onClick={create}>
+          <I n="Plus" s={27} />
+          <span>글쓰기</span>
+        </button>
+      )}
       {offerTerms
         ? <WritingIntro key={d.u} close={() => dismissTerms(d.u)} />
         : sheet && <Sheet type={sheet} />}

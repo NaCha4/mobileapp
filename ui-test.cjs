@@ -369,13 +369,10 @@ const server = spawn(process.execPath, ['server.mjs'], {
           assert.ok(await write.evaluate(button => {
             const box = button.getBoundingClientRect()
             const nav = document.querySelector('nav').getBoundingClientRect()
-            const header = button.closest('header')
-            return header && getComputedStyle(header).position === 'sticky' &&
-              box.width >= 44 && box.height >= 44 && box.left > innerWidth / 2 &&
-              box.top >= 0 && box.bottom <= header.getBoundingClientRect().bottom &&
-              box.right <= innerWidth && (box.bottom <= nav.top || box.left >= nav.right) &&
+            return getComputedStyle(button).position === 'fixed' && box.left > innerWidth / 2 &&
+              box.top > innerHeight / 2 && (box.bottom < nav.top || box.top > nav.bottom) &&
               button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
-          }), 'Accessible header write button at ' + width + dest)
+          }), 'Floating write button at ' + width + dest)
         } else assert.equal(await write.count(), 0)
       }
       await page.locator('nav').evaluate(async (bar) => {

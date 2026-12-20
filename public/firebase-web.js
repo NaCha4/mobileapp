@@ -1,7 +1,7 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
 import { mergeNpc, npcPayload } from './npc-web.js?v=lenders1'
-import { transactionModel, roomId, roomKeys } from './domain.js?v=scoped1'
+import { transactionModel, roomId, roomKeys } from './domain.js?v=reviews1'
 const {
   initializeApp,
   getAuth,

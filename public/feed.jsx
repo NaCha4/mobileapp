@@ -140,9 +140,103 @@ function Home() {
 function customThumbnail(photo) {
   return typeof photo === 'string' && photo.length <= 60000 && photo.startsWith('data:image/jpeg;base64,/9j/') ? photo : ''
 }
+// Keep the same photo for an invitation across rotations and saved conversations.
+// Each JPEG contains sixteen tiles, numbered left to right, then top to bottom.
+const npcPhotos = new Map([
+  ["공강인데 페퍼로니 피자 반띵할 사람?", 0],
+  ["긱사 치킨 같이 시키실 분", 1],
+  ["버거 두 세트 배달비 반띵", 2],
+  ["학정 앞 닭가슴살 샐러드 같이 시켜요", 3],
+  ["모둠 초밥 24조각 같이 드실 분", 4],
+  ["토마토 파스타 배달비 나눌 사람", 5],
+  ["간장치킨에 감튀 반띵 ㄱㄱ", 6],
+  ["더블버거 세트 같이 시킬 분 없나요", 7],
+  ["고구마 피자 반 판 드실 분!", 8],
+  ["크림파스타 같이 먹을 사람?", 9],
+  ["같이 양념치킨 반 마리씩 어때요?", 10],
+  ["기숙사 앞에서 새우버거 나눠요", 11],
+  ["연어 포케 두 개 같이 시켜요", 12],
+  ["치즈 피자 네 조각씩 드실 분", 13],
+  ["새우 오일 파스타 배달비 나눠요", 14],
+  ["연어 초밥 한 판씩 어때요?", 15],
+  ["불고기버거 세트 하나씩 사실 분", 16],
+  ["운동 끝나고 소고기 샐러드 먹어요", 17],
+  ["후라이드에 치즈볼 같이 먹을까요?", 18],
+  ["불고기 피자 반 판 드실 분!", 19],
+  ["유부초밥 두 팩 같이 주문해요", 20],
+  ["기숙사에서 로제 파스타 시켜요", 21],
+  ["닭강정 반반 나눠 먹을 분", 22],
+  ["치킨버거 두 세트 할인 같이 받아요", 23],
+  ["포테이토 피자 같이 시킬까요?", 24],
+  ["두부 샐러드 최소 주문 맞춰요", 25],
+  ["새우 초밥 열 개씩 나눠요", 26],
+  ["미트볼 스파게티 세트 시킬 분", 27],
+  ["베이컨버거 세트 배달 같이 해요", 28],
+  ["마늘치킨 반 마리씩 먹어요", 29],
+  ["공학용 계산기 빌려주실 분", 32],
+  ["과제 촬영용 카메라 구해요", 33],
+  ["보조배터리 잠깐 빌려주세요", 34],
+  ["미적분학 교재 하루만 빌려요", 35],
+  ["십자 드라이버 있는 사람..", 36],
+  ["혹시 배드민턴 라켓 두 개 빌릴 수 있을까요", 37],
+  ["잔디광장 돗자리 빌려주실 분", 38],
+  ["동아리 연습용 통기타 빌려요", 39],
+  ["긱사 우산 하나만 빌려주실 분", 40],
+  ["발표용 HDMI 젠더 급구 ㅠㅠ", 41],
+  ["실습용 USB 빌려주실 분 ㅠ", 42],
+  ["모형 만들 때 쓸 글루건 빌려요", 43],
+  ["강의실에서 쓸 무릎담요 빌려요", 44],
+  ["공부할 때 쓸 타이머 구합니다", 45],
+  ["팀플 때문에 멀티탭 필요해요", 46],
+  ["농구공 한 시간만 빌릴게요", 47],
+  ["단체 사진용 삼각대 있으신 분", 48],
+  ["합주용 보면대 잠깐 구해요", 49],
+  ["면접용 검은 넥타이 빌려요", 50],
+  ["발표 리허설용 화이트보드 구해요", 51],
+  ["실습에 쓸 줄자 있으세요?", 52],
+  ["노트북에 쓸 무선 마우스 빌려요", 53],
+  ["수업용 컴퍼스 빌려주실 분", 54],
+  ["일반물리학 교재 잠깐 볼 수 있을까요?", 55],
+  ["영상 촬영용 핀 마이크 구합니다", 56],
+  ["탁구채 한 쌍 빌려주실 분", 57],
+  ["야외 행사에 쓸 캠핑 의자 빌려요", 58],
+  ["연습실에서 쓸 스피커 구해요", 59],
+  ["셔츠용 스팀다리미 구해요", 60],
+  ["발표용 무선 리모컨 필요해요", 61],
+  ["공학용 계산기", 79],
+  ["USB-C 멀티 허브", 62],
+  ["정밀 드라이버 세트", 63],
+  ["넉넉한 장우산", 64],
+  ["잔디밭 피크닉 돗자리", 65],
+  ["면접용 검정 넥타이", 66],
+  ["스마트폰 삼각대", 67],
+  ["미니 LED 조명", 68],
+  ["발표용 무선 포인터", 69],
+  ["배드민턴 라켓 두 자루", 70],
+  ["야외용 농구공", 71],
+  ["보드게임 루미큐브", 72],
+  ["보조배터리 10000mAh", 73],
+  ["노트북 충전기 65W", 74],
+  ["저소음 무선 마우스", 75],
+  ["미적분학 전공 교재", 76],
+  ["접이식 독서대", 77],
+  ["입문용 우쿨렐레", 78],
+])
+function NpcPhoto({ tile }) {
+  const sheet = Math.floor(tile / 16)
+  const col = tile % 4, row = Math.floor(tile / 4) % 4
+  // Inset each edge slightly so neighboring photos never bleed into the crop.
+  return (
+    <svg className="pic" aria-hidden="true" overflow="hidden"
+      viewBox={`${col + 0.02} ${row + 0.02} 0.96 0.96`} preserveAspectRatio="xMidYMid slice">
+      <image href={'./photos/npc-' + sheet + '.jpg'} width="4" height="4" />
+    </svg>
+  )
+}
 function Picture({ x }) {
   if (x.lend && x.image) return <img className="pic" src={x.image} alt="" loading="lazy" />
   if (customThumbnail(x.photo)) return <img className="pic" src={x.photo} alt="" />
+  if (x.npc && npcPhotos.has(x.title)) return <NpcPhoto tile={npcPhotos.get(x.title)} />
   const icon = categoryCatalog[x.kind]?.[x.category]?.icon ||
     (x.lend && categoryIcons[x.category]) || x.photo
   return /^[a-z]+$/.test(x.photo) ? (

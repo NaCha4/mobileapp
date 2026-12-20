@@ -12,7 +12,7 @@
   display:flex; align-items:center; gap:10px;
 }
 .stock-title h2 { font-size:23px; margin:6px 0; }
-.stock-title .tile { flex:0 0 68px; width:68px; height:68px; border-radius:16px; }
+.stock-title .pic, .stock-title .tile { flex:0 0 68px; width:68px; height:68px; border-radius:16px; }
 .stock-title small,.stock-detail small,.stock-card small,.stock-matches small { color:var(--sub); line-height:1.5; }
 .stock-title .accent,.stock-matches h3,.stock-matches button b { color:var(--accent); }
 .stock-card,.stock-matches { padding:18px; border:1px solid var(--line); border-radius:18px; min-width:0; }

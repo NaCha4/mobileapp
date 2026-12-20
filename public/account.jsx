@@ -85,6 +85,7 @@ function Profile() {
   const visible = posts.filter((p) => !p.deleted)
   const completed = visible.filter((p) => p.stage === 'done' && p.members.includes(id) && !!p.npc === !!user.npc)
   const reviews = completed.flatMap((p) => p.reviews.filter((r) => r.to === id).map((r) => ({ p, r })))
+  const samples = user.samples || []
   const listings = visible.filter((p) => p.host === id && !p.booking)
   if (postsDenied && page !== 'profile') return <Empty title="거래 기록을 불러올 수 없어요" />
   if (page === 'listings') return (
@@ -95,17 +96,17 @@ function Profile() {
   )
   if (page === 'reviews') return (
     <div className="narrow stack">
-      {reviews.map(({ p, r }) => (
-        <article className="review" key={p.id + ':' + r.from}>
+      {reviews.concat(samples.map(r => ({ r }))).map(({ p, r }) => (
+        <article className="review" key={p ? p.id + ':' + r.from : r.text}>
           <div className="flex">
-            <b>{users[r.from]?.name || '거래 상대'}</b>
+            <b>{p ? users[r.from]?.name || '거래 상대' : '예시 후기'}</b>
             <strong className="accent end">★ {r.stars}</strong>
           </div>
           <p>{r.text}</p>
-          <small>{p.title}</small>
+          {p && <small>{p.title}</small>}
         </article>
       ))}
-      {!reviews.length && <Empty title="아직 받은 후기가 없어요" icon="MessageSquare" />}
+      {!reviews.length && !samples.length && <Empty title="아직 받은 후기가 없어요" icon="MessageSquare" />}
     </div>
   )
   return (
@@ -120,8 +121,9 @@ function Profile() {
           <dl className="profile-stats">
             <div><dt>거래 완료</dt><dd>{completed.length}건</dd></div>
             <div><dt>매너 점수</dt><dd className="accent">{user.score ? '★ ' + user.score : '평가 전'}</dd></div>
-            <div><dt>받은 후기</dt><dd>{reviews.length}개</dd></div>
+            <div><dt>받은 후기</dt><dd>{reviews.length + samples.length}개</dd></div>
           </dl>
+          {samples.length > 0 && <small>매너 점수와 받은 후기에 예시 후기 {samples.length}개가 포함돼요.</small>}
           <section aria-label="거래 활동">
             <ProfileItem icon="MessageSquare" onClick={() => go('reviews/' + id)}>받은 거래 후기</ProfileItem>
             <ProfileItem icon="FileText" onClick={() => go('listings/' + id)}>작성한 모집 글</ProfileItem>

@@ -222,6 +222,7 @@ function ChatDeal({ chat, sending }) {
           text: '다른 분과의 문의는 종료돼요.',
         })}>상대 선택</button>}
       </div>
+      {p.kind === 'food' && <SideSummary compact sides={foodParts(p).sides} />}
       {p.npc && !chat.closed && <NpcProgress key={p.id} sending={sending} />}
       {p.npc && p.stage === 'done' && !p.reviews.length &&
         <button className="deal-toggle" onClick={() => show({ action:'review', target:p.host, title:'거래 후기 남기기' })}>후기 남기기</button>}

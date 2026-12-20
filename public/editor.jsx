@@ -120,6 +120,40 @@ function DeadlinePicker({ value, onChange }) {
     </div>
   )
 }
+function SideEditor({ sides = [], items = '', onChange }) {
+  const [name, setName] = use('')
+  const { say } = useApp()
+  const found = items.match(/치킨무|피클|(?:갈릭 |간장 |핫)?소스|콜라|사이다|감자튀김|감튀|치즈볼|마늘빵|장국|꼬치/g) || []
+  const options = [...new Set([...found,'치킨무','콜라','소스','피클'])].filter(item => !sides.some(s => s.item === item))
+  function add(item) {
+    if (!item) return
+    if (sides.some(s => s.item === item)) return say('이미 추가한 음식이에요.')
+    onChange([...sides,{item,mode:'현장 협의'}])
+    if (item === name.trim()) setName('')
+  }
+  return <section className="trade-section">
+    <h3>부가 음식 분배 <small>선택</small></h3>
+    <small className="trade-hint">따로 나눌 음식을 추가해 주세요. 금액은 그대로예요.</small>
+    {sides.map(({item,mode},i) => <div key={item} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(112px,44%) 40px',alignItems:'center',gap:6}}>
+      <b style={{overflowWrap:'anywhere'}}>{item}</b>
+      <select aria-label={item+' 분배 방법'} value={mode} style={{width:'100%',minWidth:0,padding:'10px 6px',borderRadius:10,fontSize:14}}
+        onChange={e => onChange(sides.map((s,j) => j===i ? {...s,mode:e.target.value} : s))}>
+        {sideModes.map(m => <option key={m}>{m}</option>)}
+      </select>
+      <button type="button" aria-label={item+' 삭제'} onClick={() => onChange(sides.filter((_,j) => j!==i))}><I n="X" s={18}/></button>
+    </div>)}
+    {sides.length < 10 && <>
+      <div className="trade-places">{options.map(item => <button key={item} type="button" onClick={() => add(item)}>+ {item}</button>)}</div>
+      <div className="flex">
+        <input className="grow" style={{minWidth:0}} aria-label="부가 음식 이름" maxLength={24} value={name}
+          placeholder="직접 입력 (예: 갈릭 디핑소스)" onChange={e => setName(e.target.value)}
+          onKeyDown={e => { if (e.key==='Enter' && !e.nativeEvent.isComposing) {e.preventDefault(); add(name.trim())} }}/>
+        <button type="button" className="accent" disabled={!name.trim()} onClick={() => add(name.trim())}>추가</button>
+      </div>
+    </>}
+    {sides.some(s => s.mode==='참여자 수령') && <small>참여자가 여러 명이면 참여자끼리 나눠 받아요.</small>}
+  </section>
+}
 function Editor() {
   const { p, u, pid, page, act, say, me, posts } = useApp(),
     revision = ref(p?.revision),
@@ -131,6 +165,7 @@ function Editor() {
     const initial = edit
       ? {
           title: p.title, category: p.category, items: p.items, body: p.body, thumbnail: customThumbnail(p.photo),
+          ...(food && foodParts(p)),
           place: p.place, at: local(p.at),
           ...(food ? { cap: p.cap, subtotal: p.subtotal, delivery: p.delivery, discount: p.discount }
             : { price: p.price, deposit: p.deposit, end: local(p.end) }),
@@ -225,6 +260,8 @@ function Editor() {
       requestAnimationFrame(() => document.querySelector('.trade-form ' + selector)?.focus())
       say(message)
     }
+    const body = food ? sideBody(v.body, v.sides) : v.body || ''
+    if (body.length > 700) return invalid('textarea', '분배 조건을 포함해 700자까지 가능해요. 설명을 ' + (body.length-700) + '자 줄여 주세요.')
     const issue = scheduleIssue(v, food)
     if (issue) return invalid(food ? '.deadline-open' : issue.startsWith('반납') ? '[name=end]' : '[name=at]', issue)
     if (food && (!bill.valid || bill.mismatch))
@@ -236,7 +273,7 @@ function Editor() {
       return
     }
     const data = {
-      key: v.key, title, category, items: v.items, place: v.place, kind, body: v.body || '',
+      key: v.key, title, category, items: v.items, place: v.place, kind, body,
       pid, revision: revision.current, at: Date.parse(v.at), thumbnail: v.thumbnail || '',
       ...(food ? {
         cap: +v.cap, subtotal: +bill.subtotal, delivery: +v.delivery, discount: +v.discount,
@@ -271,6 +308,7 @@ function Editor() {
               } : { 대여료: money(v.price), 보증금: money(v.deposit), '처음 보낼 금액': money(+v.price + +v.deposit) }),
             }}
           />
+          {food && <SideSummary sides={v.sides} />}
           {v.body && <p>{v.body}</p>}
           <Btn kind="sub" onClick={() => { previewSet(false); scrollTo(0,0) }}>다시 수정</Btn>
         </>
@@ -313,6 +351,7 @@ function Editor() {
           </div>
           {food ? (
             <>
+              <SideEditor items={v.items || ''} sides={v.sides} onChange={sides => change({sides})} />
               <SplitFields v={v} change={change} bill={bill} sources={sources} />
               <FoodDeadline value={v.at} source={sourceMark(sources,'at')} onChange={at => change({ at })} />
             </>

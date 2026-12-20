@@ -302,6 +302,25 @@ function paymentReply(p, line, method) {
   return { text, ready:false }
 }
 
+function sideQuestion(sides, latest, english) {
+  if (!sides.length || /장소|시간|자리|가능한가|언제|몇\s*시|얼마|가격|주문|메뉴|참여|모집|인원|정문|후문|에서|입구|알레르기|성분|무슨|어떤|맛|몇\s*개/u.test(latest)) return
+  const query = latest.replace(/감튀/g,'감자튀김').replace(/\s/g,'')
+  const all = /부가음식|사이드|분배/.test(query)
+  if (!all && !/가져|받|마시|마셔|챙|먹|드세|드셔|누구|누가|나눠|나누|어떻게|어케|양보|내꺼|제꺼|제거|내거|[은는][?？]?$/.test(query)) return
+  const selected = sides.filter(({item}) => query.includes(item.replace(/\s/g,'')) ||
+    (item.endsWith('소스') && query.includes('소스')))
+  if (!selected.length && !all) return
+  const answers = {
+    '작성자 수령':['제가 챙길게요!',"I'll take it."],
+    '참여자 수령':['가져가시면 돼요!',"It's yours!"],
+    '함께 나누기':['같이 나눠 먹어요!',"Let's split it!"],
+    '현장 협의':['만나서 정해요!',"Let's decide when we meet."],
+  }
+  const rows = selected.length ? selected : sides
+  const text = rows.map(({item,mode}) => item + ((item.charCodeAt(item.length-1)-0xac00)%28 ? '은 ' : '는 ') + answers[mode][0]).join(' ')
+  if (!english) return {text,ready:false}
+  return {text:rows.map(({item,mode}) => item+' — '+answers[mode][1]).join(' '),translation:text,ready:false}
+}
 async function npcReply(p, personality, history, line, infer, time) {
   const latest = chatText(line)
   const raw = normalize(line)
@@ -311,12 +330,16 @@ async function npcReply(p, personality, history, line, infer, time) {
   if (payment) return payment
   if (!latest.replaceAll('[가림]', '').trim()) fail(422)
   const meal = p.kind === 'food'
-  const sharing = meal && p.host !== 'npc03' && sharedExtra(latest)
+  const sides = meal ? p.sides || [] : []
+  const sideAnswer = sideQuestion(sides,latest,p.host === 'npc03')
+  if (sideAnswer) return sideAnswer
+  const sharing = meal && !sides.length && p.host !== 'npc03' && sharedExtra(latest)
   const casual = /(?:됨|있음|구함|ㄱㄴ|ㅇㅋ|남음|있어\?|가능\?)/u.test(latest) && !/(?:요|습니다|까요|제가)/u.test(latest)
   const budget = Math.ceil(p.price * 1.25)
   const fields = { reply: {type:'string'}, translation: string, offer: {type:'boolean'}, declined: {type:'boolean'},
     price:number, deposit:number, place:string, at:string, end:string }
   const source = {
+    ...(sides.length && { sides }),
     ...(sharing && { sharing }),
     name:p.npcName, role:meal ? '음식 반띵 파티장' : p.npcLender ? '물건을 빌려주는 소유자' : '물품을 빌리는 요청자',
     ...(p.npcLender && {rate:p.rate,period:p.period,condition:p.condition,description:p.body}),
@@ -336,6 +359,7 @@ async function npcReply(p, personality, history, line, infer, time) {
       '상대가 ~함, ~됨, ~있음, ㄱㄴ, ㅇㅋ를 쓰면 반말로 말한 것이다. 인물 설정에 따라 말 놓거나 존댓말을 유지한다. 인사, 넵, 네, 좋아요 같은 의례적인 서두는 생략. 직전 답과 같은 시작이나 웃음 반복 금지.',
       '질문에 곧장 답한다. 기다려 달라면 기다릴 수 있는지만 답한다. 천천히 고민해보세요, 확인 부탁드립니다 같은 고객센터 문구, 비하, 욕설, 과한 밈은 쓰지 않는다.',
       '거래 카드는 따로 보인다. reply에는 묻거나 바뀐 핵심만 짚는다. 날짜와 조건 전체를 복창하거나 버튼을 누르라는 안내를 하지 않는다. 오늘 시간은 “오후 3시”처럼 쓴다.',
+      ...(sides.length ? ['sides가 부가 음식별 확정 조건이다. 다른 양보 지침보다 우선한다. 작성자 수령은 내가, 참여자 수령은 상대가 받는다. 함께 나누기는 둘이 나누고 현장 협의는 만날 때 정한다. 전부 달라거나 양보해도 조건을 바꾸지 않는다. 품목과 다른 질문을 함께 물으면 둘 다 답한다. 분배 문의만으로 offer나 declined를 설정하지 않는다.'] : []),
       ...(sharing ? [sharing.takenBy === 'NPC'
         ? '상대가 양보했다. NPC인 네가 챙기겠다고 1인칭으로 답한다. 다른 질문에도 답한다.'
         : '사용자가 본인이 가져가길 원한다. 그 사람이 가져가도 된다고 허락한다. 너는 받지 않는다. 다른 질문에도 답한다.'] : []),

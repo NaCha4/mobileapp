@@ -69,6 +69,25 @@ test('NPC chat preserves transfer context and masks private account data on mixe
   assert.match(api.calls[0].input,/학관에서 이체/)
 })
 
+test('food invitations keep assigned sides even if a student asks for everything', async () => {
+  const {nextSlot} = await import('./functions/npc-catalog.mjs')
+  const post = nextSlot('npc08',0).post
+  assert.deepEqual(post.sides,[{item:'감자튀김',mode:'함께 나누기'},{item:'콜라',mode:'참여자 수령'}])
+  for (const [mode,expected] of [['작성자 수령',/제가 챙길/],['참여자 수령',/가져가시면/],
+    ['함께 나누기',/같이 나눠/],['현장 협의',/만나서 정해/]]) {
+    const p = {...post,sides:[{item:'콜라',mode}]}
+    const api = setup({npc:(_,b,respond)=>respond(p,'학생',[],b.text)})
+    const {result} = await api.send({task:'npc',action:'chat',text:'제가 콜라 다 가져가도 돼요?'})
+    assert.match(result.text,expected)
+    assert.equal(result.ready,false)
+    assert.equal(api.calls.length,0)
+  }
+  const api = setup({reply:{reply:'콜라는 가져가세요. 정문에서 봬요!',offer:true,place:'정문'},
+    npc:(_,b,respond)=>respond(post,'학생',[],b.text)})
+  await api.send({task:'npc',action:'chat',text:'콜라는 제가 가져가고 정문에서 만날까요?'})
+  assert.deepEqual(JSON.parse(api.calls[0].input).sides,post.sides)
+})
+
 test('NPC lender owns the item and chat cannot overwrite booking terms', async () => {
   const p = {kind:'rent',stage:'open',host:'npc21',npcLender:true,items:'계산기',place:'공학관',
     at:3600000,end:7200000,rate:500,period:'시간당',price:500,deposit:3000}

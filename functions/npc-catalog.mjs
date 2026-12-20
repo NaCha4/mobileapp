@@ -216,6 +216,14 @@ function description(i, items, hours) {
 export function closingLine(host) {
   return apologies[npcIds.indexOf(host)]
 }
+// Store each invitation's terms once. The private chat inherits the same post.
+function foodSides(items, index) {
+  const matches = items.match(/치킨무|피클|(?:갈릭 |간장 |핫)?소스|콜라|감자튀김|치즈볼|마늘빵|장국|꼬치/g) || []
+  return matches.map((item,i) => ({
+    item, mode: /감자튀김|치즈볼|장국|꼬치/.test(item) || items.includes(item+' 2개')
+      ? '함께 나누기' : ['참여자 수령','작성자 수령','현장 협의','함께 나누기'][(index+i)%4],
+  }))
+}
 export function nextSlot(host, now, previous) {
   const i = npcIds.indexOf(host)
   const [name, place] = students[i]
@@ -231,7 +239,7 @@ export function nextSlot(host, now, previous) {
     id: host + '-' + randomUUID(), host, npc: true, npcName: name, created: now,
     title, items, photo, place, category, price, at, kind: meal ? 'food' : 'rent',
     body: description(i, items, hours),
-    ...(meal ? { subtotal: price * 2 - 2000, delivery: 2000, discount: 0 }
+    ...(meal ? { subtotal: price * 2 - 2000, delivery: 2000, discount: 0, sides: foodSides(items, i + round - 1) }
       : { deposit, end: at + hours * 3600000 }),
     stage: 'open', cap: 2, members: [host], offers: [], checks: [], paid: {}, reviews: [], revision: 0,
   }

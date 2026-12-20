@@ -132,7 +132,8 @@ function Detail() {
             </button>
           )}
         </div>
-        {p.body && <p>{offered(p) && <b>처음 올린 글 · </b>}{p.body}</p>}
+        {food && <SideSummary sides={foodParts(p).sides} />}
+        {foodParts(p).body && <p>{offered(p) && <b>처음 올린 글 · </b>}{foodParts(p).body}</p>}
       </section>
       {p.proof && (
         <details>

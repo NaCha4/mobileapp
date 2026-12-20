@@ -1,3 +1,34 @@
+// Keep the assignment readable in older clients, within the existing post body.
+const sideModes = ['작성자 수령', '참여자 수령', '함께 나누기', '현장 협의']
+const sideHeader = '[부가 음식 분배]'
+function sideBody(body, sides) {
+  if (!sides?.length) return body || ''
+  return [body?.trim(), sideHeader, ...sides.map(({item,mode}) => item + ' · ' + mode)].filter(Boolean).join('\n')
+}
+function foodParts(p) {
+  const body = p.body || ''
+  if (p.kind !== 'food') return {body, sides:[]}
+  if (p.npc) return {body, sides:p.sides || []}
+  const lines = body.split('\n')
+  const at = lines.lastIndexOf(sideHeader)
+  if (at < 0 || at === lines.length-1) return {body, sides:[]}
+  const sides = []
+  for (const row of lines.slice(at+1)) {
+    const split = row.lastIndexOf(' · ')
+    const item = row.slice(0,split), mode = row.slice(split+3)
+    if (split < 1 || !sideModes.includes(mode)) return {body, sides:[]}
+    sides.push({item,mode})
+  }
+  return {body:lines.slice(0,at).join('\n'),sides}
+}
+function SideSummary({ sides, compact = false }) {
+  if (!sides?.length) return null
+  const rows = sides.map(({item,mode}) => <div key={item} style={{display:'flex',gap:12,justifyContent:'space-between',padding:'5px 0'}}>
+    <span style={{overflowWrap:'anywhere'}}>{item}</span><b style={{flexShrink:0}}>{mode}</b>
+  </div>)
+  return compact ? <details style={{fontSize:14}}><summary style={{cursor:'pointer'}}>부가 음식 분배 · {sides.length}개</summary>{rows}</details>
+    : <section className="deal-group"><h3>부가 음식 분배</h3>{rows}</section>
+}
 function Details({ data }) {
   return (
     <dl>

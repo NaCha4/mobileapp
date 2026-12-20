@@ -214,7 +214,9 @@ function rentalReply(data, p, offer, ready, budget, time) {
 // Keep the same privacy filter, then restore standalone Korean chat initials
 // that NFKC turns into conjoining jamo (e.g. ㅇㅋ, ㄱㄴ, ㅠㅠ).
 const initials = new Map(Array.from('ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ', c => [normalize(c),c]))
-const chatText = s => mask(s).replace(/[ᄀ-하-ᅵ]/gu, c => initials.get(c) || c)
+const chatText = s => mask(normalize(s).replace(/계좌\s*이체/g,'이체')
+  .replace(/계좌\s*(?:번호)?(?=\s*(?:좀|알려|뭐|어디|주세요|부탁|[?？]|$))/g,'입금 정보'))
+  .replace(/[ᄀ-하-ᅵ]/gu, c => initials.get(c) || c)
 
 const campusNames = { 학관:'학생회관', 학정:'학술정보관', '1공':'제1공학관', '2공':'제2공학관', '3공':'제3공학관', '1긱':'제1기숙사', 디대:'디자인대학' }
 const expandCampus = text => text.replace(/(^|\s)(학관|학정|[123]공|1긱|디대)(?=\s|정문|후문|입구|로비|앞|$)/gu,
@@ -279,9 +281,35 @@ function avoidRepeat(text, previous) {
   return /[ㅋㅎ]{2,}$/u.test(previous) ? text.replace(/(.+?)\s*[ㅋㅎ]{2,}$/u,'$1') : text
 }
 
+function paymentPreference(p) {
+  if (!(p.suggestion?.price ?? p.price) && !(p.suggestion?.deposit ?? p.deposit)) return '무료'
+  return Number(p.host.slice(3)) % 2 ? '계좌이체' : '현금'
+}
+
+function paymentReply(p, line, method) {
+  const q = line.replace(/[\s?!？~.ㅋㅎ]/gu,'')
+  const account = /^(?:혹시|그럼)?(?:입금정보|계좌(?:번호)?)(?:는|를|가|좀)?(?:(?:요|어디|뭐|알려|주|부탁|어떻게|언제|보내|줘|받).{0,18})?$/u.test(q)
+  if (!account && !/^(?:그럼|혹시)?(?:돈|결제|정산|대여료|비용|입금|송금|계산|페이)(?:은|는|을|를)?(?:어떻게|어케|어떤방식|뭘로|무슨방식|어쩌).{0,14}$|^(?:현금|계좌이체|이체)(?:아니면|이랑|혹은)?(?:현금|계좌이체|이체)?(?:요|인가요|할까요|로할까요)?$/u.test(q)) return
+  if (/장소|시간|반납|얼마|\d|하고|그리고|말고|보증금/u.test(q)) return
+  const payer = p.kind === 'rent' && !p.npcLender
+  const cash = method === '현금'
+  const text = method === '무료' ? '무료라 따로 내실 돈은 없어요!'
+    : account ? (payer ? '만날 때 알려주시면 돼요!' : '만나서 알려드릴게요!')
+    : payer ? (cash ? '만나서 현금으로 드릴게요!' : '만나면 제가 계좌이체할게요 ㅎㅎ')
+    : cash ? '만날 때 현금으로 주시면 돼요!' : '만나서 계좌이체로 부탁드려요!'
+  if (p.host === 'npc03') return { text:method === '무료' ? "It's free!" : account
+    ? "I'll share the details when we meet!" : "A bank transfer when we meet works for me!", translation:text, ready:false }
+  return { text, ready:false }
+}
+
 async function npcReply(p, personality, history, line, infer, time) {
   const latest = chatText(line)
-  if (!latest.replaceAll('[가림]', '').trim() || disallowed.test(latest) || unrelated.test(latest)) fail(422)
+  const raw = normalize(line)
+  if (disallowed.test(raw) || unrelated.test(raw)) fail(422)
+  const method = paymentPreference(p)
+  const payment = paymentReply(p,raw,method)
+  if (payment) return payment
+  if (!latest.replaceAll('[가림]', '').trim()) fail(422)
   const meal = p.kind === 'food'
   const sharing = meal && p.host !== 'npc03' && sharedExtra(latest)
   const casual = /(?:됨|있음|구함|ㄱㄴ|ㅇㅋ|남음|있어\?|가능\?)/u.test(latest) && !/(?:요|습니다|까요|제가)/u.test(latest)
@@ -312,8 +340,10 @@ async function npcReply(p, personality, history, line, infer, time) {
         ? '상대가 양보했다. NPC인 네가 챙기겠다고 1인칭으로 답한다. 다른 질문에도 답한다.'
         : '사용자가 본인이 가져가길 원한다. 그 사람이 가져가도 된다고 허락한다. 너는 받지 않는다. 다른 질문에도 답한다.'] : []),
       ...(!casual && /(?:요|습니다|제가)/u.test(latest) ? ['상대가 존댓말을 썼다. 반말이나 음슴체는 쓰지 말고 인물 특유의 존댓말로 답한다.'] : []),
-      '인사와 이 글 거래만 대화한다. 무관한 요청은 거래로 유도한다. 정체를 물으면 사실대로 답한다. 실물 전달, 실제 결제나 연락처, 링크, 계좌 요청 금지.',
-      '가격과 보증금은 협의 조건일 뿐이다. 송금, 결제, 입금 확인, 보증금 반환은 모의 절차도 없다. 돈을 보냈다고 말하거나 확인을 요청하지 않는다. 수락 후에는 수령 또는 전달, 대여한 물건의 반납만 진행한다.',
+      '인사와 이 글 거래만 대화한다. 무관한 요청은 거래로 유도한다. 정체를 물으면 사실대로 답한다.',
+      '모의 거래 속 학생으로서 정산 질문에도 자연스럽게 답한다. 실제 결제 불가, 모의 프로그램 같은 안내나 거절 문구를 붙이지 않는다. 선호 방식은 ' + method + '. 이미 합의한 방식이 있으면 유지한다.',
+      (meal || p.npcLender ? '내가 받는 쪽이다. 입금 정보를 물으면 만나서 알려드린다고 한다.' : '내가 내는 쪽이다. 만나서 드린다고 하고 입금 정보는 그때 알려달라고 한다.'),
+      '연락처, 링크, 번호를 채팅으로 요구하거나 공개하지 않는다. 송금이나 입금 확인을 완료했다고 말하지 않는다. 정산 질문만으로 거래 조건이나 단계를 바꾸지 않는다.',
       ...(p.npcLender ? [
         '현재 한국 시각 ' + kst(time) + '. 시간은 한국 시각 기준이다.',
         '내가 물건 주인이고 상대가 빌리는 학생이다. 내가 물건을 빌려주고 상대가 end까지 내게 반납한다. 현재 예약 카드 기준으로 답한다. 실제 만남을 약속하지 않는다.',
@@ -322,7 +352,7 @@ async function npcReply(p, personality, history, line, infer, time) {
       'open은 협의 중이다. 거래 의사를 밝히거나 가격, 장소, 시간 제안에 동의 또는 역제안하면 offer=true. 자리 유무, 메뉴 질문, 기다려 달라는 말은 offer=false. 거절 또는 합의 철회만 declined=true.',
       '장소 변경에 동의하면 reply에 새 장소를 짚고 place에는 사용자가 쓴 새 장소만 조사 없이 적는다. A 말고 B는 B로 바꾸자는 뜻이다. 건물이 같으면 후문 등 바뀐 부분만 적어도 된다.',
       'reply가 짧아도 변경에 동의한 금액, 장소, 시간은 구조화된 필드에 빠짐없이 넣는다. 가격은 원 단위 숫자다.',
-      '최종 확정은 화면의 거래 수락으로만 가능하다. 확정됐다고 말하지 않는다. open 이후에는 offer=false, 현재 단계만 안내한다.',
+      '최종 확정은 화면의 거래 수락으로만 가능하다. 확정됐다고 말하지 않는다. open 이후에는 offer=false, 현재 단계에 맞춰 질문에 답한다.',
       '현재 한국 시각 ' + kst(time) + '. 조건 변경이 없으면 해당 값은 null. 대화에 나온 장소와 일정만 사용. 시간은 YYYY-MM-DDTHH:mm 한국 시각.',
       meal ? '음식 1인분 가격과 메뉴는 고정. 수령 장소만 협의 가능. latest의 나/저는 상대방, reply의 나/저는 너다. 상대가 안 먹는다고 양보한 음식은 네가 받는다. 반대로 본인이 가져가도 되냐고 물으면 상대가 받는다. 누가 가져가는지 답에 분명히 쓴다.' :
         '나는 빌리는 학생이고 상대가 물건 주인이다. 내가 대여료와 보증금을 내고, 내가 빌린 물건을 end까지 돌려드린다. 반납 시간 질문에는 “제가 ~까지 돌려드릴게요”라고 답한다. 상대에게 반납을 요구하지 않는다. 대여료와 보증금은 구분한다. 제시된 가격은 price에 적고 예산 한도나 내부 산식은 말하지 않는다.',
@@ -337,7 +367,8 @@ async function npcReply(p, personality, history, line, infer, time) {
   if (answer.status !== 'completed') fail(502)
   const data = JSON.parse(answer.output.find(x=>x.type==='message').content.find(x=>x.type==='output_text').text)
   const safe = s => typeof s === 'string' && s.trim() && s.length <= 320 && !disallowed.test(s) && mask(s) === normalize(s)
-  if (!safe(data.reply) || (data.translation && !safe(data.translation))) fail(422)
+  const safeReply = s => typeof s === 'string' && s.length <= 320 && safe(s.replace(/계좌\s*이체/g,'이체'))
+  if (!safeReply(data.reply) || (data.translation && !safeReply(data.translation))) fail(422)
   if (p.npcLender) return { text:data.reply.trim(), ready:false }
   const offer = {}
   const place = chatPlace(p.suggestion?.place || p.place, latest, safe(data.place) ? data.place : '', data.reply, data.offer && !data.declined)

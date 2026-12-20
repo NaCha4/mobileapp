@@ -35,6 +35,40 @@ function setup({ verify = async () => 'host', readChat = async () => [message], 
   return { send, calls }
 }
 
+test('NPC payment questions respect the role and never create offers or send account numbers', async () => {
+  async function ask(host,text,price=3000) {
+    const p = {host,kind:host < 'npc11' ? 'food' : 'rent',npcLender:host >= 'npc21',
+      price,deposit:0,items:'물품',place:'학관',stage:'open',at:3600000,end:7200000}
+    const api = setup({npc:(_,b,respond)=>respond(p,'학생',[],b.text)})
+    const {status,result} = await api.send({task:'npc',action:'chat',text})
+    assert.equal(status,200)
+    assert.equal(api.calls.length,0)
+    assert.equal(result.ready,false)
+    return result
+  }
+  assert.match((await ask('npc11','돈 어떻게 줄거야?')).text,/제가 계좌이체/)
+  assert.match((await ask('npc12','돈은 어케 줄 거예요?')).text,/현금으로 드릴/)
+  assert.match((await ask('npc11','계좌번호 알려줄까?')).text,/알려주시면/)
+  assert.match((await ask('npc01','계좌번호 좀 알려주세요')).text,/만나서 알려드릴/)
+  assert.match((await ask('npc21','계좌 번호?')).text,/만나서 알려드릴/)
+  assert.match((await ask('npc02','결제 어떻게 해요?')).text,/현금으로 주시면/)
+  assert.match((await ask('npc22','돈 어떻게 드려요?',0)).text,/무료/)
+  const alex = await ask('npc03','계좌번호 알려줘')
+  assert.match(alex.text,/when we meet/)
+  assert.match(alex.translation,/만나서/)
+})
+
+test('NPC chat preserves transfer context and masks private account data on mixed questions', async () => {
+  const p = {host:'npc01',kind:'food',price:5000,items:'피자',place:'학관',stage:'pickup',at:3600000}
+  const api = setup({reply:{reply:'학관에서 계좌이체로 주세요!',offer:false},
+    npc:(_,b,respond)=>respond(p,'학생',[{from:'user',text:'계좌번호 123-456-789012'}],b.text)})
+  const {status,result} = await api.send({task:'npc',action:'chat',text:'학관에서 계좌이체 가능해요?'})
+  assert.equal(status,200)
+  assert.match(result.text,/계좌이체/)
+  assert.doesNotMatch(api.calls[0].input,/123-456/)
+  assert.match(api.calls[0].input,/학관에서 이체/)
+})
+
 test('NPC lender owns the item and chat cannot overwrite booking terms', async () => {
   const p = {kind:'rent',stage:'open',host:'npc21',npcLender:true,items:'계산기',place:'공학관',
     at:3600000,end:7200000,rate:500,period:'시간당',price:500,deposit:3000}

@@ -182,8 +182,26 @@ function ExtraFields({ kind, reveal, children }) {
   return <details className={'extra-fields ' + kind} ref={node}>{children}</details>
 }
 
+// Coordinates are percentages of the displayed image, independent of screen size.
+function adjustCrop(bounds, handle, dx, dy) {
+  const [l,t,r,b] = bounds
+  const clamp = (n,min,max) => Math.max(min, Math.min(n,max))
+  if (handle === 'move') {
+    const x = clamp(l + dx, 0, 100 - (r-l))
+    const y = clamp(t + dy, 0, 100 - (b-t))
+    return [x,y,x+(r-l),y+(b-t)]
+  }
+  return [
+    handle.includes('w') ? clamp(l+dx,0,r-5) : l,
+    handle.includes('n') ? clamp(t+dy,0,b-5) : t,
+    handle.includes('e') ? clamp(r+dx,l+5,100) : r,
+    handle.includes('s') ? clamp(b+dy,t+5,100) : b,
+  ]
+}
+
 function ReceiptCrop({ file, cancel, confirm }) {
   const dialog = ref(), img = ref()
+  const drag = ref(null)
   const [bounds, set] = use([0,0,100,100])
   const [left,top,right,bottom] = bounds
   const [ready, loaded] = use(false), [error, warn] = use(''), [working, wait] = use(false)
@@ -199,8 +217,30 @@ function ReceiptCrop({ file, cancel, confirm }) {
       URL.revokeObjectURL(url)
     }
   }, [file])
+  function startDrag(e) {
+    if (working || drag.current || !e.isPrimary || e.button !== 0) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const { width, height } = img.current.getBoundingClientRect()
+    drag.current = { id:e.pointerId, handle:e.target.dataset.handle || 'move',
+      x:e.clientX, y:e.clientY, bounds, width, height }
+  }
+  function dragBox(e) {
+    const d = drag.current
+    if (d?.id !== e.pointerId) return
+    set(adjustCrop(d.bounds,d.handle,(e.clientX-d.x)*100/d.width,(e.clientY-d.y)*100/d.height))
+  }
+  function endDrag(e) {
+    if (drag.current?.id === e.pointerId) drag.current = null
+  }
+  function adjustEdge(e) {
+    const delta = { ArrowLeft:-1, ArrowUp:-1, ArrowRight:1, ArrowDown:1, Home:-100, End:100 }[e.key]
+    if (!delta || working) return
+    e.preventDefault()
+    set(adjustCrop(bounds,e.currentTarget.dataset.handle,delta,delta))
+  }
   async function submitCrop() {
-    if (!ready || working) return
+    if (!ready || working || drag.current) return
     if (!left && !top && right === 100 && bottom === 100) return confirm(file)
     wait(true)
     try {
@@ -223,28 +263,35 @@ function ReceiptCrop({ file, cancel, confirm }) {
       wait(false)
     }
   }
-  return <dialog className="receipt-crop" ref={dialog} onCancel={cancel} aria-labelledby="crop-title"
-    onKeyDown={e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault() }}>
+  const area = {left:left+'%',top:top+'%',right:100-right+'%',bottom:100-bottom+'%'}
+  return <dialog className="receipt-crop" ref={dialog} onCancel={cancel} aria-labelledby="crop-title">
     <div className="sheet stack">
       <Icon n="X" label="닫기" onClick={cancel}/>
       <h2 id="crop-title">주문 사진 확인</h2>
-      <small>{aiReady() ? '밝은 영역만 외부로 전송해요.' : '이 기기에서 밝은 영역만 읽어요.'} 주소·연락처·결제 정보가 보이지 않도록 조절해 주세요.</small>
+      <small>테두리를 끌어 크기를 바꾸고 안쪽을 끌어 옮겨요.</small>
       <div className="crop-frame">
-        <img ref={img} alt="선택한 주문 화면" onLoad={() => loaded(true)}
+        <img ref={img} draggable={false} alt="선택한 주문 화면" onLoad={() => loaded(true)}
           onError={() => warn('사진을 열지 못했어요. 다른 파일을 선택해 주세요.')}/>
-        {ready && <i style={{left:left+'%',top:top+'%',right:100-right+'%',bottom:100-bottom+'%'}}/>}
+        {ready && <>
+          <div className="crop-mask" aria-hidden="true"><i style={area}/></div>
+          <div className="crop-box" style={area} role="group" aria-label="주문 사진 선택 영역"
+            onPointerDown={startDrag} onPointerMove={dragBox} onPointerUp={endDrag}
+            onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
+            {['w','n','e','s'].map((edge,i) => (
+              <span key={edge} data-handle={edge} role="slider" tabIndex={0}
+                aria-label={['왼쪽','위','오른쪽','아래'][i]+' 테두리'}
+                aria-orientation={i%2 ? 'vertical' : 'horizontal'}
+                aria-valuemin={i<2 ? 0 : bounds[i-2]+5} aria-valuemax={i<2 ? bounds[i+2]-5 : 100}
+                aria-valuenow={bounds[i]} aria-valuetext={Math.round(bounds[i])+'%'} onKeyDown={adjustEdge}/>
+            ))}
+            {['nw','ne','se','sw'].map(corner => <span key={corner} data-handle={corner} aria-hidden="true"/>)}
+          </div>
+        </>}
       </div>
-      <div className="grid crop-controls">
-        {['왼쪽','위','오른쪽','아래'].map((name,i) => (
-          <label key={i}>{name}
-            <input type="range" min={i<2 ? 0 : bounds[i-2]+5} max={i<2 ? bounds[i+2]-5 : 100}
-              value={bounds[i]} onChange={e => set(bounds.map((n,j) => i === j ? +e.target.value : n))}/>
-          </label>
-        ))}
-      </div>
+      <small>{aiReady() ? '밝은 영역만 외부로 전송해요.' : '이 기기에서 밝은 영역만 읽어요.'} 주소·연락처·결제 정보는 제외해 주세요.</small>
       {error && <small role="alert" className="trade-warning">{error}</small>}
       <div className="flex">
-        <Btn kind="sub" onClick={() => set([0,0,100,100])}>원본으로</Btn>
+        <Btn kind="sub" disabled={!ready || working} onClick={() => set([0,0,100,100])}>원본으로</Btn>
         <Btn disabled={!ready || working} onClick={submitCrop}>선택 영역 읽기</Btn>
       </div>
     </div>

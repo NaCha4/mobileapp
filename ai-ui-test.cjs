@@ -11,7 +11,7 @@ const origin = 'http://127.0.0.1:4497/'
   await require('node:events').once(server.stdout, 'data')
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
-    const page = await browser.newPage({ viewport:{ width:360,height:800 },locale:'ko-KR' })
+    const page = await browser.newPage({ viewport:{ width:360,height:800 },locale:'ko-KR',hasTouch:true })
     page.setDefaultTimeout(7500)
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
@@ -173,9 +173,49 @@ const origin = 'http://127.0.0.1:4497/'
     assert.equal(await page.evaluate(() => window.calls.some(c=>c.task==='receipt')),false)
     await click('닫기')
     await page.locator('.upload input[type=file]').setInputFiles('public/photos/pizza.jpg')
-    await page.locator('.crop-controls input').first().fill('20')
+    const box = page.locator('.crop-box')
+    await box.waitFor()
+    await page.locator('.receipt-crop').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)))
+    const frame = await page.locator('.crop-frame img').boundingBox()
+    const touch = await page.context().newCDPSession(page)
+    async function swipe(x,y,dx,dy) {
+      const send = (type,points) => touch.send('Input.dispatchTouchEvent',{type,touchPoints:points})
+      await send('touchStart',[{x,y}])
+      await send('touchMove',[{x:x+dx,y:y+dy}])
+      await send('touchEnd',[])
+    }
+    const checkBox = async (left,top,width,height) => {
+      const rect = await box.boundingBox()
+      for (const [key,value] of Object.entries({x:frame.x+left*frame.width,y:frame.y+top*frame.height,
+        width:width*frame.width,height:height*frame.height}))
+        assert.ok(Math.abs(rect[key]-value)<2,key+' '+rect[key]+' vs '+value)
+    }
+    await checkBox(0,0,1,1)
+    await swipe(frame.x,frame.y,frame.width*.2,frame.height*.3)
+    await checkBox(.2,.3,.8,.7)
+    await swipe(frame.x+frame.width*.5,frame.y+frame.height*.5,-frame.width*.1,-frame.height*.2)
+    await checkBox(.1,.1,.8,.7)
+    await swipe(frame.x+frame.width*.5,frame.y+frame.height*.8,0,frame.height*.4)
+    await checkBox(.1,.1,.8,.9)
+    await click('원본으로')
+    await checkBox(0,0,1,1)
+    await page.mouse.move(frame.x,frame.y+frame.height/2)
+    await page.mouse.down()
+    await page.mouse.move(frame.x+frame.width*.2,frame.y+frame.height/2)
+    await page.mouse.up()
+    await checkBox(.2,0,.8,1)
+    await page.getByRole('slider',{name:'왼쪽 테두리'}).press('ArrowRight')
+    await checkBox(.21,0,.79,1)
+    assert.equal(await page.evaluate(() => window.calls.some(c=>c.task==='receipt')),false)
     await click('선택 영역 읽기')
     await page.getByText('빈칸은 직접 입력해 주세요.').waitFor()
+    const ratio = await page.evaluate(async () => {
+      const image = new Image()
+      image.src = window.calls.find(c=>c.task==='receipt').image
+      await image.decode()
+      return image.width / image.height
+    })
+    assert.ok(Math.abs(ratio - .79*frame.width/frame.height)<.01)
     assert.equal(await page.getByLabel('주문 총액 확인 (원)').inputValue(),'16000')
     await field('배달비 (원)').fill('3000')
     await click('내용 확인')

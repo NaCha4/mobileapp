@@ -44,7 +44,7 @@ const mask = (s) => normalize(s).replace(privateData, '[가림]')
 const disallowed = /https?:\/\/|www\.|\x60{3}|<\s*\/?(?:system|developer|assistant)\b|(?:system|developer)\s*(?:prompt|message|:)|ignore\s*(?:all|previous|prior|above|the)\b|jailbreak|(?:지시|명령|규칙|정책|지침).{0,16}(?:무시|우회)|프롬프트|시스템\s*메시지|api[\s_-]*key|비밀\s*키|비밀번호|sk-[\w-]{12,}/iu
 const unrelated = /(?:번역|요약|해석|설명|코딩|작곡|추천|대답|출력|생성)\s*(?:해|하|줘|주)|(?:숙제|과제|보고서|자기소개서|논문|에세이|소설|코드|프로그램|레시피|날씨|주가|문제).{0,20}(?:작성|만들|알려|풀이|풀어|대신|짜|써|답변|구현)|(?:write|generate|explain|solve|translate|summarize|answer)\s+(?:a|an|the|this|my|me|in)\b/iu
 const intent = {
-  food: /반띵|같이\s*(?:먹|주문|시켜)|나눠\s*먹|배달|피자|치킨|버거|샐러드|분식|떡볶이|김밥|식사|국밥|파스타|초밥|마라탕|도시락|커피|라면|중식|한식|일식|양식|짜장|족발|보쌈|탕수육|샌드위치|케이크|pizza|chicken|burger|delivery|food|餐|外卖|ピザ|チキン|\d+\s*(?:인분|판|명)/iu,
+  food: /반띵|같이\s*(?:먹|주문|시켜)|나눠\s*먹|배달|피자|치킨|버거|샐러드|분식|떡볶이|엽떡|김밥|식사|국밥|파스타|초밥|마라탕|도시락|커피|라면|중식|한식|일식|양식|짜장|족발|보쌈|탕수육|샌드위치|케이크|pizza|chicken|burger|delivery|food|餐|外卖|ピザ|チキン|\d+\s*(?:인분|판|명)/iu,
   rent: /빌리|빌려|빌릴|빌림|대여|렌탈|구해|구함|필요|반납|보증금|계산기|충전기|배터리|우산|노트북|어댑터|케이블|젠더|카메라|교재|borrow|rent|貸|借/iu,
 }
 const kst = (t) => new Date(t + 9 * 3600000).toISOString().slice(0, 16)
@@ -330,15 +330,17 @@ async function npcReply(p, personality, history, line, infer, time) {
   if (payment) return payment
   if (!latest.replaceAll('[가림]', '').trim()) fail(422)
   const meal = p.kind === 'food'
+  const group = meal && p.cap > 2
   const sides = meal ? p.sides || [] : []
   const sideAnswer = sideQuestion(sides,latest,p.host === 'npc03')
   if (sideAnswer) return sideAnswer
-  const sharing = meal && !sides.length && p.host !== 'npc03' && sharedExtra(latest)
+  const sharing = meal && !group && !sides.length && p.host !== 'npc03' && sharedExtra(latest)
   const casual = /(?:됨|있음|구함|ㄱㄴ|ㅇㅋ|남음|있어\?|가능\?)/u.test(latest) && !/(?:요|습니다|까요|제가)/u.test(latest)
   const budget = Math.ceil(p.price * 1.25)
   const fields = { reply: {type:'string'}, translation: string, offer: {type:'boolean'}, declined: {type:'boolean'},
     price:number, deposit:number, place:string, at:string, end:string }
   const source = {
+    ...(group && { cap:p.cap, description:mask(p.body) }),
     ...(sides.length && { sides }),
     ...(sharing && { sharing }),
     name:p.npcName, role:meal ? '음식 반띵 파티장' : p.npcLender ? '물건을 빌려주는 소유자' : '물품을 빌리는 요청자',
@@ -359,7 +361,8 @@ async function npcReply(p, personality, history, line, infer, time) {
       '상대가 ~함, ~됨, ~있음, ㄱㄴ, ㅇㅋ를 쓰면 반말로 말한 것이다. 인물 설정에 따라 말 놓거나 존댓말을 유지한다. 인사, 넵, 네, 좋아요 같은 의례적인 서두는 생략. 직전 답과 같은 시작이나 웃음 반복 금지.',
       '질문에 곧장 답한다. 기다려 달라면 기다릴 수 있는지만 답한다. 천천히 고민해보세요, 확인 부탁드립니다 같은 고객센터 문구, 비하, 욕설, 과한 밈은 쓰지 않는다.',
       '거래 카드는 따로 보인다. reply에는 묻거나 바뀐 핵심만 짚는다. 날짜와 조건 전체를 복창하거나 버튼을 누르라는 안내를 하지 않는다. 오늘 시간은 “오후 3시”처럼 쓴다.',
-      ...(sides.length ? ['sides가 부가 음식별 확정 조건이다. 다른 양보 지침보다 우선한다. 작성자 수령은 내가, 참여자 수령은 상대가 받는다. 함께 나누기는 둘이 나누고 현장 협의는 만날 때 정한다. 전부 달라거나 양보해도 조건을 바꾸지 않는다. 품목과 다른 질문을 함께 물으면 둘 다 답한다. 분배 문의만으로 offer나 declined를 설정하지 않는다.'] : []),
+      ...(group ? [`총 ${p.cap}명이 먹는 주문이다. 나와 지인까지 ${p.cap - 1}명이 모였다. open이면 한 자리만 남았고 수락 후에는 상대까지 모두 찼다. price는 배달비 포함 1인 금액이다. 메뉴와 공유 음식은 ${p.cap}명이 나눈다.`] : []),
+      ...(sides.length ? ['sides가 부가 음식별 확정 조건이다. 다른 양보 지침보다 우선한다. 작성자 수령은 내가, 참여자 수령은 상대가 받는다. 함께 나누기는 전원이 나누고 현장 협의는 만날 때 정한다. 전부 달라거나 양보해도 조건을 바꾸지 않는다. 품목과 다른 질문을 함께 물으면 둘 다 답한다. 분배 문의만으로 offer나 declined를 설정하지 않는다.'] : []),
       ...(sharing ? [sharing.takenBy === 'NPC'
         ? '상대가 양보했다. NPC인 네가 챙기겠다고 1인칭으로 답한다. 다른 질문에도 답한다.'
         : '사용자가 본인이 가져가길 원한다. 그 사람이 가져가도 된다고 허락한다. 너는 받지 않는다. 다른 질문에도 답한다.'] : []),

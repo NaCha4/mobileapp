@@ -87,7 +87,55 @@ const rent = [
   ['생활용품','셔츠용 스팀다리미 구해요','핸디형 스팀다리미','Umbrella',3000,8000,2],
   ['전자기기','발표용 무선 리모컨 필요해요','프레젠터와 USB 수신기','Cable',2300,6000,2],
 ]
-export const npcIds = students.map((_, i) => 'npc' + String(i + 1).padStart(2, '0'))
+// Friends share the host's order. Only the last seat is open to a member,
+// so the existing private chat and single acceptance still apply.
+const groups = {
+  npc27: {
+    name:'정다인', place:'학생회관 옆 벤치', cap:3, minutes:38,
+    voice:'친구랑 공강이 겹친 학생. 매운맛 취향을 살피고 가볍게 해요체로 답한다.',
+    accept:'좋아요 셋이서 딱이겠다 ㅎㅎ', close:'앗 방금 세 명 다 모였어요 ㅠ 연락 감사해요!',
+    done:'같이 먹어 줘서 고마워요 ㅎㅎ', cancel:'아쉽다 ㅠ 다음에 같이 먹어요!',
+    menus:[
+      ['분식','공강에 엽떡 착한맛 같이 먹을 분!','엽기떡볶이 착한맛 + 주먹김밥','tteokbokki',6000,'친구랑 둘이 먹기엔 좀 많아서요 ㅎㅎ 학관에서 셋이 나눠 먹어요','주먹김밥'],
+      ['분식','엽기떡볶이 초보맛에 튀김 어때요?','엽기떡볶이 초보맛 + 모둠튀김','tteokbokki',7000,'저희 둘 다 엽떡에 튀김 찍어 먹는 거 좋아해요 ㅋㅋ 한 분 더 구해요!','모둠튀김'],
+      ['분식','엽떡 오리지널에 중국당면 추가하실 분','엽기떡볶이 오리지널 + 중국당면','tteokbokki',6500,'친구랑 매운 거 땡겨서 시키려고요. 셋이 먹을 건데 한 자리 남았어요!','중국당면'],
+    ],
+  },
+  npc28: {
+    name:'류건우', place:'제2기숙사 앞', cap:4, minutes:48,
+    voice:'기숙사 룸메들과 야식을 고르는 학생. 짧게 답하고 가끔 ㅋㅋ를 붙인다.',
+    accept:'네 명 다 찼네요 ㅋㅋ', close:'좀 전에 마지막 한 분 구했어요 죄송합니다!',
+    done:'잘 먹었습니다 ㅋㅋ', cancel:'아 넵 친구들한테 얘기할게요',
+    menus:[
+      ['치킨','긱사 치킨 두 마리 넷이 나눠요','후라이드 한 마리 + 양념 한 마리, 치킨무','chicken',9000,'지금 셋인데 한 명만 더 오면 딱 반 마리씩임 ㅋㅋ','치킨무'],
+      ['피자','페퍼로니랑 불고기 피자 한 판씩 시킬 분','페퍼로니 피자 L + 불고기 피자 L, 콜라','pizza',8500,'긱사 친구 두 명이랑 먹으려고요. 한 분 더 오시면 두 종류 다 나눠 가요','콜라'],
+      ['버거','기숙사 앞 치즈버거 세트 한 자리 남음','치즈버거 세트 4개','burger',7500,'세 명 모였어요! 한 분만 더 구해서 네 세트 할인 받으려고요'],
+    ],
+  },
+  npc29: {
+    name:'송하린', place:'학술정보관 입구', cap:3, minutes:58,
+    voice:'스터디 쉬는 시간에 주문을 맡았다. 한 사람 몫을 정확하게 짚어 주는 차분한 존댓말.',
+    accept:'네 그럼 세 명으로 맞출게요!', close:'스터디 쪽에서 한 분 더 오셔서 마감했어요 ㅠ',
+    done:'남은 공부도 파이팅이에요!', cancel:'네 말씀해 주셔서 감사해요',
+    menus:[
+      ['일식','학정에서 초밥 열 점씩 나눠 가요','모둠 초밥 30개, 장국 3개','sushi',10500,'스터디 친구랑 둘이서 보고 있는데 30개짜리가 더 저렴하네요. 한 분 같이 시켜요!','장국'],
+      ['샐러드','연어 포케 하나 더 시키실 분 계세요?','연어 포케 3개','salad',10000,'두 그릇으로는 최소 주문이 안 돼서요 ㅠ 학정 입구에서 하나씩 받아 가요'],
+      ['양식','토마토 파스타 세 개 묶음 같이 주문해요','토마토 파스타 3개, 마늘빵 6조각','pasta',9000,'저랑 스터디 친구까지 두 명이에요. 마늘빵도 두 조각씩 나누면 돼요','마늘빵'],
+    ],
+  },
+  npc30: {
+    name:'임재윤', place:'동아리관 앞', cap:4, minutes:68,
+    voice:'동아리 연습이 끝나고 주문을 맡은 학생. 편한 존댓말로 수령 방법을 짧게 말한다.',
+    accept:'오 딱 네 명이네요!', close:'동방에서 같이 먹을 분 다 구했어요! 다음에 봬요',
+    done:'같이 시키길 잘했네요 맛있게 드세요!', cancel:'넵 다음에 같이 시켜요!',
+    menus:[
+      ['피자','동방에서 피자 두 판 시키는데 같이 드실 분','치즈 피자 L + 포테이토 피자 L, 피클','pizza',8000,'연습 끝나고 셋이 먹을 건데 한 분 더 구해요! 네 조각씩 나눠 가면 돼요','피클'],
+      ['치킨','순살 두 가지 맛 같이 먹어요!','순살 간장치킨 + 순살 양념치킨, 감자튀김','chicken',9500,'동아리 세 명 모였어요. 한 분 더 오시면 두 가지 맛 골고루 담아 드릴게요','감자튀김'],
+      ['일식','연어 초밥 좋아하는 분 한 명만 더!','연어 초밥 40개, 장국 4개','sushi',12000,'부원 둘이랑 저까지 셋이에요. 넷이서 열 개씩 나눠서 각자 가져가요','장국'],
+    ],
+  },
+}
+export const npcIds = [...students.map((_, i) => 'npc' + String(i + 1).padStart(2, '0')), ...Object.keys(groups)]
 const voices = [
   '붙임성 있는 과 동기. 상대가 말 놓으면 너도 바로 반말로, 동사로 끝내고 가끔 웃는다. "아직 구해ㅋㅋ", "거기도 돼"',
   '일정만 한 줄로 알려 주는 깔끔한 존댓말. "다섯 시 돼요", "넵 거기서 봬요". 이모티콘 없음.',
@@ -111,6 +159,7 @@ const voices = [
   '발표가 코앞인 학생. 급할 땐 ㅠㅠ, 해결되면 안도하는 감탄. "와 진짜 다행이에요 ㅠㅠ"',
 ]
 export const persona = host => {
+  if (groups[host]) return groups[host].voice
   const i = npcIds.indexOf(host)
   return students[i][2] + ' ' + voices[i]
 }
@@ -122,7 +171,7 @@ const accepted = [
   '좋습니다 감사해요', '헐 감사합니다!!', '넵 그럼 그렇게 할게요', '오 좋다 감사해요 ㅎㅎ',
   '네 감사합니다', '덕분에 살았어요 ㅠㅠ',
 ]
-export const acceptance = host => accepted[npcIds.indexOf(host)]
+export const acceptance = host => groups[host]?.accept ?? accepted[npcIds.indexOf(host)]
 // Rental terms and stage changes do not call Luna. Keep the same voice
 // across chat, price negotiation, handoff and return.
 const rentals = [
@@ -164,7 +213,7 @@ const farewells = [
   ['감사합니다', '알겠습니다'],
   ['와 덕분에 살았어요 진짜 감사해요!', '아 아쉽네요 ㅠㅠ 알겠어요'],
 ]
-export const farewell = (host,stage) => farewells[npcIds.indexOf(host)][stage === 'done' ? 0 : 1]
+export const farewell = (host,stage) => groups[host]?.[stage] ?? farewells[npcIds.indexOf(host)][stage === 'done' ? 0 : 1]
 const apologies = [
   '앗 방금 다른 분이랑 시키기로 했어요 ㅠ 담에 같이 먹어요!',
   '좀 전에 다른 분이랑 주문하기로 했어요 죄송해요!',
@@ -214,7 +263,7 @@ function description(i, items, hours) {
   return items + (i < 10 ? '' : ' · ' + duration) + '\n' + notes[i]
 }
 export function closingLine(host) {
-  return apologies[npcIds.indexOf(host)]
+  return groups[host]?.close ?? apologies[npcIds.indexOf(host)]
 }
 // Store each invitation's terms once. The private chat inherits the same post.
 function foodSides(items, index) {
@@ -226,22 +275,29 @@ function foodSides(items, index) {
 }
 export function nextSlot(host, now, previous) {
   const i = npcIds.indexOf(host)
-  const [name, place] = students[i]
+  const group = groups[host]
+  const [name, place] = group ? [group.name, group.place] : students[i]
   const round = (previous?.round || 0) + 1
-  const meal = i < 10
+  const meal = !!group || i < 10
+  const cap = group?.cap ?? 2
   // Each column belongs to one host, so different posting speeds cannot
   // put the same invitation on two active slots. No cross-slot reads needed.
   const catalog = meal ? food : rent
-  const [category, title, items, photo, price, deposit, hours] =
-    catalog[(i % 10 + (round - 1) * 10) % catalog.length]
-  const at = now + (meal ? 35 + i * 5 : 80 + (i - 10) * 10) * 60000
+  const entry = group ? group.menus[(round - 1) % group.menus.length]
+    : catalog[(i % 10 + (round - 1) * 10) % catalog.length]
+  const [category, title, items, photo, price, ...details] = entry
+  const [deposit, hours] = meal ? [] : details
+  const [note, side] = group ? details : []
+  const minutes = group?.minutes ?? (meal ? 35 + i * 5 : 80 + (i - 10) * 10)
+  const at = now + minutes * 60000
   const post = {
     id: host + '-' + randomUUID(), host, npc: true, npcName: name, created: now,
     title, items, photo, place, category, price, at, kind: meal ? 'food' : 'rent',
-    body: description(i, items, hours),
-    ...(meal ? { subtotal: price * 2 - 2000, delivery: 2000, discount: 0, sides: foodSides(items, i + round - 1) }
+    body: group ? note : description(i, items, hours),
+    ...(meal ? { subtotal: price * cap - 2000, delivery: 2000, discount: 0,
+      sides: group ? (side ? [{item:side, mode:'함께 나누기'}] : []) : foodSides(items, i + round - 1) }
       : { deposit, end: at + hours * 3600000 }),
-    stage: 'open', cap: 2, members: [host], offers: [], checks: [], paid: {}, reviews: [], revision: 0,
+    stage: 'open', cap, members: [host], offers: [], checks: [], paid: {}, reviews: [], revision: 0,
   }
   return { round, post, last: previous ? { ...previous.post, stage: 'closed' } : null }
 }

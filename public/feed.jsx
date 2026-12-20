@@ -268,7 +268,7 @@ function Food({ x }) {
           <small>/인</small>
           <span className="count">
             <I n="UsersRound" s={14} />
-            {x.npc && x.stage === 'open' ? 1 : x.members.length}/{x.cap}
+            {foodCount(x)}/{x.cap}
           </span>
         </div>
       </button>
@@ -289,6 +289,7 @@ function Row({ x, hint }) {
               !food && !hint && <span className={x.lend ? 'lend-tag' : 'want-tag'}>{x.lend ? '빌려드려요' : '구해요'}</span>}
             {hint || (
               <>
+                {food && x.cap > 2 && foodCount(x) + '/' + x.cap + '명 · '}
                 {deal.place} · {x.lend ? status(x) : date(deal.at)}
               </>
             )}
@@ -343,7 +344,8 @@ function Browse() {
       !me?.blocked.includes(p.host) &&
       (kind === 'all' || p.kind === kind) &&
       (cat === '전체' || p.category === cat) &&
-      matchesQuery(q, [p.title, p.place, p.items, p.body, p.category, p.tags, currentTerms(p).place, currentTerms(p).items, p.npcName].filter(Boolean)),
+      matchesQuery(q, [p.title, p.place, p.items, p.body, p.category, p.tags, currentTerms(p).place, currentTerms(p).items, p.npcName,
+        p.kind === 'food' && p.cap + '인'].filter(Boolean)),
   )
   list.sort((a, b) =>
     sort === 'new' ? b.created - a.created : sort === 'time' ? a.at - b.at : currentTerms(a).price - currentTerms(b).price,

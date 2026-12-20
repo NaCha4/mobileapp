@@ -448,7 +448,7 @@ async function read(body) {
   state.alerts.sort((a, b) => b.at - a.at)
   if (!state.postsDenied && !watched.get('npcBoard')?.denied && !watched.get('npcTrades')?.denied) {
     const slots = value('npcBoard') || []
-    if (!testing && Date.now() >= nextNpcSync && (slots.length < 26 || slots.some(s => s.post.at <= Date.now()))) {
+    if (!testing && Date.now() >= nextNpcSync && (slots.length < 30 || slots.some(s => s.post.at <= Date.now()))) {
       nextNpcSync = Date.now() + 30000
       askAi({ task:'npc', action:'sync' }).catch(() => { nextNpcSync = Date.now() + 10000 })
     }

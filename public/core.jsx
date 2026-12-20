@@ -57,7 +57,7 @@ const categoryCatalog = {
     양식: { match: /양식|파스타|리조또|스파게티|스테이크/ },
     샐러드: { match: /샐러드|포케|샐러디/ },
     한식: { match: /한식|찌개|국밥|비빔밥|제육|냉면|순두부/, icon: 'Soup' },
-    분식: { match: /분식|떡볶이|김밥|순대(?!국)|튀김|라면/, icon: 'CookingPot' },
+    분식: { match: /분식|떡볶이|엽떡|김밥|순대(?!국)|튀김|라면/, icon: 'CookingPot' },
     중식: { match: /중식|중국집|[짜자]장면?|짬뽕|탕수육|양꼬치|깐풍기/, icon: 'Soup' },
     마라탕: { match: /마라탕|마라[샹상]궈|꿔바로우/, icon: 'Flame' },
     아시안: { match: /아시안|쌀국수|팟타이|분짜|반미|태국음식|베트남음식|인도커리/, icon: 'CookingPot' },
@@ -113,6 +113,8 @@ function slotFree(s, at, end) {
   return !s.paused && s.from <= at && end <= s.at && !s.slots.some(x => x.at < end && at < x.end)
 }
 const currentTerms = p => offered(p) ? { ...p, ...p.suggestion } : p
+// NPC hosts bring their friends. Only the host and the inquiring member have accounts in the chat.
+const foodCount = p => p.npc ? (['pickup','done'].includes(p.stage) ? p.cap : p.cap - 1) : p.members.length
 const priceLabel = p => p.kind === 'food' ? '1인' : p.lend ? p.period : offered(p) ? '협의가' : '대여료'
 const left = (p) => Math.ceil((p.at - Date.now()) / 60000)
 const remain = (p) =>

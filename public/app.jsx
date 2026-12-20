@@ -84,7 +84,7 @@ function Detail() {
           {food && (
             <span className="count">
               <I n="UsersRound" s={17} />
-              {p.npc && open ? 1 : p.members.length}/{p.cap}명
+              {foodCount(p)}/{p.cap}명
             </span>
           )}
         </div>

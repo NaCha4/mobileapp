@@ -124,18 +124,19 @@ try {
   await npcAction(db,'test',task('sync'))
   const board = async () => (await db.collection('npcBoard').get()).docs.map(d=>d.get('post'))
   const posts = await board()
-  assert.equal(posts.length,26)
-  assert.equal(new Set(posts.map(p=>p.host)).size,26)
+  assert.equal(posts.length,30)
+  assert.equal(new Set(posts.map(p=>p.host)).size,30)
   assert.equal(posts.filter(p=>p.npcLender && p.lend).length,6)
-  assert.equal(posts.filter(p=>p.kind==='food').length,10)
-  assert.equal(new Set(npcIds.map(closingLine)).size,20)
+  assert.equal(posts.filter(p=>p.kind==='food').length,14)
+  for (const cap of [3,4]) assert.equal(posts.filter(p=>p.kind==='food' && p.cap===cap).length,2)
+  assert.equal(new Set(npcIds.map(closingLine)).size,24)
   assert.ok(npcIds.every(id=>closingLine(id)?.length))
-  assert.equal(new Set(npcIds.map(acceptance)).size,20)
+  assert.equal(new Set(npcIds.map(acceptance)).size,24)
   assert.ok(npcIds.every(id=>acceptance(id)?.length))
-  assert.equal(new Set(npcIds.map(persona)).size,20)
-  for (const stage of ['done','cancel']) assert.equal(new Set(npcIds.map(id=>farewell(id,stage))).size,20)
+  assert.equal(new Set(npcIds.map(persona)).size,24)
+  for (const stage of ['done','cancel']) assert.equal(new Set(npcIds.map(id=>farewell(id,stage))).size,24)
   for (const stage of ['terms','using','return']) {
-    const hosts=npcIds.slice(10)
+    const hosts=npcIds.slice(10,20)
     assert.equal(new Set(hosts.map(id=>rentalLine(id,stage))).size,10)
     assert.ok(hosts.every(id=>rentalLine(id,'terms',2500).includes('2,500원')))
   }
@@ -146,9 +147,16 @@ try {
       slot=nextSlot(host,Date.now(),slot)
       catalog.add(slot.post.title)
       assert.ok(slot.post.price>0 && slot.post.items && slot.post.photo)
+      const p = slot.post
+      if (p.kind==='food') assert.equal(p.price*p.cap,p.subtotal+p.delivery-p.discount)
+      if (p.host==='npc27') {
+        assert.match(p.items,/엽기떡볶이/)
+        assert.match(p.title+p.body,/엽떡/)
+        assert.equal(p.photo,'tteokbokki')
+      }
     }
   }
-  assert.equal(catalog.size,60)
+  assert.equal(catalog.size,72)
   for (const host of lenderIds) {
     let slot
     for (let i=0;i<3;i++) {
@@ -157,13 +165,13 @@ try {
       assert.ok(slot.post.items && slot.post.period && slot.post.body)
     }
   }
-  assert.equal(catalog.size,78)
-  console.log('NPC voices and 78 non-overlapping listings OK')
+  assert.equal(catalog.size,90)
+  console.log('NPC voices and 90 non-overlapping listings OK')
   const food=posts[0], rent=posts[10]
   browser=await chromium.launch({headless:true, channel:'chrome'})
   const [a,b] = await Promise.all([member(1),member(2)])
   const ua=(await read(a)).u, ub=(await read(b)).u
-  assert.equal((await read(a)).posts.filter(p=>p.npc).length,26)
+  assert.equal((await read(a)).posts.filter(p=>p.npc).length,30)
   await Promise.all([join(a,food.id),join(b,food.id)])
   const index = host => db.doc('npcBoard/'+host+'/private/rooms')
   assert.deepEqual((await index(food.host).get()).get('owners'),[])
@@ -303,7 +311,7 @@ try {
   for (const [revision,action] of ['join','chat','accept'].entries())
     await npcAction(db,ua,task(action,{pid:again,revision,...(action==='chat'?{text:'거래할게요'}:{})}),async()=>({text:'좋아요',ready:true}))
   assert.equal((await db.doc('npcBoard/npc03').get()).get('round'),3)
-  assert.equal((await board()).length,26)
+  assert.equal((await board()).length,30)
   console.log('NPC repeat listing, no unsolicited close and private replies OK')
 
   const stock = posts.find(p=>p.npcLender)
@@ -393,6 +401,33 @@ try {
   await a.getByLabel('채팅 검색').waitFor()
   assert.equal((await read(a)).chats.find(c=>c.pid===active.pid).last,undefined)
   console.log('Deleting an active NPC chat closes the deal and releases only its reservation OK')
+
+  const c = await member(3)
+  await c.goto(origin+'/#food')
+  const search = c.getByLabel('음식, 물건, 장소 검색')
+  for (const cap of [3,4]) {
+    await search.fill(cap+'인')
+    const rows = c.locator('.row').filter({hasText:(cap-1)+'/'+cap+'명'})
+    await rows.nth(1).waitFor()
+    assert.equal(await rows.count(),2)
+  }
+  await search.fill('엽떡')
+  const tteok = posts.find(p=>p.host==='npc27')
+  await c.getByText(tteok.title,{exact:true}).click()
+  await c.getByText('2/3명',{exact:true}).waitFor()
+  await c.waitForFunction(()=>document.querySelector('.cover img')?.naturalWidth > 0)
+  await button(c,'채팅하기').click()
+  await chat(c)
+  assert.equal(JSON.parse(calls.at(-1).input).cap,3)
+  await step(c,'거래 수락')
+  await button(c,'음식 수령 확인').waitFor()
+  await c.goto(origin+'/#detail/'+tteok.id)
+  await c.getByText('3/3명',{exact:true}).waitFor()
+  const next = (await board()).find(p=>p.host===tteok.host)
+  assert.notEqual(next.title,tteok.title)
+  assert.equal(next.cap,3)
+  assert.deepEqual(errors,[])
+  console.log('NPC group search, thumbnail, last seat and replacement OK')
 } finally {
   await browser?.close()
   server.kill()

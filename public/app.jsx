@@ -27,6 +27,18 @@ function Proof({ pid }) {
     <small>사진 불러오는 중…</small>
   )
 }
+function DealLayout({ post, children }) {
+  return (
+    <div className="narrow stack deal-layout">
+      {post.kind === 'food' && (
+        <div className="cover">
+          <Picture x={post} />
+        </div>
+      )}
+      <div className="stack deal-body">{children}</div>
+    </div>
+  )
+}
 function Detail() {
   const { p, u, users, guard, run, show, me, session, room } = useApp()
   const reviewers = ref()
@@ -56,12 +68,7 @@ function Detail() {
     }
   }
   return (
-    <div className="narrow stack">
-      {food && (
-        <div className="cover">
-          <Picture x={p} />
-        </div>
-      )}
+    <DealLayout post={p}>
       <div>
         <div className="flex">
           <strong className="accent" data-tone={statusTone(p)}>{status(p)}</strong>
@@ -242,7 +249,7 @@ function Detail() {
           <Btn onClick={() => go('activity')}>내 활동 보기</Btn>
         )}
       </div>
-    </div>
+    </DealLayout>
   )
 }
 function NpcProgress({ sending = false }) {

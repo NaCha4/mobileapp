@@ -69,12 +69,35 @@ function HomeBanners() {
   )
 }
 function Home() {
+  const rail = ref()
+  const [edges, setEdges] = use([true, true])
   const { posts, me, u, guard } = useApp()
   const open = posts.filter((p) => !p.paused && !p.booking && p.stage === 'open' && left(p) > 0 && !me?.blocked.includes(p.host))
   const foods = open.filter((p) => p.kind === 'food').sort((a, b) => a.at - b.at),
     rent = open.filter((p) => p.kind === 'rent')
   const active = posts.filter((p) => !p.lend && p.members.includes(u) && !ended(p))
   const priority = priorityDeals(active, u)[0]
+  effect(() => {
+    const node = rail.current
+    function update() {
+      setEdges([node.scrollLeft < 1, node.scrollLeft + node.clientWidth >= node.scrollWidth - 1])
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(node)
+    node.addEventListener('scroll', update)
+    update()
+    return () => {
+      observer.disconnect()
+      node.removeEventListener('scroll', update)
+    }
+  }, [foods.length])
+  function moveCard(step) {
+    const [first, second] = rail.current.children
+    if (second) rail.current.scrollBy({
+      left: step * (second.offsetLeft - first.offsetLeft),
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
   return (
     <>
       {priority && <ActionLink post={priority}/>}
@@ -86,8 +109,15 @@ function Home() {
           <I n="ChevronRight" s={16} />
         </button>
       )}
-      <Section title="곧 마감되는 반띵" link="food">
-        <div className="rail">
+      <Section title="곧 마감되는 반띵" link="food" controls={
+        <div className="rail-controls">
+          {!edges.every(Boolean) && <>
+            <button aria-label="이전 반띵" disabled={edges[0]} onClick={() => moveCard(-1)}><I n="ChevronLeft" s={18}/></button>
+            <button aria-label="다음 반띵" disabled={edges[1]} onClick={() => moveCard(1)}><I n="ChevronRight" s={18}/></button>
+          </>}
+        </div>
+      }>
+        <div className="rail" ref={rail}>
           {foods.slice(0, 6).map((x) => (
             <Food key={x.id} x={x} />
           ))}
@@ -222,6 +252,14 @@ function Browse() {
   )
   return (
     <>
+      {cats[kind] && <aside className="category-panel" aria-label="카테고리">
+        <h2>카테고리</h2>
+        {['전체', ...cats[kind]].map(name =>
+          <button type="button" key={name} aria-pressed={cat === name} onClick={() => setC(name)}>
+            <I n={categoryCatalog[kind][name]?.icon || categoryIcons[name]} s={18} />
+            {name}
+          </button>)}
+      </aside>}
       <div className="browse-search">
         <div className="search">
           <I n="Search" s={20} />

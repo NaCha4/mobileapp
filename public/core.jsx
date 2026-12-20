@@ -320,11 +320,12 @@ function Dropdown({ label, options, value, onChange, compact = false }) {
     </div>
   )
 }
-function Section({ title, link, children }) {
+function Section({ title, link, controls, children }) {
   return (
     <section>
       <div className="heading">
         <h2>{title}</h2>
+        {controls}
         {link && (
           <button className="muted flex" onClick={() => go(link)}>
             전체보기
@@ -637,6 +638,10 @@ function App() {
     return (
       <ctx.Provider value={{ ...d, act, say, loginNotice: toast, clearNotice: () => msg('') }}>
         <main className="access">
+          <aside className="welcome">
+            <strong>배달비는 나누고,<br />필요한 물건은 빌리고.</strong>
+            <p>한양대 ERICA 학생들의 캠퍼스 공유 공간</p>
+          </aside>
           <Login />
         </main>
       </ctx.Provider>
@@ -645,7 +650,7 @@ function App() {
   return (
     <ctx.Provider value={{ ...d, session, route, chats, p, page, pid, room, guard, run, act, say, show, toast }}>
       <header>
-        <div className="bar">
+        <div className="bar" data-page={page}>
           {page === 'home' ? (
             <button className="brand" onClick={() => scrollTo(0, 0)}>
               <img src="./mark.svg?v=fast1" alt="" />
@@ -689,6 +694,19 @@ function App() {
             {page === 'chat' && chat && <ClearChatButton chat={chat} />}
             {main && (
               <>
+                {page === 'home' && <form className="home-search" role="search" onSubmit={e => {
+                  e.preventDefault()
+                  const query = e.currentTarget.elements.term.value.trim()
+                  for (const key of ['kind', 'category', 'open', 'rowCount', 'sort'])
+                    session.screens.delete('search/' + key)
+                  session.screens.set('search/query', query)
+                  session.positions.delete('search')
+                  if (query) rememberRecent(session.recent, query)
+                  go('search')
+                }}>
+                  <input name="term" type="search" placeholder="음식, 물건, 장소 검색" aria-label="통합 검색" />
+                  <button aria-label="검색하기"><I n="Search" s={20} /></button>
+                </form>}
                 {page === 'food' || page === 'rent'
                   ? visible && <BrowseSearchShortcut key={page} content={tabContent} />
                   : page !== 'chats' && page !== 'activity' && <Icon n="Search" label="검색" onClick={() => go('search')} />}
@@ -745,7 +763,7 @@ function App() {
           연결이 끊겼어요. 다시 시도
         </button>
       )}
-      {!visible ? <ListSkeleton /> : <main ref={tabContent} key={route + (d.u || '')}>
+      {!visible ? <ListSkeleton /> : <main data-page={page} ref={tabContent} key={route + (d.u || '')}>
         {need ? (
           <Login />
         ) : (

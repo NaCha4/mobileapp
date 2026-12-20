@@ -251,7 +251,7 @@ function ReceiptCrop({ file, cancel, confirm }) {
   </dialog>
 }
 function priorityDeals(posts, u) {
-  return posts.filter(p => !p.deleted && !ended(p) && p.members.includes(u) && nextStep(p,u).mine)
+  return posts.filter(p => !p.deleted && !p.inactive && !ended(p) && p.members.includes(u) && nextStep(p,u).mine)
     .sort((a,b) => (a.stage === 'using' ? a.end : a.at) - (b.stage === 'using' ? b.end : b.at))
 }
 function ActionLink({ post }) {

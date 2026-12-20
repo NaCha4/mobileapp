@@ -1,7 +1,7 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
 import { mergeNpc, npcPayload } from './npc-web.js?v=lenders1'
-import { transactionModel, roomId, roomKeys } from './domain.js?v=thumb1'
+import { transactionModel, roomId, roomKeys } from './domain.js?v=thumb1-exit1'
 const {
   initializeApp,
   getAuth,
@@ -411,7 +411,7 @@ async function read(body) {
       active.add(ref)
       const messages = room(p.id, k)
       const loading = watch(ref, since ? query(messages, where('at', '>=', since)) : messages)
-      if (open) await loading
+      if (open || (action === 'clearChat' && body.pid === p.id && body.room === k)) await loading
       else loading.catch(refresh)
       if (watched.get(ref)?.denied) state.chatUnavailable.push(id)
       const rows = value(ref) || []
@@ -513,6 +513,25 @@ async function apply(state, u, b) {
   } else if (a === 'clearChat') {
     const { pid, room } = b
     const id = roomId(pid, room)
+    if (before.revision !== b.revision) {
+      if (before.npc) {
+        const deal = value('npcTrades').find(d => d.pid === pid)
+        const listing = state.posts.find(p => p.id === before.listingId)
+        if (deal?.reservation && listing?.slots.some(s => s.id === deal.reservation)) {
+          toWrite.update(path('npcBoard', before.host), {
+            'post.slots': listing.slots.filter(s => s.id !== deal.reservation),
+          })
+        }
+        toWrite.update(path('npcTrades', pid + '_' + u), {
+          'post.stage': 'cancel', 'post.revision': before.revision,
+        })
+      } else {
+        toWrite.update(path('posts', pid), {
+          stage: before.stage, closedRooms: before.closedRooms, revision: before.revision,
+          action: a, actor: u, target: room,
+        })
+      }
+    }
     toWrite.set(path('people', u, 'chatClears', id), { pid, room, at: state.users[u].chatClears[id] })
   } else if (a === 'readChat') {
     const { pid, room: key, mid } = b

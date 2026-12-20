@@ -75,7 +75,7 @@ function Home() {
   const open = posts.filter((p) => !p.paused && !p.booking && p.stage === 'open' && left(p) > 0 && !me?.blocked.includes(p.host))
   const foods = open.filter((p) => p.kind === 'food').sort((a, b) => a.at - b.at),
     rent = open.filter((p) => p.kind === 'rent')
-  const active = posts.filter((p) => !p.lend && p.members.includes(u) && !ended(p))
+  const active = posts.filter((p) => !p.lend && !p.inactive && p.members.includes(u) && !ended(p))
   const priority = priorityDeals(active, u)[0]
   effect(() => {
     const node = rail.current

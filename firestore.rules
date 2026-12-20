@@ -28,12 +28,35 @@ service cloud.firestore {
   function next(pid){return getAfter(/databases/$(database)/documents/posts/$(pid)).data;}
   function payment(pid){return get(/databases/$(database)/documents/posts/$(pid)/private/data).data;}
   function settled(pid){return getAfter(/databases/$(database)/documents/posts/$(pid)/private/data).data;}
-  // NPC listings contain only generated public data. Only the server writes.
+  function cleared(pid,room){
+   let key=pid+':'+room;
+   let d=getAfter(/databases/$(database)/documents/people/$(uid())/chatClears/$(key)).data;
+   return d.pid==pid && d.room==room;
+  }
+  // Only release the caller's own slot while ending that same booking.
   match /npcBoard/{slot} {
    allow read: if member();
+   function release(p,n){
+    let pointer='borrow-'+uid();
+    let id=get(/databases/$(database)/documents/npcBoard/$(slot)/private/$(pointer)).data.pid+'_'+uid();
+    let d=get(/databases/$(database)/documents/npcTrades/$(id)).data;
+    let after=getAfter(/databases/$(database)/documents/npcTrades/$(id)).data;
+    let entry={'id':d.reservation,'at':d.post.at,'end':d.post.end};
+    return d.owner==uid() && d.post.listingId==p.id && d.post.host==slot
+      && d.post.stage!='cancel' && after.post.stage=='cancel'
+      && changed(['post']) && n.diff(p).affectedKeys().hasOnly(['slots'])
+      && entry in p.slots && n.slots==p.slots.removeAll([entry]);
+   }
+   allow update: if member() && release(resource.data.post,request.resource.data.post);
   }
   match /npcTrades/{trade} {
    allow read: if member() && resource.data.owner == uid();
+   function closeOwn(p,n){
+    return changed(['post']) && n.diff(p).affectedKeys().hasOnly(['stage','revision'])
+      && !(p.stage in ['done','cancel']) && n.stage=='cancel' && n.revision==p.revision+1
+      && cleared(p.id,p.kind=='food'?'':uid());
+   }
+   allow update: if member() && resource.data.owner==uid() && closeOwn(resource.data.post,request.resource.data.post);
   }
   match /settings/roles {
    allow get: if school();
@@ -60,7 +83,7 @@ service cloud.firestore {
    allow create, update: if school() && uid()==id && request.resource.data.email==request.auth.token.email
      && request.resource.data.keys().hasOnly(['email','likes','blocked','seen'])
      && request.resource.data.likes is list && request.resource.data.blocked is list && request.resource.data.seen is int;
-   // A private display cutoff. Never modify a shared message or an NPC trade.
+   // Private cutoff. Shared message history is immutable.
    match /chatClears/{key} {
     function ownTrade(d) {
      let trade = d.pid + '_' + uid();
@@ -197,6 +220,7 @@ service cloud.firestore {
    function rental(p,n){
     return !isFood(p) && (
       n.action=='choose' ? open(p) && uid()==p.host && only(['members','stage']) && n.target in p.offers && allowed(n.target)
+        && !(n.target in p.get('closedRooms',{}))
         && n.members==[uid(),n.target] && n.stage=='terms'
       : n.action=='terms' ? p.stage in ['terms','agree','pay'] && payment(pid).paid=={} && valid(n)
         && only(['stage','checks','terms','price','items','place','at','end','deposit','stockId'])
@@ -298,8 +322,20 @@ service cloud.firestore {
           : n.action=='editItem' && itemFields(n) && only(['title','items','category','place','body','tags',
             'image','from','at','period','condition','price','deposit'])));
    }
+   function exitRoom(p,n){
+    let room=n.target;
+    let key=isFood(p)?'party':room;
+    let old=p.get('closedRooms',{});
+    let inquiry=!isFood(p) && p.stage=='open';
+    return !(p.stage in ['done','cancel']) && only(['stage','closedRooms'])
+      && (isFood(p) ? room=='' && uid() in p.members
+        : room in p.offers && (uid()==p.host || uid()==room) && (inquiry || room==p.members[1]))
+      && !(key in old) && n.closedRooms.diff(old).affectedKeys().hasOnly([key])
+      && n.closedRooms[key]==uid() && n.stage==(inquiry?'open':'cancel') && cleared(pid,room);
+   }
    function transition(p,n){
     return p.get('lend',false)?itemUpdate(p,n):n.action=='join'?join(p,n)
+     : n.action=='clearChat'?exitRoom(p,n)
      : uid() in p.members && (
       n.action in ['edit','delete']?edit(p,n)
       : n.action in ['sent','received','reject']?pay(p,n)
@@ -362,6 +398,7 @@ service cloud.firestore {
     function send(p,m){
      return m.keys().hasOnly(['id','pid','host','room','from','at','text'])
       && !mid.matches('.*-event-[0-9]+') && canChat(p,room) && !(p.stage in ['done','cancel'])
+      && !(room in p.get('closedRooms',{}))
       && (isFood(p) || p.stage=='open' || p.members[1]==room)
       && text(m.text,600) && m.text.matches('(?s).*\\S.*')
       && (isFood(p)?allowed(p.host):allowed(uid()==p.host?room:p.host));

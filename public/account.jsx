@@ -6,7 +6,7 @@ function Activity() {
   const reviews = related.filter(p => reviewDue(p,u))
   const tab = (selected === 'review' && !reviews.length) || (selected === 'due' && !due.length) ? 'now' : selected
   const group = p => p.stage === 'done' && p.members.includes(u) ? 'done'
-    : p.stage === 'cancel' || (!p.members.includes(u) && p.stage !== 'open') ? 'closed' : 'now'
+    : p.inactive || p.stage === 'cancel' || (!p.members.includes(u) && p.stage !== 'open') ? 'closed' : 'now'
   const list = tab === 'review' ? reviews : tab === 'due' ? due : related.filter(p => group(p) === tab)
   if (tab === 'now') list.sort((a,b) => Number(nextStep(b,u).mine) - Number(nextStep(a,u).mine))
   return (

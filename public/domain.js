@@ -87,7 +87,9 @@ export function roomKeys(p, u) {
 }
 export const roomId = (pid, room) => pid + ':' + room
 const clearedAt = (user, id) => user?.chatClears?.[id] || 0
-const closed = (p, key) => done(p) || (p.kind === 'rent' && p.stage !== 'open' && p.members[1] !== key)
+const exitedBy = (p, room) => p.closedRooms?.[room || 'party']
+const closed = (p, key) => done(p) || !!exitedBy(p,key) ||
+  (p.kind === 'rent' && p.stage !== 'open' && p.members[1] !== key)
 
 function inbox(state, u) {
   const chats = new Map()
@@ -95,7 +97,9 @@ function inbox(state, u) {
     for (const room of roomKeys(p, u)) {
       const id = roomId(p.id, room)
       chats.set(id, {
-        id, pid: p.id, room, closed: closed(p, room), at: p.created,
+        id, pid: p.id, room, closed: closed(p, room), at: p.created, revision: p.revision,
+        exitedBy: exitedBy(p,room), inquiry: !p.npc && p.kind === 'rent' && p.stage === 'open',
+        group: !p.npc && p.kind === 'food' && p.members.length > 2, npc: !!p.npc,
         seen: state.users[u].chatReads?.[id] || 0, unread: 0,
         clearedAt: clearedAt(state.users[u], id),
       })
@@ -103,7 +107,7 @@ function inbox(state, u) {
   }
   for (const m of state.previews || state.messages) {
     const chat = chats.get(roomId(m.pid, m.room))
-    if (!chat || m.at <= chat.clearedAt) continue
+    if (!chat || m.at <= chat.clearedAt || (chat.closed && chat.clearedAt && (chat.npc || chat.exitedBy === u))) continue
     if (!chat.last || m.at >= chat.at) {
       chat.last = m
       chat.at = m.at
@@ -203,11 +207,14 @@ export function transactionModel(
           const inside = p.members.includes(u),
             host = p.host === u
           const { account, paid, offers, checks, terms, proof, key, ...pub } = p
+          const inactive = p.kind === 'rent' && p.stage === 'open' && !p.npc &&
+            (host ? offers.length > 0 && offers.every(k => exitedBy(p,k)) : !!exitedBy(p,u))
           return {
             ...pub,
+            ...(inactive ? { inactive: true } : {}),
             account: inside ? account : null,
             paid: inside && (host || p.kind === 'rent') ? paid : inside ? { [u]: paid[u] } : {},
-            offers: host ? offers : offers.filter((x) => x === u),
+            offers: host ? offers.filter(k => !exitedBy(p,k)) : offers.filter((x) => x === u),
             checks: inside ? checks : [],
             terms: inside ? terms : null,
             proof: inside ? proof : null,
@@ -215,7 +222,8 @@ export function transactionModel(
         }),
       messages: state.messages.filter((m) =>
         m.at > clearedAt(me, roomId(m.pid, m.room)) &&
-        state.posts.some((p) => p.id === m.pid && roomKeys(p, u).includes(m.room)),
+        state.posts.some((p) => p.id === m.pid && roomKeys(p, u).includes(m.room) && exitedBy(p,m.room) !== u &&
+          !(p.npc && done(p) && clearedAt(me,roomId(m.pid,m.room)))),
       ),
       alerts: state.alerts.filter((a) => a.to === u).slice(0, 100),
       reports: state.reports.filter((r) => admin(u) || r.from === u),
@@ -345,11 +353,27 @@ export function transactionModel(
       const room = food ? '' : host ? b.room : u
       check(roomKeys(p, u).includes(room) && (b.room ?? room) === room, '대화에 참여할 수 없어요.')
       if (a === 'clearChat') {
-        // Only clear through the message visible when the confirmation opened.
         const id = roomId(p.id, room)
         const history = state.previews || state.messages
-        check(b.room === room && (b.at === p.created || history.some(m =>
-          m.pid === p.id && m.room === room && m.at === b.at)), '대화가 변경됐어요. 다시 확인해 주세요.', 409)
+        const latest = history.reduce((at,m) => m.pid === p.id && m.room === room &&
+          m.at > clearedAt(me,id) ? Math.max(at,m.at) : at, p.created)
+        check(b.room === room && b.revision === p.revision && b.at === latest,
+          '대화가 변경됐어요. 다시 확인해 주세요.', 409)
+        if (!closed(p,room)) {
+          const inquiry = !p.npc && !food && is('open')
+          if (!p.npc) {
+            if (p.stockId && is('pay','handoff','using','return')) {
+              const stock = posts.find(x => x.id === p.stockId)
+              check(stock?.lend && stock.host === owner)
+              changeSlot(stock,p,false)
+            }
+            p.closedRooms = { ...p.closedRooms, [room || 'party']: u }
+            notify(food ? p.members : [p.host,room], p,
+              p.title + ' · ' + me.name + '님이 대화를 나갔어요. ' + (inquiry ? '문의가' : '거래가') + ' 종료됐어요.', u, room)
+          }
+          if (!inquiry) p.stage = 'cancel'
+          p.revision++
+        }
         me.chatClears ??= {}
         me.chatClears[id] = Math.max(clearedAt(me, id), b.at)
         return
@@ -425,7 +449,7 @@ export function transactionModel(
       } else p.offers.push(u)
       tell(me.name + (food ? '님이 참여했어요.' : '님이 대여를 제안했어요.'), p.members)
     } else if (a === 'choose') {
-      check(!food && host && open && p.offers.includes(b.target) && !blocked(u, b.target))
+      check(!food && host && open && p.offers.includes(b.target) && !exitedBy(p,b.target) && !blocked(u, b.target))
       p.members.push(b.target)
       p.stage = 'terms'
       tell('거래 상대가 결정됐어요.', p.offers)

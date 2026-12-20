@@ -3,7 +3,7 @@ const chatPeer = (chat, p, u) => p.host === u ? chat.room : p.host
 const chatTitle = (chat, p, { u, users }) => p.npcLender ? p.npcName+' · NPC' : p.npc ? p.npcName : chat.room
   ? users[chatPeer(chat, p, u)]?.name || '대여 문의'
   : p.title + ' · ' + p.members.length + '명'
-const chatStatus = (c, p) => p.npc && p.stage === 'open' ? '조건 협의 중' : c.room && c.closed && p.members[1] !== c.room
+const chatStatus = (c, p) => c.exitedBy ? '거래 종료' : p.npc && p.stage === 'open' ? '조건 협의 중' : c.room && c.closed && p.members[1] !== c.room
   ? '문의 종료' : c.room && p.stage === 'open' ? '대여 문의' : status(p)
 
 function chatText(m, p, users) {
@@ -24,14 +24,18 @@ function chatText(m, p, users) {
 function clearChatPrompt(chat) {
   return {
     action: 'clearChat', title: '대화를 삭제할까요?',
-    text: '내 채팅 목록에서 이 방을 지워요. 새 메시지가 오면 그때부터 다시 보여요. 서버의 대화 원본과 상대방의 기록, 거래 내역은 유지돼요.',
-    pid: chat.pid, room: chat.room, at: chat.at,
+    text: chat.closed ? '내 채팅 목록에서 이 방을 지워요. 종료된 거래 기록은 유지돼요.'
+      : chat.npc ? '이 거래를 종료하고 내 채팅 목록에서 지워요. 예약한 시간도 해제돼요.'
+      : chat.inquiry ? '이 문의를 종료하고 내 채팅 목록에서 지워요. 상대방에게 퇴장을 알리고 다른 문의는 유지해요.'
+      : (chat.group ? '파티원 모두의 거래가 종료돼요. ' : '거래가 종료돼요. ') +
+        '내 채팅 목록에서 지우고 상대방에게 퇴장을 알려요. 환불이나 물품 반납은 자동으로 처리되지 않아요.',
+    pid: chat.pid, room: chat.room, at: chat.at, revision: chat.revision,
   }
 }
 
 function ClearChatButton({ chat }) {
   const { show, chatUnavailable = [] } = useApp()
-  if (!chat.at || (chat.clearedAt && !chat.last) || chatUnavailable.includes(chat.id)) return null
+  if (!chat.at || (chat.closed && chat.clearedAt && !chat.last) || chatUnavailable.includes(chat.id)) return null
   return <button type="button" className="clear-chat" onClick={() => show(clearChatPrompt(chat))}>대화 삭제</button>
 }
 
@@ -90,17 +94,25 @@ function SwipeChat({ chat, open, reveal, disabled, children }) {
 }
 
 function ActivityChat({ post }) {
-  const { chats } = useApp()
-  const rooms = chats.filter((c) => c.pid === post.id)
+  const { chats, show, users, u } = useApp()
+  const rooms = chats.filter((c) => c.pid === post.id && !(c.closed && c.clearedAt && !c.last))
   if (!rooms.length) return null
   const active = rooms.filter((c) => !c.closed)
   const direct = rooms.length === 1 ? rooms[0] : active.length === 1 ? active[0] : null
+  const previous = active.filter(c => c.clearedAt && !c.last)
   return (
+    <>
+    {previous.map(c => <button key={c.id} className="activity-chat flex" onClick={() => show(clearChatPrompt(c))}>
+      <I n="Trash2" s={17} />
+      {c.room && users[chatPeer(c,post,u)]?.name} 삭제한 대화의 거래 종료
+    </button>)}
+    {rooms.length > previous.length &&
     <button className="activity-chat flex" onClick={() => direct ? openChat(direct) : go('chats/' + post.id)}>
       <I n="MessageCircle" s={17} />
       {direct ? (direct.room ? '거래 채팅' : '파티 채팅') : '문의 채팅 ' + rooms.length + '개'}
       <ChatBadge count={direct ? direct.unread : rooms.reduce((n, c) => n + c.unread, 0)} />
-    </button>
+    </button>}
+    </>
   )
 }
 
@@ -159,7 +171,7 @@ function Inbox() {
                 <small className="end">{date(c.at).replace('오늘 ', '')}</small>
               </span>
               <span className="flex">
-                <span className="preview">{chatUnavailable.includes(c.id) ? '대화를 불러오지 못했어요.' : chatText(c.last, p, users)}</span>
+                <span className="preview">{c.exitedBy ? '상대방이 대화를 나갔어요.' : chatUnavailable.includes(c.id) ? '대화를 불러오지 못했어요.' : chatText(c.last, p, users)}</span>
                 <ChatBadge count={c.unread} />
               </span>
               <span className="chat-caption"><strong>{c.room ? '대여' : '반띵'}</strong>
@@ -190,7 +202,7 @@ function ChatDeal({ chat, sending }) {
   const { p, users, u, show } = useApp()
   const [expanded, toggle] = use(false)
   const inquiry = chat.room && p.stage === 'open'
-  const choose = inquiry && u === p.host && left(p) > 0
+  const choose = inquiry && !chat.closed && u === p.host && left(p) > 0
   const step = nextStep(p,u)
   effect(() => {
     if (p.lost || p.expired) show(null)
@@ -295,6 +307,7 @@ function Chat({ chat }) {
             composer.current.focus()
           }}>{line}</button>)}
         </div>}
+      {chat.exitedBy && chat.exitedBy !== u && <p className="chat-event">상대방이 대화를 나갔어요. 거래가 종료됐어요.</p>}
       <div ref={last} className="chat-end" />
       {chat.closed || blocked ? (
         <div className="dock chat-closed">{p.lost || p.expired ? '모집이 마감됐어요.' : chat.closed ? '종료된 채팅이에요.' : '차단한 사용자와는 대화할 수 없어요.'}</div>

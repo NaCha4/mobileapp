@@ -30,7 +30,7 @@ function Proof({ pid }) {
 function DealLayout({ post, children }) {
   return (
     <div className="narrow stack deal-layout">
-      {post.kind === 'food' && (
+      {(post.kind === 'food' || customThumbnail(post.photo)) && (
         <div className="cover">
           <Picture x={post} />
         </div>

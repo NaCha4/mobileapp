@@ -211,7 +211,7 @@ const server = spawn(process.execPath, ['server.mjs'], {
       return c.toDataURL().split(',')[1]
     })
     require('fs').writeFileSync('.tools/receipt.png', Buffer.from(receipt, 'base64'))
-    await page.locator('input[type=file]').setInputFiles('.tools/receipt.png')
+    await page.locator('.upload input[type=file]').setInputFiles('.tools/receipt.png')
     await click('선택 영역 읽기')
     await page.getByText('빈칸은 직접 입력해 주세요.', { exact: true }).waitFor({ timeout: 25000 })
     const assert = require('node:assert/strict')
@@ -235,7 +235,7 @@ const server = spawn(process.execPath, ['server.mjs'], {
     })
     const fee = page.getByLabel('배달비 (원)')
     await fee.fill('3000')
-    await page.locator('input[type=file]').setInputFiles({
+    await page.locator('.upload input[type=file]').setInputFiles({
       name: 'subtotal.png', mimeType: 'image/png', buffer: Buffer.from(subtotalOnly, 'base64'),
     })
     await click('선택 영역 읽기')
@@ -245,7 +245,7 @@ const server = spawn(process.execPath, ['server.mjs'], {
       ['20000', '2', '3000', '0'])
     await page.getByText('23,000원 ÷ 2명').waitFor()
     await fee.fill('')
-    await page.locator('input[type=file]').setInputFiles('.tools/receipt.png')
+    await page.locator('.upload input[type=file]').setInputFiles('.tools/receipt.png')
     await click('선택 영역 읽기')
     await page.waitForSelector('.upload input:enabled', { timeout: 25000, state: 'attached' })
     console.log('Receipt autofill, replacement and manual edits OK')

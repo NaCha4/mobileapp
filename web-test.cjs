@@ -360,6 +360,14 @@ let otpServer, app
       }
     }, b.u)
     await b.page.goto(origin + '/#new/food')
+    const thumb = b.page.getByLabel('글 썸네일')
+    await thumb.setInputFiles('public/photos/pizza.jpg')
+    const previewImage = b.page.getByAltText('선택한 썸네일')
+    await previewImage.waitFor()
+    const thumbnail = await previewImage.getAttribute('src')
+    assert.match(thumbnail, /^data:image\/jpeg;base64,/)
+    await b.page.getByRole('button', { name: '기본값으로' }).click()
+    assert.equal(await previewImage.count(), 0)
     const bankInput = b.page.locator('.bank-picker input[name=account]')
     await bankInput.waitFor({state: 'attached'})
     assert.equal(await bankInput.inputValue(), '예시은행 001-333-555 (예금주 테스트)')
@@ -429,7 +437,10 @@ let otpServer, app
       return step
     }
     const tag = '검증' + seed
-    const f = await make('food', { title: tag + ' 피자' })
+    let f = await make('food', { title: tag + ' 피자', thumbnail })
+    await b.page.locator('.cover img[src^="data:image/jpeg"]').waitFor()
+    const restored = await f(a, 'edit', { ...base, kind:'food', title: tag + ' 피자', thumbnail:'' })
+    assert.equal(restored.photo, 'pizza')
     await a.request({
       ...base,
       action: 'create',
@@ -732,7 +743,7 @@ let otpServer, app
     await title.waitFor()
     assert.equal(await title.inputValue(), tag)
     await a.page
-      .locator('input[type=file]')
+      .locator('.upload input[type=file]')
       .setInputFiles({ name: 'test.txt', mimeType: 'text/plain', buffer: Buffer.from('test') })
     await a.page.getByText(/8MB 이하만/).waitFor()
     await assert.rejects(

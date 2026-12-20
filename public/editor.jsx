@@ -130,7 +130,7 @@ function Editor() {
   const { v, sources, change, notice } = useTrade(() => {
     const initial = edit
       ? {
-          title: p.title, category: p.category, items: p.items, body: p.body,
+          title: p.title, category: p.category, items: p.items, body: p.body, thumbnail: customThumbnail(p.photo),
           place: p.place, at: local(p.at),
           ...(food ? { cap: p.cap, subtotal: p.subtotal, delivery: p.delivery, discount: p.discount }
             : { price: p.price, deposit: p.deposit, end: local(p.end) }),
@@ -158,6 +158,7 @@ function Editor() {
     } catch {}
   })
   const [reading, wait] = use(false),
+    [preparing, setPreparing] = use(false),
     [writing, setWriting] = use(false),
     [photo, selectPhoto] = use(null),
     [readError, warnPhoto] = use(''),
@@ -173,6 +174,20 @@ function Editor() {
     active.current = true
     return () => { active.current = false }
   }, [])
+  async function pickThumbnail(e) {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    setPreparing(true)
+    try {
+      const thumbnail = await stockImage(file)
+      if (active.current) change({ thumbnail })
+    } catch {
+      if (active.current) say('8MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.')
+    } finally {
+      setPreparing(false)
+    }
+  }
   async function read(file) {
     selectPhoto(null)
     warnPhoto('')
@@ -204,7 +219,7 @@ function Editor() {
   }
   async function submit(e) {
     e.preventDefault()
-    if (reading || writing || photo) return
+    if (reading || writing || photo || preparing) return
     function invalid(selector, message) {
       previewSet(false)
       requestAnimationFrame(() => document.querySelector('.trade-form ' + selector)?.focus())
@@ -222,7 +237,7 @@ function Editor() {
     }
     const data = {
       key: v.key, title, category, items: v.items, place: v.place, kind, body: v.body || '',
-      pid, revision: revision.current, at: Date.parse(v.at),
+      pid, revision: revision.current, at: Date.parse(v.at), thumbnail: v.thumbnail || '',
       ...(food ? {
         cap: +v.cap, subtotal: +bill.subtotal, delivery: +v.delivery, discount: +v.discount,
         total: +bill.total, account: v.account,
@@ -240,6 +255,7 @@ function Editor() {
       {preview ? (
         <>
           <h2>{title}</h2>
+          {v.thumbnail && <div className="stock-photo"><img src={v.thumbnail} alt="선택한 썸네일" /></div>}
           <Details
             data={{
               카테고리: category,
@@ -282,6 +298,18 @@ function Editor() {
             {input('items', food ? '메뉴와 수량' : '물품과 구성품', 'text', {
               maxLength: 250, placeholder: food ? '예) 페퍼로니 피자 L 한 판' : '예) 공학용 계산기 1개',
             })}
+            <div className="stock-photo">
+              {v.thumbnail && <img src={v.thumbnail} alt="선택한 썸네일" />}
+              <label>
+                <I n="Camera" s={21}/>{preparing ? '준비 중…' : v.thumbnail ? '사진 변경' : '썸네일 추가 (선택)'}
+                <input type="file" aria-label="글 썸네일" accept="image/jpeg,image/png,image/webp"
+                  disabled={preparing} onChange={pickThumbnail} />
+              </label>
+              {v.thumbnail && <button type="button" disabled={preparing} onClick={() => change({ thumbnail: '' })}>기본값으로</button>}
+            </div>
+            <small className="trade-hint">{v.thumbnail
+              ? '인증 회원에게 공개되는 사진이에요. 개인정보가 없는지 확인해 주세요.'
+              : '사진을 선택하지 않으면 카테고리 기본 이미지를 사용해요.'}</small>
           </div>
           {food ? (
             <>
@@ -323,7 +351,7 @@ function Editor() {
         </>
       )}
       {!food && !edit && <MatchPanel draft item={{...v,title,category,at:Date.parse(v.at),end:Date.parse(v.end)}}/>}
-      <Btn type="submit" disabled={reading || writing}>
+      <Btn type="submit" disabled={reading || writing || preparing}>
         {preview ? (edit ? '수정 완료' : '등록하기') : '내용 확인'}
       </Btn>
     </form>

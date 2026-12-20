@@ -137,8 +137,12 @@ function Home() {
     </>
   )
 }
+function customThumbnail(photo) {
+  return typeof photo === 'string' && photo.length <= 60000 && photo.startsWith('data:image/jpeg;base64,/9j/') ? photo : ''
+}
 function Picture({ x }) {
   if (x.lend && x.image) return <img className="pic" src={x.image} alt="" loading="lazy" />
+  if (customThumbnail(x.photo)) return <img className="pic" src={x.photo} alt="" />
   const icon = categoryCatalog[x.kind]?.[x.category]?.icon ||
     (x.lend && categoryIcons[x.category]) || x.photo
   return /^[a-z]+$/.test(x.photo) ? (

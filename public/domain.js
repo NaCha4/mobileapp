@@ -15,12 +15,16 @@ const num = (v, min = 0, max = 10000000) => {
 }
 const done = (p) => ['done', 'cancel'].includes(p.stage)
 const day = 86400000
+function listingImage(value) {
+  const image = value ?? ''
+  check(typeof image === 'string' && image.length <= 60000 &&
+    (!image || /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(image)), '사진을 확인해 주세요.')
+  return image
+}
 function itemFields(b) {
   const from = num(b.from, 1, Date.now() + 365 * day)
   const at = num(b.at, Math.max(from, Date.now()) + minute, Date.now() + 366 * day)
-  const image = b.image || ''
-  check(!image || (typeof image === 'string' && image.length <= 60000 &&
-    /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(image)), '물품 사진을 확인해 주세요.')
+  const image = listingImage(b.image)
   check(['건당','시간당','하루'].includes(b.period) && ['새것','양호','사용감 있음'].includes(b.condition))
   return { kind:'rent', lend:true, cap:2, title:str(b.title,45), items:str(b.items,250),
     place:str(b.place,45), body:str(b.body,700,false), category:str(b.category,14),
@@ -219,6 +223,7 @@ export function transactionModel(
   }
   function fields(b) {
     const food = b.kind === 'food'
+    const thumbnail = listingImage(b.thumbnail)
     check(food || b.kind === 'rent')
     const at = num(b.at, Date.now() + 1000, Date.now() + 366 * 86400000)
     const f = {
@@ -241,7 +246,7 @@ export function transactionModel(
         discount: b.discount,
         delivery: b.delivery,
         account: str(b.account, 70),
-        photo:
+        photo: thumbnail ||
           {
             피자: 'pizza',
             치킨: 'chicken',
@@ -257,7 +262,7 @@ export function transactionModel(
       price: num(b.price),
       deposit: num(b.deposit),
       end: num(b.end, at + minute, at + 90 * 86400000),
-      photo:
+      photo: thumbnail ||
         { 전자기기: 'Cable', 학습용품: 'Calculator', 생활용품: 'Umbrella' }[b.category] || 'Package',
     }
   }

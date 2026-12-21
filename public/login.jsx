@@ -33,47 +33,75 @@ function LoginTitle({ text, delay }) {
   )
 }
 
-function WritingPolicyLink() {
+function ServiceTermsLink() {
   const dialog = ref()
+  const title = '에리카쉐어 서비스 이용약관'
+  const close = () => dialog.current.close()
   return <>
-    <a className="policy-link" href="#writing-policy" aria-haspopup="dialog"
+    <a className="policy-link" href="#service-terms" aria-haspopup="dialog"
       onClick={event => {
         event.preventDefault()
         dialog.current.showModal()
-      }}>채팅 및 글쓰기 이용약관</a>
+      }}>서비스 이용약관</a>
     {ReactDOM.createPortal(
-    <dialog id="writing-policy" ref={dialog} aria-label="채팅 및 글쓰기 이용약관">
-      <div className="sheet stack writing-policy">
-        <Icon n="X" label="약관 닫기" onClick={() => dialog.current.close()} />
-        <h2>채팅 및 글쓰기 이용약관</h2>
-        <div>
-          <h3>작성 내용 임시 저장</h3>
-          <p>계좌와 첨부 사진을 제외한 작성 내용은 이 브라우저에 임시 저장돼요. 글을 등록하거나 수정을 완료하면 임시 저장본을 지워요.</p>
+      <dialog id="service-terms" ref={dialog} aria-labelledby="terms-title">
+        <div className="terms-heading">
+          <h2 id="terms-title">{title}</h2>
+          <Icon n="X" label="약관 닫기" onClick={close} />
         </div>
-        <div>
-          <h3>채팅과 외부 정보 처리</h3>
-          <p>일부 대화에서는 답변을 생성하기 위해 메시지를 보낼 때 거래 조건과 최근 대화 최대 10개를 외부 서비스에 전송해요. 연락처나 계좌를 적지 마세요.</p>
-          <a className="accent" href="https://openai.com/policies/privacy-policy/" target="_blank" rel="noopener noreferrer">외부 처리업체 개인정보처리방침</a>
+        <div className="terms-body">
+          <p>에리카쉐어는 한양대 구성원이 음식을 함께 주문하고 물건을 빌리거나 빌려줄 수 있도록 회원 간 거래를 연결합니다.</p>
+          <p className="terms-notice"><strong>송금과 환불은 회원이 직접 처리합니다.</strong>앱에서 ‘송금 완료’를 눌러도 돈이 이체되지 않습니다. 입금 확인 전에는 실제 계좌 내역을 확인해 주세요.</p>
+          <details>
+            <summary>가입과 계정 관리</summary>
+            <p>본인의 한양대 이메일로 처음 인증하면 회원가입이 완료됩니다. 이메일 인증은 해당 주소의 사용 권한만 확인하며, 재학 여부나 소속 캠퍼스까지 확인하지는 않습니다.</p>
+            <p>다른 사람의 이메일을 사용하거나 계정과 인증번호를 공유하지 마세요. 공용 기기에서는 사용 후 로그아웃해 주세요.</p>
+          </details>
+          <details>
+            <summary>음식 반띵과 수령</summary>
+            <p>파티장은 메뉴, 인원, 배달비와 할인을 반영한 비용, 수령 장소와 시간을 정확히 안내합니다. 참여자는 본인 부담액과 음식 배분 방식을 확인한 뒤 참여해 주세요.</p>
+            <p>모집이 끝나면 참여자는 안내된 금액을 송금하고 파티장은 입금을 확인한 뒤 주문합니다. 파티장은 주문 내역과 수령 방법을 공유하고, 참여자는 음식을 받은 뒤 수령을 확인합니다.</p>
+          </details>
+          <details>
+            <summary>물품 대여와 반납</summary>
+            <p>소유자는 대여할 권한이 있는 물품만 등록하고 구성품과 하자를 알립니다. 양쪽이 대여 기간, 장소, 대여료, 보증금에 동의하면 예약이 확정됩니다.</p>
+            <p>물품을 주고받을 때와 반납할 때 양쪽이 상태와 구성품을 확인합니다. 분실·파손이나 반납 지연이 생기면 즉시 상대방에게 알리고 처리 방법을 협의해 주세요. 소유자는 반납 확인 후 약속한 조건에 따라 보증금을 돌려줍니다.</p>
+          </details>
+          <details>
+            <summary>계좌 공개와 거래 취소</summary>
+            <p>대표계좌는 반띵 파티를 만들거나 물건을 빌려줄 때 기본으로 선택됩니다. 선택한 은행명, 계좌번호와 예금주는 송금 단계부터 해당 거래 참여자가 조회할 수 있습니다. 저장한 계좌를 변경해도 기존 거래의 입금 안내는 바뀌지 않습니다.</p>
+            <p>취소가 필요하면 주문이나 물품 전달 여부를 확인하고 상대방과 환불 금액과 방법을 정해 주세요. 대화 삭제로 진행 중인 거래나 문의가 종료될 수 있습니다. 반띵은 파티 전체가 종료될 수 있으며, 취소나 대화 삭제로 환불·반납이 자동 처리되지는 않습니다.</p>
+          </details>
+          <details>
+            <summary>게시글·채팅과 개인정보</summary>
+            <p>등록한 모집 글과 물품 사진은 인증 회원에게 보입니다. 반띵 채팅은 파티원끼리, 대여 문의는 작성자와 해당 문의자가 나눕니다. 다른 사람의 개인정보나 대화 내용을 허락 없이 공개하지 마세요.</p>
+            <p>계좌와 첨부 사진을 제외한 작성 내용은 이 브라우저에 임시 저장되며, 등록이나 수정을 마치면 임시 저장본을 지웁니다. 게시글과 채팅에 계좌번호, 연락처, 인증번호를 적지 마세요.</p>
+          </details>
+          <details>
+            <summary>AI 기능과 외부 정보 처리</summary>
+            <p>아래 기능을 사용하면 해당 정보가 외부 AI 서비스로 전송됩니다. 사진의 얼굴, 주소, 연락처와 결제 정보는 선택 전에 가려 주세요.</p>
+            <ul>
+              <li><b>글쓰기</b> 한 줄 초안은 입력한 요청 문장을, 물품 사진 초안은 크기를 줄인 사진을 보냅니다.</li>
+              <li><b>주문 사진</b> 사진을 선택하면 메뉴와 금액을 읽기 위해 전송합니다. 인식에 실패하면 기기에서 다시 읽습니다. 전송을 원하지 않으면 직접 입력하세요.</li>
+              <li><b>채팅</b> 번역할 때는 선택한 메시지를, 거래 조건을 채울 때는 최근 대화 최대 12개를 보냅니다. 대화로 조건을 채우기 전에 상대방의 동의를 받아 주세요.</li>
+              <li><b>가상 상대</b> 답변을 생성할 때 거래 조건과 새 메시지를 포함한 최근 대화 최대 10개를 보냅니다. 가상 상대와의 거래는 시연용으로, 실제 송금이나 물품 전달을 하지 않습니다.</li>
+            </ul>
+            <p>AI가 제안한 내용은 틀릴 수 있습니다. 등록하거나 동의하기 전에 품목, 금액과 일정을 직접 확인해 주세요.</p>
+            <a className="accent" href="https://openai.com/policies/privacy-policy/" target="_blank" rel="noopener noreferrer">외부 처리업체 개인정보처리방침</a>
+          </details>
+          <details>
+            <summary>이용 수칙과 신고</summary>
+            <p>허위 모집, 입금 내역 조작, 사칭, 욕설, 괴롭힘, 반복 광고와 타인의 권리를 침해하는 게시물을 금지합니다. 후기는 실제 거래 경험을 바탕으로 작성해 주세요.</p>
+            <p>문제가 생기면 거래 조건과 대화 기록을 보관하고 앱에서 신고해 주세요. 운영자는 신고 내용을 검토하며, 처리 결과는 내 활동의 설정에서 ‘내 신고 내역’으로 확인할 수 있습니다.</p>
+          </details>
+          <details>
+            <summary>회원 탈퇴와 기록 보관</summary>
+            <p>정산, 반납과 확정된 예약을 먼저 마치거나 취소한 뒤 내 활동의 설정에서 계정을 삭제할 수 있습니다. 삭제한 계정은 복구할 수 없습니다.</p>
+            <p>프로필과 저장한 계좌는 삭제되고 모집 글과 대여 물품은 내려갑니다. 상대방의 대화에는 이전 메시지가 ‘삭제된 사용자’ 이름으로 남습니다. 거래 후기, 신고 기록과 일부 거래 증빙도 남을 수 있습니다.</p>
+          </details>
         </div>
-        <div>
-          <h3>한 줄로 초안 작성</h3>
-          <p>‘입력칸에 채우기’를 누르면 초안 요청 문장을 외부 서비스에 보내요. 계좌번호나 연락처 등 개인정보는 적지 마세요.</p>
-        </div>
-        <div>
-          <h3>채팅 번역과 거래 조건</h3>
-          <p>번역을 누르면 선택한 메시지를 외부 서비스에 보내요.</p>
-          <p>채팅에서 거래 조건을 채우면 최근 대화 최대 12개를 외부 서비스에 보내요. 상대방의 동의를 먼저 받고, 제안 전에 내용을 확인해 주세요.</p>
-        </div>
-        <div>
-          <h3>주문 사진 인식</h3>
-          <p>반띵 글에서 주문 사진을 선택하면 외부 서비스로 보내 메뉴와 금액을 읽어요. 주소, 연락처, 결제 정보는 미리 가려 주세요.</p>
-          <p>사진 인식에 실패하면 기기에서 다시 읽어요. 사진을 보내지 않고 직접 입력해도 돼요.</p>
-          <h3>빌려줄 물건 등록</h3>
-          <p>‘사진으로 초안 작성’을 누르면 크기를 줄인 사진이 외부 서비스에 전달돼요. 물품명, 구성품, 설명과 검색어를 제안받을 수 있어요. 등록한 사진과 글은 인증 회원에게 공개돼요. 얼굴과 개인정보는 제외하고, 실제 구성품과 상태를 확인해 주세요.</p>
-        </div>
-        <Btn onClick={() => dialog.current.close()}>닫기</Btn>
-      </div>
-    </dialog>, document.body)}
+        <div className="terms-footer"><Btn onClick={close}>닫기</Btn></div>
+      </dialog>, document.body)}
   </>
 }
 
@@ -254,7 +282,7 @@ function Login() {
           {busy ? (verifying && !expired || link ? '확인 중…' : '보내는 중…') : action}
           {web && !busy && <I n="ArrowRight" s={20} />}
         </Btn>
-        <WritingPolicyLink />
+        <ServiceTermsLink />
         {demo && (
           <Btn kind="sub" onClick={async () => {
             if (await act('demo', { user: '1' })) go('home')

@@ -129,8 +129,8 @@ let otpServer, app
       assert.ok(initialAssets.includes('/vendor/erica-ui.woff2'))
       assert.ok(!initialAssets.includes('/vendor/pretendard.woff2'))
       assert.ok(!initialAssets.includes('/vendor/lucide.js'))
-      const terms = page.getByRole('link', { name: '채팅 및 글쓰기 이용약관' })
-      const policy = page.getByRole('dialog', { name: '채팅 및 글쓰기 이용약관' })
+      const terms = page.getByRole('link', { name: '서비스 이용약관' })
+      const policy = page.getByRole('dialog', { name: '에리카쉐어 서비스 이용약관' })
       assert.equal(await terms.evaluate(el => getComputedStyle(el).textDecorationLine), 'underline')
       assert.equal(await policy.count(), 0)
       assert.ok(await submit.isDisabled())
@@ -141,8 +141,10 @@ let otpServer, app
       if (email === adminEmail) {
         const before = page.url()
         await terms.click()
-        await policy.getByText('한 줄로 초안 작성').waitFor()
-        await policy.getByText(/크기를 줄인 사진이 외부 서비스에 전달돼요/).waitFor()
+        await policy.getByText('송금과 환불은 회원이 직접 처리합니다.').waitFor()
+        assert.equal(await policy.locator('details').count(), 8)
+        await policy.getByText('AI 기능과 외부 정보 처리').click()
+        await policy.getByText(/최근 대화 최대 12개/).waitFor()
         assert.doesNotMatch(await policy.innerText(), /OpenAI/)
         assert.equal(await policy.getByRole('link', { name:'외부 처리업체 개인정보처리방침' }).getAttribute('href'),
           'https://openai.com/policies/privacy-policy/')
@@ -176,7 +178,10 @@ let otpServer, app
             return link.top >= submit.bottom && link.bottom <= innerHeight && link.bottom >= innerHeight - 30
           })
           await terms.click()
-          await policy.getByText('작성 내용 임시 저장').waitFor()
+          await policy.getByText('회원 탈퇴와 기록 보관').click()
+          await policy.getByText(/삭제한 계정은 복구할 수 없습니다/).waitFor()
+          assert.ok(await policy.evaluate(el => el.scrollWidth <= el.clientWidth &&
+            el.querySelector('.terms-footer').getBoundingClientRect().bottom <= innerHeight + 1))
           await policy.getByRole('button', { name:'약관 닫기' }).click()
           await policy.waitFor({ state:'hidden' })
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -217,7 +222,7 @@ let otpServer, app
       }
       await page.waitForSelector('.banners')
       assert.equal(await page.getByRole('dialog').count(), 0)
-      assert.equal(await page.getByText(/글쓰기 이용약관|OpenAI/).count(), 0)
+      assert.equal(await page.getByText(/서비스 이용약관|OpenAI/).count(), 0)
       const request = async (body) => page.evaluate((b) => window.ericaWeb.request(b), body)
       const state = await request()
       assert.equal(state.me.verified, true)

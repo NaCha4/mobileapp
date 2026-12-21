@@ -59,7 +59,6 @@ function StockDetail() {
       </div>
     </div>
     <section className="stock-card stack">
-      {s.npcLender && <small className="accent">실제 물건 전달이나 결제는 없어요.</small>}
       <button className="flex" onClick={()=>go('profile/'+s.host)}>
         <Avatar user={owner}/><b>{owner.name}</b><small>소유자 · {owner.score?'★ '+owner.score:'평가 전'}</small>
         <I n="ChevronRight" s={16}/>

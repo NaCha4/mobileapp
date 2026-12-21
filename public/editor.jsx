@@ -174,13 +174,43 @@ function SideEditor({ sides = [], items = '', onChange }) {
     {sides.some(s => s.mode==='참여자 수령') && <small>참여자가 여러 명이면 참여자끼리 나눠 받아요.</small>}
   </section>
 }
+const editorDraftKey = (uid, pid) => 'draft-' + uid + '-' + pid
+function DraftResetButton({ busy, restart }) {
+  const { page, pid, p, u, route, session, show, say } = useApp()
+  const edit = page === 'edit'
+  function confirmReset() {
+    if (busy.current) return
+    show({
+      action:'resetDraft',
+      title:edit ? '수정한 내용을 되돌릴까요?' : '작성 내용을 초기화할까요?',
+      text:edit ? <>저장하지 않은 변경을 지우고<br/>등록된 내용으로 되돌려요.</>
+        : <>이 글에 입력한 내용과 사진을 지워요.<br/>다른 초안은 그대로 남아요.</>,
+      confirm:edit ? '되돌리기' : '초기화',
+      submit() {
+        if (busy.current) return
+        if (pid === 'lend' || p?.lend) session.screens.delete(route+'/stock')
+        else {
+          try { localStorage.removeItem(editorDraftKey(u,pid)) }
+          catch { return say('저장된 초안을 지우지 못했어요. 다시 시도해 주세요.') }
+        }
+        show(null)
+        restart()
+        scrollTo(0,0)
+        say(edit ? '등록된 내용으로 되돌렸어요.' : '작성 내용을 초기화했어요.')
+      },
+    })
+  }
+  return <button type="button" className="draft-reset" aria-haspopup="dialog" onClick={confirmReset}>
+    <I n="History" s={17}/>{edit ? '수정 초기화' : '초기화'}
+  </button>
+}
 function Editor() {
   const { p, u, pid, page, act, say, me, posts } = useApp(),
     revision = ref(p?.revision),
     edit = page === 'edit',
     kind = edit ? p.kind : pid,
     food = kind === 'food',
-    key = 'draft-' + u + '-' + pid
+    key = editorDraftKey(u,pid)
   const { v, sources, change, notice } = useTrade(() => {
     const initial = edit
       ? {
@@ -225,7 +255,7 @@ function Editor() {
   const category = sources.category === 'manual' ? v.category : suggestCategory(kind, title, v.items, v.category)
   const places = [...new Set(posts.filter(x => x.host === u && !x.deleted && x.place)
     .sort((a,b) => b.created - a.created).map(x => x.place))].slice(0, 3)
-  effect(() => {
+  React.useLayoutEffect(() => {
     active.current = true
     return () => { active.current = false }
   }, [])

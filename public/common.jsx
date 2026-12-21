@@ -164,7 +164,7 @@ function Sheet({ type: t }) {
     <dialog
       ref={dialog}
       className={t.action === 'deadline' ? 'deadline-sheet' : undefined}
-      aria-label={t.action === 'clearChat' ? t.title : undefined}
+      aria-label={t.action === 'clearChat' || t.action === 'resetDraft' ? t.title : undefined}
       aria-labelledby={t.action === 'deadline' ? 'deadline-heading' : undefined}
       onCancel={e => submitting ? e.preventDefault() : show(null)}
       onClick={(e) => {
@@ -260,7 +260,10 @@ function Sheet({ type: t }) {
               </>
             )}
             {failed && <small role="alert">수락 여부를 확인하지 못했어요. 최신 거래 상태를 확인한 뒤 다시 시도해 주세요.</small>}
-            {t.action === 'clearChat' ? <div className="flex">
+            {t.action === 'resetDraft' ? <div className="flex">
+              <Btn kind="sub" disabled={submitting} onClick={() => show(null)}>취소</Btn>
+              <Btn type="submit" kind="reset-draft" disabled={submitting}>{t.confirm}</Btn>
+            </div> : t.action === 'clearChat' ? <div className="flex">
               <Btn kind="sub" disabled={submitting} onClick={() => show(null)}>취소</Btn>
               <Btn type="submit" kind="delete-chat" disabled={submitting} aria-busy={submitting}>
                 {submitting ? '삭제 중…' : '삭제'}

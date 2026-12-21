@@ -1,3 +1,15 @@
+.draft-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 10px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.btn.reset-draft { background: #c32c43; }
 .trade-tools, .trade-section, .trade-total {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

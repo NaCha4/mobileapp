@@ -461,6 +461,7 @@ function App() {
     [offline, off] = use(false),
     [toast, msg] = use(''),
     [sheet, show] = use(null),
+    [editorVersion, setEditorVersion] = use(0),
     [dismissedTerms, dismissTerms] = use(null)
   const [page, pid, room] = route.split('/'),
     timer = ref(),
@@ -619,8 +620,8 @@ function App() {
     inventory: () => <Inventory />,
     chats: () => <Inbox />,
     chat: () => chat ? <Chat chat={chat} /> : <Empty title="참여할 수 없는 채팅이에요" icon="Lock" />,
-    new: () => pid === 'lend' ? <LendEditor /> : <Editor />,
-    edit: () => p?.lend ? <LendEditor /> : p && <Editor />,
+    new: () => pid === 'lend' ? <LendEditor key={editorVersion} /> : <Editor key={editorVersion} />,
+    edit: () => p?.lend ? <LendEditor key={editorVersion} /> : p && <Editor key={editorVersion} />,
     login: () => <Login />,
     profile: () => <Profile />,
     reviews: () => <Profile />,
@@ -694,6 +695,9 @@ function App() {
             ))}
           </nav>
           <div className="flex">
+            {visible && d.me?.verified && ((page === 'new' && ['food','rent','lend'].includes(pid)) ||
+              (page === 'edit' && p?.host === d.u && !p.deleted && !(p.lend && p.slots.length))) &&
+              <DraftResetButton busy={busy} restart={() => setEditorVersion(n => n+1)} />}
             {page === 'chat' && chat && <ClearChatButton chat={chat} />}
             {main && (
               <>

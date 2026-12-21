@@ -192,8 +192,14 @@ function LendEditor() {
   })
   const {ask,pending,error} = useAi()
   const [reading,read] = use(false), [saving,save] = use(false)
+  const active = ref(true)
+  React.useLayoutEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
   const disabled = reading || pending || saving
   function update(changes) {
+    if (!active.current) return
     const next = {...v,...changes}
     set(next)
     session.screens.set(route+'/stock',next)
@@ -211,7 +217,7 @@ function LendEditor() {
     if (!file) return
     read(true)
     try { update({image:await stockImage(file), tags:''}) }
-    catch { say('8MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.') }
+    catch { if (active.current) say('8MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.') }
     finally { read(false) }
   }
   async function submit(e) {

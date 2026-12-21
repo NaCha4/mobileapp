@@ -118,6 +118,7 @@ test('NPC borrows and returns the book, keeps its budget private and quotes the 
   const agreed = await ask('학생회관 정문에서 2200원에 어때요?',{reply:'한도인 2,500원 안이에요 ㅎㅎ',
     price:2200,deposit:4000,place:'학생회관 정문',offer:true})
   assert.doesNotMatch(agreed.text,/한도|2,500/)
+  assert.match(agreed.text,/2,200원.*4,000원.*학생회관 정문/)
   assert.deepEqual(agreed.offer,{price:2200,deposit:4000,place:'학생회관 정문'})
   const counter = await ask('3천원에 어때요?',{reply:'좋아요!',price:3000,offer:true})
   assert.match(counter.text,/2,500원/)
@@ -144,13 +145,37 @@ test('chat keeps Korean shorthand, interprets gate changes within the right buil
     assert.deepEqual(answer.offer,{place:'학생회관 후문'})
     assert.ok(answer.ready)
   }
-  assert.deepEqual((await ask(line,null,'ㅇㅋ 거기도 가능')).offer,{place:'학생회관 후문'})
+  const brief = await ask(line,null,'ㅇㅋ 거기도 가능ㅋㅋ!')
+  assert.deepEqual(brief.offer,{place:'학생회관 후문'})
+  assert.equal(brief.text,'학생회관 후문에서 보자!')
   assert.equal((await ask(line,'후문','후문도 가능해요',false)).ready,true)
   assert.equal((await ask('고민 중인데 5분만 기다려줄 수 있음?',null,'ㅇㅇ 기다릴게')).ready,false)
   assert.deepEqual((await ask('학정 앞에서 맞죠?', '학술정보관 앞','학정 앞 맞아')).offer,{place:'학술정보관 앞'})
   assert.deepEqual((await ask('아직 자리 있음?', '다른 장소','한 자리 남았어',false)).offer,{})
   assert.deepEqual((await ask(line,null,'후문은 안 돼요',false)).offer,{})
   assert.deepEqual((await ask('학정 정문 말고 후문은 어때요?', '후문')).offer,{place:'학술정보관 후문'})
+})
+
+test('chat answers vague replies from current terms without accepting new ones',async()=>{
+  const at = Date.parse('2026-12-14T15:08:00+09:00')
+  const post = {host:'npc28',kind:'food',stage:'open',cap:4,body:'한 명 더 구해요',items:'치킨',place:'기숙사 앞',
+    suggestion:{place:'학생회관 로비'},price:9000,at}
+  async function ask(text,reply,changes={}) {
+    const api = setup({reply:{reply,offer:false},now:()=>at-3600000,
+      npc:(_,b,respond)=>respond({...post,...changes},'학생',[],b.text)})
+    const {status,result}=await api.send({task:'npc',action:'chat',text})
+    assert.equal(status,200)
+    assert.equal(api.calls.length,1)
+    assert.equal(result.ready,false)
+    return result.text
+  }
+  assert.equal(await ask('한 자리 남음?','ㅋㅋㅋ'),'한 자리 남았어!')
+  assert.equal(await ask('얼마예요? 어디서 받아요?','넵 ㅋㅋ!'),'한 사람당 9,000원이에요. 지금 장소는 학생회관 로비입니다.')
+  assert.equal(await ask('몇 시에 받나요?','아마 될 듯요 ㅎㅎ'),'받는 시간은 오늘 오후 3시 8분입니다.')
+  assert.equal(await ask('5분만 기다려 줄 수 있음?','ㅇㅋ ㅋㅋ'),'기다릴게!')
+  assert.equal(await ask('후문도 돼요?','후문은 어려워요. ㅋㅋ!'),'후문은 어려워요.')
+  assert.equal(await ask('언제까지 반납해요?','네ㅋㅋ',{host:'npc21',kind:'rent',npcLender:true,end:at+3600000}),'오늘 오후 4시 8분까지 돌려주세요.')
+  assert.equal(await ask('어때요?','ㅋㅋ'),'어떤 조건을 말씀하시는지 조금만 더 알려주실래요?')
 })
 
 test('side dish offers and requests keep the right recipient',async()=>{

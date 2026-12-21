@@ -42,7 +42,8 @@ const api = aiHandler({
     const request = JSON.parse(options.body)
     calls.push(request)
     const fields = Object.fromEntries(request.text.format.schema.required.map(k=>[k,null]))
-    const reply=JSON.parse(request.input).latest.includes('후문') ? '후문도 돼ㅋㅋ' : '좋아요!'
+    const latest=JSON.parse(request.input).latest
+    const reply=latest.includes('후문') ? '거기도 돼ㅋㅋ' : latest.includes('커버') ? '커버도 같이 돌려주세요! ㅎㅎ' : '좋아요!'
     const text = JSON.stringify({...fields,reply,offer:true,declined:false})
     return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]})}
   },
@@ -216,7 +217,7 @@ try {
   assert.deepEqual(firstRoom.history.map(m=>m.from),[ua,food.host])
   assert.equal(await a.getByLabel('첫 메시지 예시').count(),0)
   await a.reload()
-  await a.getByText('후문도 돼ㅋㅋ',{exact:true}).waitFor()
+  await a.getByText('학생회관 후문에서 보자!',{exact:true}).waitFor()
   assert.equal(await a.locator('.bubble').count(),2)
   console.log('No join on open, user-first chat and reload OK')
   await button(a,'거래 조건').click()
@@ -349,7 +350,7 @@ try {
   await button(a,'거래 수락').waitFor()
   await a.getByLabel('메시지 입력').fill('커버도 같이 반납하면 될까요?')
   await button(a,'보내기').click()
-  await a.locator('.bubble').last().getByText('좋아요!').waitFor()
+  await a.locator('.bubble').last().getByText('커버도 같이 돌려주세요!').waitFor()
   await button(a,'보증금 3,000원').click()
   await button(a,'조건 제안').click()
   const form=a.getByRole('dialog')

@@ -176,7 +176,7 @@ function RentalFields({ v, change, sources, terms = false }) {
       <h3>대여 비용</h3>
       {terms && p.npcLender ? <div className="trade-total" aria-live="polite">
         <b>{valid && !issue ? '예상 대여료 '+money(v.price) : '대여 일정을 확인해 주세요.'}</b>
-        <small>{p.period} {money(p.rate)} · 보증금 {money(p.deposit)} · NPC 체험용 금액이에요.</small>
+        <small>{p.period} {money(p.rate)} · 보증금 {money(p.deposit)}</small>
       </div> : <>
       <div className="grid">
         {input('price', terms ? '대여료' : '희망 대여료 (원)', 'number')}

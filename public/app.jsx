@@ -114,7 +114,7 @@ function Detail() {
         {food && <small>메뉴 사진은 예시예요. 총액을 {p.cap}명이 나누고 잔액은 파티장이 부담해요.</small>}
       </section>
       <section className="deal-group">
-        <h3>{food ? '파티장' : p.npcLender ? '물건 소유자 · NPC' : '대여 요청자'}</h3>
+        <h3>{food ? '파티장' : p.npcLender ? '물건 소유자' : '대여 요청자'}</h3>
         <div className="flex">
           <button className="flex member-link" onClick={() => go('profile/' + p.host)}>
             <Avatar user={role} />
@@ -267,7 +267,7 @@ function NpcProgress({ sending = false }) {
   const when = date(deal.at) + (food ? ' 마감' : ' ~ ' + date(deal.end))
   const confirm = () => show({ action:step.action, title:pending ? '이 조건으로 거래할까요?' : step.text,
     text: deal.items + ' · ' + summary + ' · ' + when + ' · ' + deal.place +
-      (p.npcLender ? ' · 실제 결제나 물건 전달이 없는 NPC 체험이에요.' : pending ? ' / 수락 즉시 다른 문의는 마감돼요.' : '') })
+      (pending && !p.npcLender ? ' / 수락 즉시 다른 문의는 마감돼요.' : '') })
   const cancel = <Btn disabled={sending} kind="sub" onClick={() => show({ action:'cancel', title:'거래를 취소할까요?' })}>거래 취소</Btn>
   const cancelBooking = p.npcLender && (pending || p.stage === 'handoff')
   const propose = canPropose && <Btn disabled={sending} kind="sub" onClick={() => show('terms')}>조건 제안</Btn>

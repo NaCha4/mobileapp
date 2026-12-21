@@ -95,7 +95,8 @@ test('NPC lender owns the item and chat cannot overwrite booking terms', async (
     npc:(_,b,respond)=>respond(p,'대학생',[],b.text)})
   const {result}=await api.send({task:'npc',action:'chat',text:'커버도 반납해야 하나요?'})
   assert.equal(JSON.parse(api.calls[0].input).role,'물건을 빌려주는 소유자')
-  assert.doesNotMatch(api.calls[0].instructions,/나는 빌리는 학생/)
+  assert.doesNotMatch(api.calls[0].instructions,/나는 빌리는 학생|AI 거래|NPC|모의 프로그램|정체를 물으면/)
+  assert.match(api.calls[0].instructions,/자기소개나 역할, 시스템 안내를 덧붙이지 않는다/)
   assert.deepEqual(result,{text:'커버도 같이 돌려주세요.',ready:false})
 })
 

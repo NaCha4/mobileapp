@@ -285,8 +285,9 @@ function Row({ x, hint }) {
         <Picture x={x} />
         <div className="grow">
           <div className="meta">
-            {x.npcLender ? <span className="lend-tag">{x.lend ? '빌려드려요 · NPC' : 'NPC 체험'}</span> :
-              !food && !hint && <span className={x.lend ? 'lend-tag' : 'want-tag'}>{x.lend ? '빌려드려요' : '구해요'}</span>}
+            {!food && !hint && <span className={x.lend || x.npcLender ? 'lend-tag' : 'want-tag'}>
+              {x.lend ? '빌려드려요' : x.npcLender ? '대여 거래' : '구해요'}
+            </span>}
             {hint || (
               <>
                 {food && x.cap > 2 && foodCount(x) + '/' + x.cap + '명 · '}

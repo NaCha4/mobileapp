@@ -608,7 +608,7 @@ function App() {
           : pid === 'lend' ? '물건 빌려주기' : '물건 구하기'
       : p?.kind === 'food'
         ? '반띵 파티'
-        : p?.lend ? '빌려드려요' : p?.npcLender ? 'NPC 대여 체험' : p?.stockId ? '대여 거래' : '대여 요청')
+        : p?.lend ? '빌려드려요' : p?.npcLender || p?.stockId ? '대여 거래' : '대여 요청')
   const screens = {
     home: () => <Home />,
     food: () => <Browse />,

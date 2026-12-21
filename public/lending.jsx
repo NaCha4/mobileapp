@@ -59,7 +59,7 @@ function StockDetail() {
       </div>
     </div>
     <section className="stock-card stack">
-      {s.npcLender && <small className="accent">NPC 대여 체험 · 실제 물건 전달이나 결제는 없어요.</small>}
+      {s.npcLender && <small className="accent">실제 물건 전달이나 결제는 없어요.</small>}
       <button className="flex" onClick={()=>go('profile/'+s.host)}>
         <Avatar user={owner}/><b>{owner.name}</b><small>소유자 · {owner.score?'★ '+owner.score:'평가 전'}</small>
         <I n="ChevronRight" s={16}/>
@@ -107,7 +107,7 @@ function StockDetail() {
       </div>
       <div className="dock">{current ? <Btn onClick={()=>go('chat/'+current.id+'/'+room)}>거래 채팅 열기</Btn> :
         <Btn disabled={!open || !valid || sending || me?.blocked.includes(s.host)} onClick={()=>guard(()=>show({
-          title:s.npcLender?'NPC 대여를 체험할까요?':'대여를 신청할까요?',text:s.title+' · '+date(start)+' ~ '+date(end)+' · 예상 대여료 '+money(price),submit:book,
+          title:'대여를 신청할까요?',text:s.title+' · '+date(start)+' ~ '+date(end)+' · 예상 대여료 '+money(price),submit:book,
         }))}>{open?'빌리고 싶어요':'현재 신청할 수 없어요'}</Btn>}</div>
     </>}
   </div>

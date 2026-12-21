@@ -6,6 +6,7 @@ import { defineJsonSecret, defineSecret } from 'firebase-functions/params'
 import { aiHandler } from './ai.mjs'
 import { npcAction } from './npc.mjs'
 import { chatSource } from './ai-chat.mjs'
+import { memberUid } from './member.mjs'
 import nodemailer from 'nodemailer'
 import { otpEmail } from './otp-email.mjs'
 import { createOtp, otpHandler } from './otp.mjs'
@@ -29,12 +30,7 @@ export const ericaAi = onRequest({
   getKey: () => aiKey.value(),
   npc: (uid, body, respond) => npcAction(getFirestore(app), uid, body, respond),
   readChat: (uid, request) => chatSource(getFirestore(app), uid, request),
-  verify: async (token) => {
-    const user = await getAuth(app).verifyIdToken(token)
-    if (!user.email_verified || !user.email?.endsWith('@hanyang.ac.kr')) return null
-    const profile = await getFirestore(app).collection('profiles').doc(user.uid).get()
-    return profile.get('verified') === true ? user.uid : null
-  },
+  verify: async token => memberUid(getFirestore(app), await getAuth(app).verifyIdToken(token)),
 }))
 let handle
 

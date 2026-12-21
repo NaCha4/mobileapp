@@ -5,6 +5,7 @@ export {
   sendSignInLinkToEmail,
   isSignInWithEmailLink,
   signInWithEmailLink,
+  signInAnonymously,
   EmailAuthProvider,
   reauthenticateWithCredential,
   signOut,

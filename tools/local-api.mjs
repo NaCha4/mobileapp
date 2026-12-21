@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { aiHandler } from '../functions/ai.mjs'
 import { chatSource } from '../functions/ai-chat.mjs'
+import { memberUid } from '../functions/member.mjs'
 import { npcAction } from '../functions/npc.mjs'
 import { createOtp, otpHandler } from '../functions/otp.mjs'
 
@@ -49,11 +50,7 @@ export function localApi() {
   const origins = []
   const ai = aiHandler({
     origins, getKey:()=>modelKey || '', send:modelKey ? fetch : exampleResponse,
-    verify:async token => {
-      const user = await auth.verifyIdToken(token)
-      if (!user.email_verified || !user.email?.endsWith('@hanyang.ac.kr')) return null
-      return (await db.collection('profiles').doc(user.uid).get()).get('verified') ? user.uid : null
-    },
+    verify:async token => memberUid(db, await auth.verifyIdToken(token)),
     readChat:(uid,request)=>chatSource(db,uid,request),
     npc:(uid,body,respond)=>npcAction(db,uid,body,respond),
   })

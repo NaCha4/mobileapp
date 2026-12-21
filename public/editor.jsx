@@ -366,7 +366,7 @@ function Editor() {
       location.replace('#detail/' + (result.created || pid))
     }
   }
-  if (!me.verified) return <Empty title="한양대 이메일 인증 후 작성할 수 있어요" />
+  if (!me.verified && !me.guest) return <Empty title="로그인 후 작성할 수 있어요" />
   return (
     <form className="stack narrow trade-form" onSubmit={submit}>
       {preview ? (
@@ -429,7 +429,7 @@ function Editor() {
               {v.thumbnail && <button type="button" disabled={preparing} onClick={() => change({ thumbnail: '' })}>기본값으로</button>}
             </div>
             <small className="trade-hint">{v.thumbnail
-              ? '인증 회원에게 공개되는 사진이에요. 개인정보가 없는지 확인해 주세요.'
+              ? '게스트를 포함한 모든 로그인 사용자에게 공개돼요. 개인정보가 없는지 확인해 주세요.'
               : '사진을 선택하지 않으면 카테고리 기본 이미지를 사용해요.'}</small>
           </div>
           {food ? (

@@ -242,7 +242,7 @@ function LendEditor() {
         </label>
         {v.image && <button type="button" onClick={()=>update({image:'',tags:''})}>삭제</button>}
       </div>
-      {v.image && <small>사진은 등록하면 인증 회원에게 공개돼요. 얼굴과 개인정보가 없는지 확인해 주세요.</small>}
+      {v.image && <small>사진은 게스트를 포함한 모든 로그인 사용자에게 공개돼요. 얼굴과 개인정보가 없는지 확인해 주세요.</small>}
       {v.image && aiReady() && <div className="ai-card">
         <AiButton disabled={disabled} onClick={() => ask({task:'lendPhoto',image:v.image}, data => {
           const name = data.name

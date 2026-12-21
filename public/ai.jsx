@@ -6,8 +6,8 @@ const aiMask = (s) => s
 const aiError = (e) => e.status === 429 ? '요청이 많아요. 잠시 후 다시 시도해 주세요.'
   : e.status === 422 ? '반띵·대여 거래에 필요한 내용만 처리할 수 있어요. 입력을 확인해 주세요.'
   : e.status === 400 ? '요청을 확인할 수 없어요. 새로고침 후 다시 시도해 주세요.'
-  : e.status === 403 ? '학교 인증 또는 거래방 참여 권한을 확인해 주세요.'
-  : e.status === 401 ? '로그인과 학교 인증을 확인해 주세요.'
+  : e.status === 403 ? '계정 또는 거래방 참여 권한을 확인해 주세요.'
+  : e.status === 401 ? '로그인 상태를 확인해 주세요.'
   : '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
 function useAi() {
   const [pending, setPending] = use(false), [error, setError] = use('')

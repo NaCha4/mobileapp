@@ -181,10 +181,11 @@ export function transactionModel(
         ...(x.npc && { npc: true, samples }),
         avatar: x.avatar || '',
         verified: x.verified,
+        ...(x.guest && { guest:true }),
         score: count ? (sum / count).toFixed(1) : null,
       }
     }
-    if (!demo && !me?.verified)
+    if (!demo && !me?.verified && !me?.guest)
       return {
         demo,
         u,
@@ -288,7 +289,7 @@ export function transactionModel(
     if (a === 'name') {
       const name = str(b.name, 12)
       if (b.avatar !== undefined) {
-        check(me.verified && typeof b.avatar === 'string' && b.avatar.length <= 16384 &&
+        check((me.verified || me.guest) && typeof b.avatar === 'string' && b.avatar.length <= 16384 &&
           (!b.avatar || /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(b.avatar)),
           '프로필 사진을 확인해 주세요.')
         me.avatar = b.avatar
@@ -303,7 +304,7 @@ export function transactionModel(
       notify([r.from], null, '신고 검토 완료 · ' + r.result)
       return
     }
-    check(me.verified, '한양대 이메일 인증이 필요해요.', 403)
+    check(me.verified || me.guest, '로그인이 필요해요.', 403)
     if (a === 'bankBook') return updateBankBook(me, b)
     if (a === 'block') {
       check(users[b.target] && u !== b.target)

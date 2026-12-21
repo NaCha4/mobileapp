@@ -121,7 +121,7 @@ function Detail() {
             <span>
               <b>{role.name}</b>
               <span className="meta">
-                {!p.npc && (role.verified ? '한양대 이메일 인증 · ' : '미인증 · ')}{role.score ? '매너 ★ ' + role.score : '평가 전'}
+                {!p.npc && (role.guest ? '게스트 · ' : role.verified ? '한양대 이메일 인증 · ' : '미인증 · ')}{role.score ? '매너 ★ ' + role.score : '평가 전'}
               </span>
             </span>
             <I n="ChevronRight" s={16} />

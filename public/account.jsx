@@ -16,7 +16,7 @@ function Activity() {
         <div>
           <h3>{me.name}</h3>
           <small>
-            한양대 이메일 인증 완료 · 매너 {users[u].score || '평가 전'}
+            {me.guest ? '게스트 계정' : '한양대 이메일 인증 완료'} · 매너 {users[u].score || '평가 전'}
           </small>
         </div>
         <I n="ChevronRight" />
@@ -93,7 +93,7 @@ function Profile() {
   const { u, pid, page, users, posts, postsDenied } = useApp()
   const id = pid || u
   const user = Object.hasOwn(users, id) && users[id]
-  if (!user || (id !== u && !user.verified && !user.npc)) return <Empty title="프로필을 찾을 수 없어요" />
+  if (!user || (id !== u && !user.verified && !user.guest && !user.npc)) return <Empty title="프로필을 찾을 수 없어요" />
   const visible = posts.filter((p) => !p.deleted)
   const completed = visible.filter((p) => p.stage === 'done' && p.members.includes(id) && !!p.npc === !!user.npc)
   const reviews = completed.flatMap((p) => p.reviews.filter((r) => r.to === id).map((r) => ({ p, r })))
@@ -124,6 +124,7 @@ function Profile() {
         <Avatar user={user} />
         <h2>{user.name}님</h2>
         {user.verified && <span className="flex"><I n="BadgeCheck" s={17} />한양대 이메일 인증 완료</span>}
+        {user.guest && <span>게스트 계정 · 학교 이메일 미인증</span>}
       </div>
       {!postsDenied && (
         <>
@@ -146,7 +147,9 @@ function AccountInfo() {
   const { me } = useApp()
   return (
     <div className="narrow panel">
-      <Details data={{ 닉네임: me.name, '학교 이메일': me.email, '이메일 인증': '인증 완료' }} />
+      <Details data={me.guest ? { 닉네임:me.name, '계정 유형':'게스트', '학교 이메일':'미인증' }
+        : { 닉네임: me.name, '학교 이메일': me.email, '이메일 인증': '인증 완료' }} />
+      {me.guest && <p>로그아웃하거나 브라우저 데이터를 지우면 이 계정에 다시 로그인할 수 없어요.</p>}
     </div>
   )
 }
@@ -167,7 +170,7 @@ function Blocked() {
   )
 }
 function Settings() {
-  const { u, users, act, demo, admin, backend, say, show } = useApp()
+  const { u, me, users, act, demo, admin, backend, say, show } = useApp()
   const [badge, setBadge] = use(() => badgeEnabled(u))
   function toggleBadge() {
     try {
@@ -226,6 +229,7 @@ function Settings() {
         </div>
       )}
       <Btn kind="logout" onClick={async () => {
+        if (me.guest) return show({action:'guestLogout',title:'게스트 계정에서 로그아웃할까요?'})
         if (await act('logout')) go('login')
       }}>
         로그아웃

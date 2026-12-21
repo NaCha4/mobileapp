@@ -3,6 +3,24 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { aiHandler } from './functions/ai.mjs'
 import { chatSource } from './functions/ai-chat.mjs'
+import { memberUid } from './functions/member.mjs'
+
+test('AI requires the Firebase provider and active profile to match', async () => {
+  const guest = { uid:'g', firebase:{sign_in_provider:'anonymous'} }
+  const school = { uid:'s', email_verified:true, email:'student@hanyang.ac.kr' }
+  const profile = { verified:false, guest:true }
+  const check = (user, data) => memberUid({
+    collection:()=>({doc:()=>({get:async()=>({data:()=>data})})}),
+  },user)
+  assert.equal(await check(guest,profile),'g')
+  assert.equal(await check(school,{verified:true}),'s')
+  assert.equal(await check(guest,{verified:true}),null)
+  assert.equal(await check(school,profile),null)
+  assert.equal(await check(guest,{...profile,deleted:true}),null)
+  assert.equal(await check(guest,undefined),null)
+  assert.equal(await check({uid:'g',firebase:{sign_in_provider:'password'}},profile),null)
+  assert.equal(await check({...school,email_verified:false},{verified:true}),null)
+})
 
 const image = 'data:image/jpeg;base64,' + readFileSync(new URL('./public/photos/pizza.jpg', import.meta.url)).toString('base64')
 const draft = { task:'draft', kind:'rent', text:'학생회관에서 계산기 대여 3천원' }

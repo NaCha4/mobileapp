@@ -3,18 +3,28 @@ service cloud.firestore {
  match /databases/{database}/documents {
   function uid(){return request.auth.uid;}
   function school(){
-   return request.auth != null && request.auth.token.email_verified == true
-     && request.auth.token.email.matches('^[a-z0-9._+-]+@hanyang[.]ac[.]kr$');
+   return request.auth != null && request.auth.token.get('email_verified',false) == true
+     && request.auth.token.get('email','').matches('^[a-z0-9._+-]+@hanyang[.]ac[.]kr$');
+  }
+  function guest(){
+   return request.auth != null && request.auth.token.firebase.sign_in_provider=='anonymous';
+  }
+  function matchesIdentity(profile){
+   return !profile.get('deleted',false) && (guest()
+     ? profile.get('guest',false)==true && profile.verified==false
+     : school() && profile.verified==true && !profile.get('guest',false));
   }
   function staff(){
-   return member() && exists(/databases/$(database)/documents/settings/roles)
+   return school() && member() && exists(/databases/$(database)/documents/settings/roles)
      && get(/databases/$(database)/documents/settings/roles).data.adminEmail==request.auth.token.email;
   }
   function member(){
-   return school() && get(/databases/$(database)/documents/profiles/$(uid())).data.verified==true;
+   return request.auth != null && matchesIdentity(get(/databases/$(database)/documents/profiles/$(uid())).data);
   }
   function recent(){
-   return school() && request.auth.token.auth_time*1000 >= request.time.toMillis()-300000;
+   // Anonymous users have no credential to re-enter. Require a freshly issued ID token.
+   return (guest() && request.auth.token.iat*1000 >= request.time.toMillis()-300000)
+     || (school() && request.auth.token.auth_time*1000 >= request.time.toMillis()-300000);
   }
   function retiring(){
    return recent() && member() &&
@@ -84,28 +94,27 @@ service cloud.firestore {
    function valid(){
      let d=request.resource.data;
      let avatar=d.get('avatar','');
-     return d.keys().hasOnly(['verified','name','avatar'])
+     return d.keys().hasOnly(['verified','name','avatar','guest'])
        && d.verified is bool && text(d.name,12)
        && (avatar=='' || (text(avatar,16384) && avatar.matches('data:image/jpeg;base64,/9j/[A-Za-z0-9+/]+=*')));
    }
-   allow get: if school() && (uid()==id || member());
+   allow get: if (school() || guest()) && (uid()==id || member());
    allow list: if member();
-   // The verified school email in the ID token is the membership credential.
-   allow create: if school() && uid()==id && valid() && request.resource.data.verified
-     && !('avatar' in request.resource.data);
-   allow update: if school() && uid()==id && valid() && request.resource.data.verified && (
-     (resource.data.verified && changed(['name','avatar'])) ||
-     (resource.data.verified==false && changed(['verified'])));
+   allow create: if uid()==id && valid() && matchesIdentity(request.resource.data)
+     && !('avatar' in request.resource.data) && (!guest() || request.resource.data.name=='게스트');
+   allow update: if uid()==id && valid() && matchesIdentity(request.resource.data) && (
+     (matchesIdentity(resource.data) && changed(['name','avatar'])) ||
+     (school() && resource.data.verified==false && changed(['verified'])));
    // Never delete the sentinel. An old ID token must not recreate membership.
-   allow update: if uid()==id && recent() && resource.data.verified
+   allow update: if uid()==id && recent() && matchesIdentity(resource.data)
      && request.resource.data=={'verified':false,'deleted':true,'name':'삭제된 사용자'}
      && !existsAfter(/databases/$(database)/documents/people/$(id))
      && !existsAfter(/databases/$(database)/documents/people/$(id)/private/bankAccounts);
   }
   match /people/{id} {
-   allow get: if school() && uid()==id;
-   allow create, update: if school() && uid()==id && request.resource.data.email==request.auth.token.email
-     && getAfter(/databases/$(database)/documents/profiles/$(id)).data.verified==true
+   allow get: if (school() || guest()) && uid()==id;
+   allow create, update: if uid()==id && request.resource.data.email==(guest() ? '' : request.auth.token.email)
+     && matchesIdentity(getAfter(/databases/$(database)/documents/profiles/$(id)).data)
      && request.resource.data.keys().hasOnly(['email','likes','blocked','seen'])
      && request.resource.data.likes is list && request.resource.data.blocked is list && request.resource.data.seen is int;
    allow delete: if uid()==id && retiring();

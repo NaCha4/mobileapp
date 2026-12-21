@@ -50,10 +50,11 @@ function ServiceTermsLink() {
           <Icon n="X" label="약관 닫기" onClick={close} />
         </div>
         <div className="terms-body">
-          <p>에리카쉐어는 한양대 구성원이 음식을 함께 주문하고 물건을 빌리거나 빌려줄 수 있도록 회원 간 거래를 연결합니다.</p>
+          <p>에리카쉐어에서는 학교 이메일 인증 회원과 게스트가 함께 음식을 주문하고 물건을 빌리거나 빌려줄 수 있습니다.</p>
           <p className="terms-notice"><strong>송금과 환불은 회원이 직접 처리합니다.</strong>앱에서 ‘송금 완료’를 눌러도 돈이 이체되지 않습니다. 입금 확인 전에는 실제 계좌 내역을 확인해 주세요.</p>
           <details>
             <summary>가입과 계정 관리</summary>
+            <p>게스트는 학교 이메일 인증 없이 실제 거래에 참여할 수 있습니다. 로그아웃하거나 브라우저 데이터를 지우면 기존 게스트 계정에 다시 접근할 수 없습니다. 진행 중인 거래를 먼저 마쳐 주세요.</p>
             <p>본인의 한양대 이메일로 처음 인증하면 회원가입이 완료됩니다. 이메일 인증은 해당 주소의 사용 권한만 확인하며, 재학 여부나 소속 캠퍼스까지 확인하지는 않습니다.</p>
             <p>다른 사람의 이메일을 사용하거나 계정과 인증번호를 공유하지 마세요. 공용 기기에서는 사용 후 로그아웃해 주세요.</p>
           </details>
@@ -74,7 +75,7 @@ function ServiceTermsLink() {
           </details>
           <details>
             <summary>게시글·채팅과 개인정보</summary>
-            <p>등록한 모집 글과 물품 사진은 인증 회원에게 보입니다. 반띵 채팅은 파티원끼리, 대여 문의는 작성자와 해당 문의자가 나눕니다. 다른 사람의 개인정보나 대화 내용을 허락 없이 공개하지 마세요.</p>
+            <p>등록한 모집 글과 물품 사진은 게스트를 포함한 모든 로그인 사용자에게 보입니다. 반띵 채팅은 파티원끼리, 대여 문의는 작성자와 해당 문의자가 나눕니다. 다른 사람의 개인정보나 대화 내용을 허락 없이 공개하지 마세요.</p>
             <p>계좌와 첨부 사진을 제외한 작성 내용은 이 브라우저에 임시 저장되며, 등록이나 수정을 마치면 임시 저장본을 지웁니다. 게시글과 채팅에 계좌번호, 연락처, 인증번호를 적지 마세요.</p>
           </details>
           <details>
@@ -111,6 +112,7 @@ function Login() {
     [code, setCode] = use(''),
     [sent, save] = use(null),
     [busy, wait] = use(false),
+    [joining, join] = use(false),
     [seconds, countdown] = use(0)
   const form = ref(null), notice = ref(null)
   const web = Boolean(window.ericaWeb)
@@ -185,6 +187,19 @@ function Login() {
     const result = await act('login', link ? { email } : { email, code, id: sent.id })
     if (result?.me && !web) go('home')
     wait(false)
+  }
+  async function enterGuest() {
+    if (busy) return
+    clearNotice?.()
+    join(true)
+    wait(true)
+    try {
+      const result = await act('guest')
+      if (result?.me) go('home')
+    } finally {
+      join(false)
+      wait(false)
+    }
   }
 
   return (
@@ -279,9 +294,15 @@ function Login() {
       <div className={web ? 'login-actions' : 'stack'}>
         {web && !sent && !link && <p><I n="ShieldCheck" s={16} /> 처음 인증하면 자동으로 가입돼요.</p>}
         <Btn type="submit" disabled={busy || !ready}>
-          {busy ? (verifying && !expired || link ? '확인 중…' : '보내는 중…') : action}
+          {busy && !joining ? (verifying && !expired || link ? '확인 중…' : '보내는 중…') : action}
           {web && !busy && <I n="ArrowRight" s={20} />}
         </Btn>
+        {web && !sent && !link && <>
+          <button type="button" className="guest-login" disabled={busy} onClick={enterGuest} aria-describedby="guest-note">
+            <I n="UserRound" s={19}/>{joining ? '입장 중…' : '게스트로 로그인'}
+          </button>
+          <small id="guest-note">실제 거래가 가능해요. 로그아웃하면 계정을 복구할 수 없어요.</small>
+        </>}
         <ServiceTermsLink />
         {demo && (
           <Btn kind="sub" onClick={async () => {

@@ -473,7 +473,7 @@ function WithdrawalGate({ uid, cancel, submitting, children }) {
   }, [sent, until, now])
   effect(() => { if (sent) input.current?.focus() }, [sent])
   if (!session) return error ? <p role="alert">{error}</p> : <p role="status">계정 확인 중…</p>
-  if (until > now || submitting) return children
+  if (session.guest || until > now || submitting) return children
 
   async function authenticate(send) {
     if (busy || (send ? cooldown : !seconds || code.length !== 6)) return
@@ -626,7 +626,8 @@ function App() {
   const launched = useLaunch()
   const view = useViewFiles(!d || (!d.demo && !d.me) ? null : page)
   const visible = view.ready && d && (!d.viewRoute || d.viewRoute === route)
-  const tabContent = useTabMotion(route, launched && !!visible, !!(d?.demo || d?.me?.verified))
+  const canTrade = d?.me?.verified || d?.me?.guest
+  const tabContent = useTabMotion(route, launched && !!visible, !!(d?.demo || canTrade))
   React.useLayoutEffect(() => {
     if (!launched || !visible) return
     const remember = () => session.positions.set(route, window.scrollY)
@@ -639,7 +640,7 @@ function App() {
     화면을 불러오지 못했어요.<Btn onClick={view.retry}>다시 시도</Btn>
   </div>
   // Keep the same indicator mounted while a tab loads its data or JSX.
-  const keepTabs = (d?.demo || d?.me?.verified) && nav.some(([key]) => key === route) &&
+  const keepTabs = (d?.demo || canTrade) && nav.some(([key]) => key === route) &&
     (typeof loadViews === 'undefined' || loadViews.shared.every(name => loadViews.ready.has(name)))
   if (!visible && !keepTabs && !offline) return <ListSkeleton />
   if (!visible && offline)
@@ -657,11 +658,11 @@ function App() {
     activeTab = nav.findIndex(([key]) => key === (accountPage ? 'activity' : page)),
     main = activeTab >= 0 && !accountPage && !(page === 'chats' && pid),
     unread = d.alerts.some((a) => a.at > d.me?.seen) && badgeEnabled(d.u)
-  const composer = page === 'chat' && d.me?.verified && p?.npc && !p.lend && p.stage === 'open' && left(p) > 0 &&
+  const composer = page === 'chat' && canTrade && p?.npc && !p.lend && p.stage === 'open' && left(p) > 0 &&
     (room || '') === (p.kind === 'food' ? '' : d.u)
   const chat = chats.find(c => c.pid === pid && c.room === (room || '')) ||
     (composer && { id:pid + ':' + (room || ''), pid, room:room || '', seen:0, unread:0, closed:false })
-  const guard = (fn) => d.me?.verified ? fn() : go('login')
+  const guard = (fn) => canTrade ? fn() : go('login')
   const run = (action, b = {}, m) => act(action, { pid, revision: p?.revision, ...b }, m)
   const create = () => guard(() => page === 'food' ? go('new/food') : show(page === 'rent' ? 'createRent' : 'create'))
   const title =
@@ -774,7 +775,7 @@ function App() {
             ))}
           </nav>
           <div className="flex">
-            {visible && d.me?.verified && ((page === 'new' && ['food','rent','lend'].includes(pid)) ||
+            {visible && canTrade && ((page === 'new' && ['food','rent','lend'].includes(pid)) ||
               (page === 'edit' && p?.host === d.u && !p.deleted && !(p.lend && p.slots.length))) &&
               <DraftResetButton busy={busy} restart={() => setEditorVersion(n => n+1)} />}
             {page === 'chat' && chat && <ClearChatButton chat={chat} />}
@@ -856,7 +857,7 @@ function App() {
           Object.hasOwn(screens, page) && screens[page]() || <Empty title="글을 찾을 수 없어요" />
         )}
       </main>}
-      {d.me?.verified && !d.postsDenied && ['home', 'food', 'rent'].includes(page) && (
+      {canTrade && !d.postsDenied && ['home', 'food', 'rent'].includes(page) && (
         <button className="fab" type="button" aria-label="글쓰기" onClick={create}>
           <I n="Plus" s={27} />
           <span>글쓰기</span>

@@ -2139,6 +2139,27 @@ textarea,
 .login-actions .btn:active:not(:disabled) {
   transform: scale(.985);
 }
+.guest-login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 7px;
+  min-height: 50px;
+  margin-top: 10px;
+  color: var(--ink);
+  font-weight: 650;
+  border-radius: 18px;
+  border: 1px solid var(--control-line);
+}
+.guest-login:enabled:hover { background: var(--bg); }
+#guest-note { display: block; margin-top: 8px; font-size: 13px; text-wrap: balance; word-break: keep-all; }
+.login-form:has(.guest-login) { overflow-y: auto; }
+.login-form:has(.guest-login) .login-body { min-height: 112px; }
+@media (max-height: 520px) {
+  .guest-login { margin-top: 4px; min-height: 44px; }
+  .login-form:has(.guest-login) .login-body { flex: 1 0 auto; overflow: visible; }
+}
 @keyframes login-in {
   from { visibility: hidden; opacity: 0; transform: translateY(12px); }
 }

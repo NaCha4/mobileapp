@@ -178,7 +178,7 @@ function Sheet({ type: t }) {
     <dialog
       ref={dialog}
       className={t.action === 'deadline' ? 'deadline-sheet' : undefined}
-      aria-label={['clearChat','resetDraft','deleteAccount'].includes(t.action) ? t.title : undefined}
+      aria-label={['clearChat','resetDraft','deleteAccount','guestLogout'].includes(t.action) ? t.title : undefined}
       aria-labelledby={t.action === 'deadline' ? 'deadline-heading' : undefined}
       onCancel={e => submitting ? e.preventDefault() : show(null)}
       onClick={(e) => {
@@ -213,6 +213,16 @@ function Sheet({ type: t }) {
           <Terms />
         ) : t.action === 'bankBook' ? (
           <BankForm {...t} />
+        ) : t.action === 'guestLogout' ? (
+          <div className="stack">
+            <h2>{t.title}</h2>
+            <p>다시 로그인하면 새 게스트 계정이 만들어져요. 지금 계정의 채팅과 거래 내역에 다시 접근할 수 없어요.</p>
+            <p>등록한 글은 남아 있어요. 거래를 마치고 필요하면 로그아웃 전에 계정을 삭제해 주세요.</p>
+            <div className="flex">
+              <Btn kind="sub" onClick={() => show(null)}>취소</Btn>
+              <Btn onClick={async () => { if (await act('logout')) go('login') }}>로그아웃</Btn>
+            </div>
+          </div>
         ) : t.action === 'deleteAccount' ? (
           <WithdrawalGate key={t.uid} uid={t.uid} cancel={() => show(null)} submitting={submitting}>
             <form className="stack" onSubmit={submit}>
@@ -239,7 +249,7 @@ function Sheet({ type: t }) {
             <h2>{t.title}</h2>
             {t.action === 'name' && (
               <>
-                {me.verified && (
+                {(me.verified || me.guest) && (
                   <div className="account-hero photo-editor">
                     <Avatar user={{ ...me, avatar: avatar ?? me.avatar }} />
                     <div className="flex">
@@ -250,7 +260,7 @@ function Sheet({ type: t }) {
                         </button>
                       )}
                     </div>
-                    <small>프로필 사진과 닉네임은 한양대 이메일을 인증한 회원에게 보여요.</small>
+                    <small>프로필 사진과 닉네임은 게스트를 포함한 모든 로그인 사용자에게 보여요.</small>
                   </div>
                 )}
                 <Field label="닉네임" name="name" maxLength={12} defaultValue={me.name} />

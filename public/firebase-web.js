@@ -1,7 +1,7 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
 import { mergeNpc, npcPayload } from './npc-web.js?v=nicknames1'
-import { transactionModel, roomId, roomKeys, paymentOwner } from './domain.js?v=withdraw1'
+import { transactionModel, roomId, roomKeys, paymentOwner } from './domain.js?v=guest1'
 const {
   initializeApp,
   getAuth,
@@ -10,6 +10,7 @@ const {
   sendSignInLinkToEmail,
   isSignInWithEmailLink,
   signInWithEmailLink,
+  signInAnonymously,
   EmailAuthProvider,
   reauthenticateWithCredential,
   signOut,
@@ -226,21 +227,22 @@ const ready = (async () => {
 export const sessionReady = ready.then(() => Boolean(auth.currentUser))
 async function initialize(user) {
   const u = user.uid,
-    email = address(user.email || '')
-  if (!user.emailVerified) throw err('한양대 이메일 인증을 완료해 주세요.')
+    guest = user.isAnonymous,
+    email = guest ? '' : address(user.email || '')
+  if (!guest && !user.emailVerified) throw err('한양대 이메일 인증을 완료해 주세요.')
   const profile = path('profiles', u),
     prefs = path('people', u)
-  await Promise.all([watch('roles', adminRef), watch('self', profile), watch('prefs', prefs)])
+  await Promise.all([!guest && watch('roles', adminRef), watch('self', profile), watch('prefs', prefs)])
   if (current !== u) return
-  staff = value('roles')?.adminEmail === email
-  if (value('self')?.verified || value('self')?.deleted) return
+  if (value('self')?.verified || value('self')?.guest || value('self')?.deleted) return
   // Existing waiting accounts keep their name, photo and private settings.
   await runTransaction(db, async (t) => {
     const p = await t.get(profile)
     if (!p.exists()) {
-      t.set(profile, { name: '한양인' + u.slice(0, 4), verified: true })
+      t.set(profile, guest ? { name:'게스트', guest:true, verified:false }
+        : { name: '한양인' + u.slice(0, 4), verified: true })
       t.set(prefs, { email, likes: [], blocked: [], seen: 0 })
-    } else if (!p.data().verified && !p.data().deleted) t.update(profile, { verified: true })
+    } else if (!guest && !p.data().guest && !p.data().verified && !p.data().deleted) t.update(profile, { verified: true })
   })
   if (current !== u) return
   unwatch('self')
@@ -269,11 +271,11 @@ async function read(body) {
   const viewRoute = location.hash.slice(1) || 'home'
   const [screen, pid, key] = viewRoute.split('/')
   const state = { viewRoute, users: { [u]: me }, posts: [], messages: [], reports: [], alerts: [] }
-  if (!me.verified) {
+  if (user.isAnonymous ? !me.guest || me.verified : !me.verified || me.guest) {
     for (const k of watched.keys()) if (!['self', 'roles', 'prefs'].includes(k)) unwatch(k)
-    throw err('학교 이메일 인증 상태를 확인할 수 없어요. 다시 로그인해 주세요.', 403)
+    throw err('계정 유형을 확인할 수 없어요. 다시 로그인해 주세요.', 403)
   }
-  staff = value('roles')?.adminEmail === user.email
+  staff = !user.isAnonymous && value('roles')?.adminEmail === user.email
   const posts = group('posts')
   const home = screen === 'home' && !action
   const required = []
@@ -398,7 +400,7 @@ async function read(body) {
     await byIds('profiles',ids.filter(id=>id !== u))
     for (const k of scope) if (k.startsWith('profiles/')) {
       for (const p of value(k) || [])
-        state.users[p.id] = { name:p.name, avatar:p.avatar || '', verified:p.verified, deleted:p.deleted, blocked:[] }
+        state.users[p.id] = { name:p.name, avatar:p.avatar || '', verified:p.verified, guest:p.guest, deleted:p.deleted, blocked:[] }
     }
   }
   await loadProfiles(people)
@@ -603,10 +605,16 @@ async function apply(state, u, b) {
 const deletionNotice = '송금·환불, 수령·반납 또는 확정된 예약이 남아 있어요. 내 활동에서 먼저 완료하거나 취소해 주세요.'
 const expiredIdentity = '본인 확인 시간이 지났어요. 이메일 인증 코드를 다시 받아 주세요.'
 async function deletionSession(user) {
+  if (user.isAnonymous) return { uid:user.uid, guest:true }
   const { claims } = await user.getIdTokenResult()
   return { uid:user.uid, email:user.email, verifiedUntil:Number(claims.auth_time) * 1000 + 240000 }
 }
 async function requireRecentIdentity(user) {
+  if (user.isAnonymous) {
+    await user.getIdToken(true)
+    if (auth.currentUser !== user) throw err('삭제할 계정을 다시 확인해 주세요.')
+    return
+  }
   const session = await deletionSession(user)
   if (auth.currentUser !== user || !(session.verifiedUntil > Date.now())) throw err(expiredIdentity)
   return session
@@ -733,8 +741,10 @@ async function perform(body) {
   await ready
   if (['withdrawStatus','withdrawCode','withdrawVerify'].includes(body?.action)) {
     const user = auth.currentUser
-    if (!user?.emailVerified || user.uid !== body.uid) throw err('삭제할 계정을 다시 확인해 주세요.')
+    if (!user || user.uid !== body.uid || (!user.emailVerified && !user.isAnonymous))
+      throw err('삭제할 계정을 다시 확인해 주세요.')
     if (body.action === 'withdrawStatus') return deletionSession(user)
+    if (user.isAnonymous) throw err('게스트 계정에는 이메일이 없어요.')
     const email = address(user.email)
     return otpRequest(body.action === 'withdrawCode' ? {action:'code',email}
       : {action:'login',email,code:body.code,id:body.id}, user)
@@ -744,6 +754,15 @@ async function perform(body) {
     await signOut(auth)
     stop()
     return blank()
+  }
+  if (body?.action === 'guest') {
+    if (link() || (auth.currentUser && !auth.currentUser.isAnonymous))
+      throw err('이미 로그인한 계정을 확인해 주세요.')
+    await signInAnonymously(auth)
+    loginError = ''
+    history.replaceState(null, '', location.pathname + '#home')
+    window.dispatchEvent(new Event('hashchange'))
+    body = null
   }
   if (body?.action === 'code') {
     if (otpUrl && !link()) return otpRequest(body)
@@ -800,7 +819,7 @@ let pending = Promise.resolve()
 const aiUrl = 'https://asia-northeast3-mobileapp-5651a.cloudfunctions.net/ericaAi'
 export const aiAvailable = !testing
 export async function askAi(data) {
-  if ((testing && data.task !== 'npc') || !auth.currentUser) throw err('학교 계정 로그인 후 이용해 주세요.')
+  if ((testing && data.task !== 'npc') || !auth.currentUser) throw err('로그인 후 이용해 주세요.')
   const token = await auth.currentUser.getIdToken()
   const r = await fetch(testing ? '/npc' : development ? '/ai' : aiUrl, {
     method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
@@ -820,7 +839,7 @@ export function request(body) {
     const message = {
       'auth/configuration-not-found':
         'Firebase 콘솔에서 Authentication을 시작하고 이메일 링크 로그인을 켜 주세요.',
-      'auth/operation-not-allowed': 'Firebase에서 이메일 링크 로그인을 허용해 주세요.',
+      'auth/operation-not-allowed': body?.action === 'guest' ? '현재 게스트 로그인을 사용할 수 없어요.' : 'Firebase에서 이메일 링크 로그인을 허용해 주세요.',
       'auth/unauthorized-continue-uri':
         'Firebase 승인 도메인에 ' + location.hostname + '을 추가해 주세요.',
       'auth/too-many-requests': '요청이 많아요. 잠시 후 다시 시도해 주세요.',

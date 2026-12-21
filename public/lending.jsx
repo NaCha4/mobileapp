@@ -250,7 +250,7 @@ function LendEditor() {
           update({title:v.title || name,items:v.items || data.items || name,body:v.body || data.description || '',
             tags:v.tags || (data.keywords || []).join(', ')})
         })}>{pending?'사진을 읽고 있어요…':'사진으로 초안 작성'}</AiButton>
-        <small>누르면 선택한 사진이 OpenAI에 전달돼요. 얼굴과 개인정보는 제외해 주세요.</small>
+        <small>누르면 선택한 사진이 외부 서비스에 전달돼요. 얼굴과 개인정보는 제외해 주세요.</small>
         {error && <small role="alert">{error}</small>}
       </div>}
       <div className="trade-section">

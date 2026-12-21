@@ -1,4 +1,4 @@
-import { rentalLine } from './npc-catalog.mjs'
+import { npcNickname, rentalLine } from './npc-catalog.mjs'
 import { webOrigins } from './web-origins.mjs'
 
 // The client chooses an operation, never instructions, model, tools or conversation history.
@@ -385,7 +385,7 @@ async function npcReply(p, personality, history, line, infer, time) {
     ...(group && { cap:p.cap, description:mask(p.body) }),
     ...(sides.length && { sides }),
     ...(sharing && { sharing }),
-    name:p.npcName, role:meal ? '음식 반띵 파티장' : p.npcLender ? '물건을 빌려주는 소유자' : '물품을 빌리는 요청자',
+    name:npcNickname(p.host) ?? p.npcName, role:meal ? '음식 반띵 파티장' : p.npcLender ? '물건을 빌려주는 소유자' : '물품을 빌리는 요청자',
     ...(p.npcLender && {rate:p.rate,period:p.period,condition:p.condition,description:p.body}),
     title:p.title, items:mask(p.items), price:p.price, deposit:p.deposit, place:mask(p.place),
     at:kst(p.at), end:p.end && kst(p.end), stage:p.stage,

@@ -6,6 +6,7 @@ import { chromium } from 'playwright-core'
 import { createRequire } from 'node:module'
 import { aiHandler } from './functions/ai.mjs'
 import { npcAction } from './functions/npc.mjs'
+import { mergeNpc } from './public/npc-web.js'
 import { lenderIds, lenderSlot, rentalTerms } from './functions/npc-lending.mjs'
 import { acceptance, closingLine, nextSlot, npcIds, persona, farewell, rentalLine } from './functions/npc-catalog.mjs'
 
@@ -126,6 +127,19 @@ try {
   const posts = await board()
   assert.equal(posts.length,30)
   assert.equal(new Set(posts.map(p=>p.host)).size,30)
+  assert.equal(new Set(posts.map(p=>p.npcName)).size,30)
+  for (const p of posts.filter(p=>!p.npcLender)) {
+    const before = Object.freeze({...p,npcName:'이전 이름'})
+    const last = {...before,id:'previous',stage:'closed'}
+    const saved = {...before,id:'saved',stage:'done'}
+    const state = {viewRoute:'chat/saved',users:{viewer:{likes:['previous'],chatReads:{}}},
+      posts:[],messages:[],previews:[]}
+    mergeNpc(state,'viewer',[{post:before,last}],[{owner:'viewer',pid:'saved',post:saved,history:[{text:'안녕'}],seen:0}])
+    assert.equal(state.users[p.host].name,p.npcName)
+    assert.deepEqual(state.posts.map(x=>x.npcName),[p.npcName,p.npcName,p.npcName])
+    assert.equal(state.messages[0].text,'안녕')
+  }
+  console.log('Distinct NPC nicknames on current, liked and saved posts OK')
   assert.equal(posts.filter(p=>p.npcLender && p.lend).length,6)
   assert.equal(posts.filter(p=>p.kind==='food').length,14)
   for (const cap of [3,4]) assert.equal(posts.filter(p=>p.kind==='food' && p.cap===cap).length,2)
@@ -197,6 +211,7 @@ try {
   await Promise.all([chat(a,'ㅇㅋ 근데 학관 정문 말고 후문도 ㄱㄴ?'),chat(b)])
   assert.deepEqual(new Set((await index(food.host).get()).get('owners')),new Set([ua,ub]))
   assert.ok(calls.every(c=>JSON.parse(c.input).history.length===0))
+  assert.ok(calls.every(c=>JSON.parse(c.input).name===food.npcName))
   const firstRoom=(await db.doc('npcTrades/'+food.id+'_'+ua).get()).data()
   assert.deepEqual(firstRoom.history.map(m=>m.from),[ua,food.host])
   assert.equal(await a.getByLabel('첫 메시지 예시').count(),0)

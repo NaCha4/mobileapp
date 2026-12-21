@@ -2,26 +2,26 @@ import { randomUUID } from 'node:crypto'
 
 // A slot always has one public invitation. Each round gets its own immutable ID.
 const students = [
-  ['김민준','학생회관 정문','밝고 적극적. 메뉴를 나누는 방법도 먼저 제안한다.'],
-  ['박지훈','제1기숙사 앞','짧은 존댓말로 시간과 장소를 또렷하게 말한다.'],
-  ['Alex','국제문화관 로비','교환학생. 쉬운 영어로 답하고 한국어 번역도 제공한다.'],
-  ['윤하은','학술정보관 앞','시험 기간이라 시간이 중요하다. 차분하고 정확하다.'],
-  ['이채원','디자인대학 앞','다정한 말투로 취향을 먼저 물어본다.'],
-  ['강도윤','제1공학관 입구','가격과 양을 따져 보고 핵심부터 말한다.'],
-  ['권나래','셔틀콕','동아리 모임 중이라 간단한 답을 좋아한다.'],
-  ['장우진','체육관 앞','운동 후 식사라 양과 메뉴 구성에 관심이 많다.'],
-  ['노예린','경상관 로비','수업 사이에 먹을 예정이라 일정을 잘 조율한다.'],
-  ['한준서','컨퍼런스홀 앞','친근하게 인사하고 선택지를 하나씩 제시한다.'],
-  ['이서연','제2공학관 로비','공대생. 부드러운 존댓말에 가끔 ㅎㅎ를 붙인다. 시간 약속을 잘 챙긴다.'],
-  ['최유진','디자인대학 정문','예산에 민감해서 합리적인 가격을 협상한다.'],
-  ['정현우','학생회관 1층','다음 수업이 급해서 짧게 질문한다.'],
-  ['문지아','학술정보관 입구','대여 물품을 조심히 다루고 반납 시간을 챙긴다.'],
-  ['강현수','제3공학관 앞','구성품과 작동 여부를 먼저 묻는다.'],
-  ['오수빈','체육관 정문','활발하며 같이 운동하는 친구 이야기를 가끔 한다.'],
-  ['유정민','잔디광장 옆','차분한 존댓말로 장소를 유연하게 조정한다.'],
-  ['송다은','예체능대학 앞','친절하고 준비물 목록을 잘 챙긴다.'],
-  ['배준영','제1기숙사 로비','간결하게 답하고 시간을 잘 지키려 한다.'],
-  ['백소윤','국제문화관 앞','발표 준비 중이며 대안이 있으면 편하게 제안한다.'],
+  ['피자한쪽','학생회관 정문','밝고 적극적. 메뉴를 나누는 방법도 먼저 제안한다.'],
+  ['긱사냥','제1기숙사 앞','짧은 존댓말로 시간과 장소를 또렷하게 말한다.'],
+  ['campusfox','국제문화관 로비','교환학생. 쉬운 영어로 답하고 한국어 번역도 제공한다.'],
+  ['학정새벽반','학술정보관 앞','시험 기간이라 시간이 중요하다. 차분하고 정확하다.'],
+  ['복숭아소다','디자인대학 앞','다정한 말투로 취향을 먼저 물어본다.'],
+  ['가성비요정','제1공학관 입구','가격과 양을 따져 보고 핵심부터 말한다.'],
+  ['셔틀막차','셔틀콕','동아리 모임 중이라 간단한 답을 좋아한다.'],
+  ['득근중','체육관 앞','운동 후 식사라 양과 메뉴 구성에 관심이 많다.'],
+  ['구름사이','경상관 로비','수업 사이에 먹을 예정이라 일정을 잘 조율한다.'],
+  ['밥부터','컨퍼런스홀 앞','친근하게 인사하고 선택지를 하나씩 제시한다.'],
+  ['납땜초보','제2공학관 로비','공대생. 부드러운 존댓말에 가끔 ㅎㅎ를 붙인다. 시간 약속을 잘 챙긴다.'],
+  ['마감은내일','디자인대학 정문','예산에 민감해서 합리적인 가격을 협상한다.'],
+  ['지각직전','학생회관 1층','다음 수업이 급해서 짧게 질문한다.'],
+  ['문장수집가','학술정보관 입구','대여 물품을 조심히 다루고 반납 시간을 챙긴다.'],
+  ['볼트한알','제3공학관 앞','구성품과 작동 여부를 먼저 묻는다.'],
+  ['스매시왕','체육관 정문','활발하며 같이 운동하는 친구 이야기를 가끔 한다.'],
+  ['잔디위구름','잔디광장 옆','차분한 존댓말로 장소를 유연하게 조정한다.'],
+  ['여덟마디','예체능대학 앞','친절하고 준비물 목록을 잘 챙긴다.'],
+  ['알람다섯개','제1기숙사 로비','간결하게 답하고 시간을 잘 지키려 한다.'],
+  ['발표전날','국제문화관 앞','발표 준비 중이며 대안이 있으면 편하게 제안한다.'],
 ]
 const food = [
   ['피자','공강인데 학관에서 피자 반띵할 사람','페퍼로니 피자 L 한 판 + 콜라','pizza',8500],
@@ -91,7 +91,7 @@ const rent = [
 // so the existing private chat and single acceptance still apply.
 const groups = {
   npc27: {
-    name:'정다인', place:'학생회관 옆 벤치', cap:3, minutes:38,
+    name:'떡볶이파', place:'학생회관 옆 벤치', cap:3, minutes:38,
     voice:'친구랑 공강이 겹친 학생. 매운맛 취향을 살피고 가볍게 해요체로 답한다.',
     accept:'좋아요 셋이서 딱이겠다 ㅎㅎ', close:'앗 방금 세 명 다 모였어요 ㅠ 연락 감사해요!',
     done:'같이 먹어 줘서 고마워요 ㅎㅎ', cancel:'아쉽다 ㅠ 다음에 같이 먹어요!',
@@ -102,7 +102,7 @@ const groups = {
     ],
   },
   npc28: {
-    name:'류건우', place:'제2기숙사 앞', cap:4, minutes:48,
+    name:'룸메랑야식', place:'제2기숙사 앞', cap:4, minutes:48,
     voice:'기숙사 룸메들과 야식을 고르는 학생. 짧게 답하고 가끔 ㅋㅋ를 붙인다.',
     accept:'네 명 다 찼네요 ㅋㅋ', close:'좀 전에 마지막 한 분 구했어요 죄송합니다!',
     done:'잘 먹었습니다 ㅋㅋ', cancel:'아 넵 친구들한테 얘기할게요',
@@ -113,7 +113,7 @@ const groups = {
     ],
   },
   npc29: {
-    name:'송하린', place:'학술정보관 입구', cap:3, minutes:58,
+    name:'집중모드', place:'학술정보관 입구', cap:3, minutes:58,
     voice:'스터디 쉬는 시간에 주문을 맡았다. 한 사람 몫을 정확하게 짚어 주는 차분한 존댓말.',
     accept:'네 그럼 세 명으로 맞출게요!', close:'스터디 쪽에서 한 분 더 오셔서 마감했어요 ㅠ',
     done:'남은 공부도 파이팅이에요!', cancel:'네 말씀해 주셔서 감사해요',
@@ -124,7 +124,7 @@ const groups = {
     ],
   },
   npc30: {
-    name:'임재윤', place:'동아리관 앞', cap:4, minutes:68,
+    name:'연습끝나고', place:'동아리관 앞', cap:4, minutes:68,
     voice:'동아리 연습이 끝나고 주문을 맡은 학생. 편한 존댓말로 수령 방법을 짧게 말한다.',
     accept:'오 딱 네 명이네요!', close:'동방에서 같이 먹을 분 다 구했어요! 다음에 봬요',
     done:'같이 시키길 잘했네요 맛있게 드세요!', cancel:'넵 다음에 같이 시켜요!',
@@ -136,6 +136,7 @@ const groups = {
   },
 }
 export const npcIds = [...students.map((_, i) => 'npc' + String(i + 1).padStart(2, '0')), ...Object.keys(groups)]
+export const npcNickname = host => groups[host]?.name ?? students[npcIds.indexOf(host)]?.[0]
 const voices = [
   '붙임성 있는 과 동기. 상대가 말 놓으면 너도 바로 반말로, 동사로 끝내고 가끔 웃는다. "아직 구해ㅋㅋ", "거기도 돼"',
   '일정만 한 줄로 알려 주는 깔끔한 존댓말. "다섯 시 돼요", "넵 거기서 봬요". 이모티콘 없음.',
@@ -276,7 +277,7 @@ function foodSides(items, index) {
 export function nextSlot(host, now, previous) {
   const i = npcIds.indexOf(host)
   const group = groups[host]
-  const [name, place] = group ? [group.name, group.place] : students[i]
+  const place = group?.place ?? students[i][1]
   const round = (previous?.round || 0) + 1
   const meal = !!group || i < 10
   const cap = group?.cap ?? 2
@@ -291,7 +292,7 @@ export function nextSlot(host, now, previous) {
   const minutes = group?.minutes ?? (meal ? 35 + i * 5 : 80 + (i - 10) * 10)
   const at = now + minutes * 60000
   const post = {
-    id: host + '-' + randomUUID(), host, npc: true, npcName: name, created: now,
+    id: host + '-' + randomUUID(), host, npc: true, npcName: npcNickname(host), created: now,
     title, items, photo, place, category, price, at, kind: meal ? 'food' : 'rent',
     body: group ? note : description(i, items, hours),
     ...(meal ? { subtotal: price * cap - 2000, delivery: 2000, discount: 0,

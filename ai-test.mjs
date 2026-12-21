@@ -195,10 +195,65 @@ test('chat keeps a shared joke but avoids forced, repetitive or insensitive laug
   assert.equal(await ask(joke,'민초는 못 참지ㅋㅋㅋㅋㅋㅋ','ㅇㅋ'),'민초는 못 참지ㅋㅋㅋ')
   assert.equal(await ask(joke,reaction,'저도요 ㅎㅎ!'),'드디어 민초파 만났네요')
   assert.equal(await ask(joke,'저도 민초 좋아해요!'),'저도 민초 좋아해요!')
-  assert.equal(await ask('한 자리 남음?','ㅋㅋ 네'),'한 자리 남았어!')
+  assert.equal(await ask('한 자리 남음?','ㅋㅋ 네'),'한 명 더 구해! 같이 시킬래?')
   assert.equal(await ask('조금 늦을 것 같아요 ㅋㅋ','괜찮아요, 기다릴게요 ㅋㅋ'),'괜찮아요, 기다릴게요')
   assert.equal(await ask('시간 바꿀까요?','그 시간은 힘들어요 ㅋㅋ','',true),'그 시간은 힘들어요')
   assert.equal(await ask('얼마죠 ㅋㅋ','한 사람당 4,000원이에요 ㅋㅋ'),'한 사람당 4,000원이에요')
+})
+
+test('the same short answer keeps each host’s register, role and actual deadline',async()=>{
+  const {npcIds, nextSlot, persona} = await import('./functions/npc-catalog.mjs')
+  const {lenderIds, lenderPersona, lenderLine} = await import('./functions/npc-lending.mjs')
+  const at = Date.parse('2026-12-14T15:00:00+09:00')
+  const seats = new Map(), returns = new Map()
+  for (const host of npcIds) {
+    const p = nextSlot(host,at).post
+    const meal = p.kind === 'food'
+    if (!meal) p.suggestion = {end:at+7200000}
+    const reply = host === 'npc03' ? {reply:'One spot left!', translation:'한 자리 남았어요!'} : {reply:meal?'한 자리 남았어요!':'네'}
+    const api = setup({reply,now:()=>at,npc:(_,b,respond)=>respond(p,persona(host),[],b.text)})
+    const {result} = await api.send({task:'npc',action:'chat',text:meal?'아직 자리 있음?':'언제까지 돌려주실 수 있나요?'})
+    assert.equal(result.ready,false)
+    assert.ok(api.calls[0].instructions.includes(persona(host)))
+    assert.doesNotMatch(result.text,/undefined|@|\[반납 시각\]/)
+    if (host==='npc03') assert.equal(result.translation,reply.translation)
+    if (meal) seats.set(host,result.text)
+    else {
+      assert.match(result.text,/오늘 오후 5시까지/)
+      returns.set(host,result.text)
+    }
+  }
+  assert.equal(new Set(seats.values()).size,14)
+  assert.equal(seats.get('npc10'),'한 자리 남음')
+  assert.match(seats.get('npc29'),/세 명 중 두 명/)
+  assert.equal(new Set(returns.values()).size,10)
+  assert.equal(returns.get('npc19'),'오늘 오후 5시까지 반납하겠습니다.')
+  assert.equal(new Set(lenderIds.map(lenderPersona)).size,6)
+  for (const stage of ['book','terms','handoff','using','return','done','cancel']) {
+    const lines = lenderIds.map(host=>lenderLine(host,stage))
+    assert.ok(lines.every(line=>line?.length))
+    assert.equal(new Set(lines).size,6)
+  }
+})
+
+test('host-specific side dish wording preserves all four assignments and the English translation',async()=>{
+  const {npcIds, nextSlot, persona} = await import('./functions/npc-catalog.mjs')
+  const sides = [{item:'피클',mode:'작성자 수령'},{item:'콜라',mode:'참여자 수령'},
+    {item:'감자튀김',mode:'함께 나누기'},{item:'소스',mode:'현장 협의'}]
+  const variations = new Set()
+  for (const host of npcIds) {
+    const p = nextSlot(host,0).post
+    if (p.kind !== 'food') continue
+    const api = setup({npc:(_,b,respond)=>respond({...p,sides},persona(host),[],b.text)})
+    const {result} = await api.send({task:'npc',action:'chat',text:'사이드 분배 어떻게 해요?'})
+    assert.equal(api.calls.length,0)
+    assert.equal(result.ready,false)
+    if (host==='npc03') assert.match(result.text,/I'll take it.*It's yours.*split it.*when we meet/)
+    const line = result.translation || result.text
+    assert.match(line,/피클은 제.*콜라는 (?:다 |편하게 )?가져가.*감자튀김은 .*나눠.*소스는 (?:만나서|받을 때|만났을 때)/)
+    variations.add(line)
+  }
+  assert.equal(variations.size,4)
 })
 
 test('side dish offers and requests keep the right recipient',async()=>{

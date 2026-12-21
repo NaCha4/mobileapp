@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { FieldValue } from 'firebase-admin/firestore'
 import { nextSlot, npcIds, persona, acceptance, closingLine, rentalLine, farewell } from './npc-catalog.mjs'
-import { lenderIds, lenderSlot, lenderPersona, rentalTerms } from './npc-lending.mjs'
+import { lenderIds, lenderSlot, lenderPersona, lenderLine, rentalTerms } from './npc-lending.mjs'
 
 const boardIds = [...npcIds,...lenderIds]
 
@@ -69,15 +69,8 @@ function newBooking(stock, uid, body, now) {
     members:[stock.host,uid], offers:[uid], created:now, revision:1, talked:true, suggestion }
   const deal = { pid, owner:uid, post, history:[], seen:0 }
   add(deal,uid,stock.title+' 대여 신청했어요.')
-  add(deal,stock.host,'그 시간에 빌려드릴 수 있어요. '+stock.body)
+  add(deal,stock.host,lenderLine(stock.host,'book')+' '+stock.body)
   return deal
-}
-const lenderLines = {
-  handoff:'예약했어요. 구성품을 확인하고 받아 주세요!',
-  using:'잘 쓰시고 반납할 때 알려 주세요.',
-  return:'물건 잘 받았어요. 반납 완료를 확인해 주세요.',
-  done:'반납 끝났어요. 다음에도 필요하면 말씀해 주세요!',
-  cancel:'신청 취소했어요. 다음에 또 빌려 가세요.',
 }
 function move(deal, b, reply, stock) {
   const { post: p, owner } = deal
@@ -85,7 +78,7 @@ function move(deal, b, reply, stock) {
   const atStage = stage => check(p.stage === stage, 409)
   const step = stage => {
     p.stage = stage
-    const line = p.npcLender ? lenderLines[stage] : stage === 'pickup' || stage === 'handoff' ? acceptance(p.host)
+    const line = p.npcLender ? lenderLine(p.host,stage) : stage === 'pickup' || stage === 'handoff' ? acceptance(p.host)
       : stage === 'using' || stage === 'return' ? rentalLine(p.host,stage) : farewell(p.host,stage)
     if (p.host === 'npc03') {
       const english = { done:'Thanks!!', cancel:'Ah okay, no worries!' }
@@ -113,7 +106,7 @@ function move(deal, b, reply, stock) {
         check(b.price === terms.price && b.deposit === terms.deposit && b.items === terms.items)
         Object.assign(p,terms,{suggestion:terms})
         add(deal,owner,'대여 조건 변경 · '+terms.place+' · 대여료 '+terms.price+'원')
-        add(deal,p.host,'네, 변경한 조건으로 빌려드릴게요.')
+        add(deal,p.host,lenderLine(p.host,'terms'))
         break
       }
       const budget = Math.ceil(p.price * 1.25)

@@ -6,7 +6,42 @@ const tradeLabels = {
   end: '반납', price: '대여료', deposit: '보증금',
 }
 const filled = value => value != null && String(value).trim() !== ''
-const sideKey = item => item.normalize('NFKC').replace(/\s/g,'').replace(/^감튀$/, '감자튀김').toLowerCase()
+const sideUnit = /(?:\d+(?:\.\d+)?\s*(?:ml|l|㎖|리터|개입|개|캔|병|팩|봉|조각|잔|컵|세트|인분|pcs?)|[x×]\s*\d+)/
+// A drink can have both a volume and a count, e.g. "콜라 500ml 2병".
+const sideQuantity = '(?:\\(' + sideUnit.source + '\\)|' + sideUnit.source + ')(?:\\s*' + sideUnit.source + ')?'
+const sideAmountStart = new RegExp('^\\s*'+sideQuantity,'i')
+const sideAmount = new RegExp(sideQuantity+'$','i')
+const sideKey = item => item.normalize('NFKC').replace(/\s/g,'').replace(/\((\d[^()]*)\)/g,'$1')
+  .replace(/^감튀(?=$|\d|[x×(])/i, '감자튀김').toLowerCase()
+function sameSide(a,b) {
+  const x = sideKey(a), y = sideKey(b)
+  // Keep separately ordered sizes distinct, e.g. 콜라 500ml and 콜라 1.25L.
+  return x === y || x.replace(sideAmount,'') === y || y.replace(sideAmount,'') === x
+}
+
+// Match entire components only. A side called 치즈볼 must not shorten 치즈볼 피자.
+// Update only the new array of accepted rows, never the previous draft.
+function separateMenu(items, rows) {
+  function strip(list) {
+    const parts = list.replace(/(\d\s*(?:마리|개|판|세트|인분|조각|병|캔|팩|잔|봉|컵))\s+(?=[가-힣a-z])/gi,'$1,').split(/[,，+·&/\n]/)
+    const kept = parts.filter(part => {
+      const label = part.trim()
+      const index = rows.findIndex(row => sameSide(row.item,label))
+      if (index < 0) return true
+      const row = rows[index]
+      const amount = label.match(sideAmount)?.[0].trim()
+      if (amount && !sideAmount.test(row.item)) rows[index] = {...row,item:row.item+' '+amount}
+      return false
+    })
+    return kept.length === parts.length ? list : kept.map(s=>s.trim()).filter(Boolean).join(', ')
+  }
+  const menu = items.replace(/\s*\(([^()]+)\)/g, (whole,inside) => {
+    const rest = strip(inside)
+    return rest === inside ? whole : rest ? ' ('+rest+')' : ''
+  })
+  const result = strip(menu)
+  return menu === items ? result : result.replace(/^[\s,，+·&/]+|[\s,，+·&/]+$/g,'')
+}
 const hourMs = 3600000
 const validDuration = ms => ms >= 60000 && ms <= 90 * 24 * hourMs
 function suggestCategory(kind, title, items, fallback) {
@@ -45,8 +80,20 @@ function useTrade(initial, save) {
       // Untouched suggestions belong to the previous order. Keep only confirmed or typed rows.
       const rows = existing.filter(row => !row.auto)
       for (const row of patch.sides) {
-        if (rows.length >= 10) break
-        if (!rows.some(s => sideKey(s.item) === sideKey(row.item))) rows.push(row)
+        const index = rows.findIndex(s => sameSide(s.item,row.item))
+        if (index < 0) {
+          if (rows.length < 10) rows.push(row)
+        } else if (sideAmount.test(row.item) && !sideAmount.test(rows[index].item)) {
+          rows[index] = {...rows[index],item:row.item}
+        }
+      }
+      if (keys.includes('items') && rows.length) {
+        const items = separateMenu(patch.items,rows)
+        if (items !== patch.items) {
+          if (source === 'ai' && patch.title === patch.items.slice(0,36)+' 같이 먹어요')
+            patch = {...patch,title:items ? items.slice(0,36)+' 같이 먹어요' : ''}
+          patch = {...patch,items}
+        }
       }
       if (JSON.stringify(rows) !== JSON.stringify(existing)) {
         patch = {...patch,sides:rows}

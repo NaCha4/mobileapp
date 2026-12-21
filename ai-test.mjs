@@ -215,14 +215,16 @@ test('AI operations use fixed, strict, non-stored requests and bounded outputs',
 
 test('food extraction includes free options and distinct sides without changing the bill',async()=>{
   const receipt = {task:'receipt',image}
-  const reply = {items:'치킨 세트 1개',sideItems:['치킨무','갈릭 디핑소스','갈릭디핑소스','제로콜라'],
+  const reply = {items:'치킨 세트 1개',sideItems:['치킨무 2개','갈릭 디핑소스','갈릭디핑소스','제로콜라 1.25L'],
     subtotal:18000,delivery:2000,discount:1000,total:19000}
   const api = setup({reply})
   const {status,result} = await api.send(receipt)
   assert.equal(status,200)
-  assert.deepEqual(result,{...reply,sideItems:['치킨무','갈릭 디핑소스','제로콜라']})
+  assert.deepEqual(result,{...reply,sideItems:['치킨무 2개','갈릭 디핑소스','제로콜라 1.25L']})
   const request = api.calls[0]
   assert.ok(request.text.format.schema.required.includes('sideItems'))
+  assert.match(request.instructions,/주메뉴와 수량만/)
+  assert.doesNotMatch(request.instructions,/부가 음식까지 포함해 items/)
   assert.match(request.instructions,/0원/)
   const food = {task:'draft',kind:'food',text:'피자 한 판 시켜요. 피클과 갈릭 소스도 있어요.'}
   const draftResult = await setup({reply:{items:'피자 한 판',sideItems:['피클','갈릭 소스','치즈볼']}}).send(food)

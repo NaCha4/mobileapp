@@ -125,17 +125,23 @@ function menuSideNames(text = '') {
   const sides = []
   const pattern = /치킨\s*무(?!조건)|피클|(?:(?:갈릭|간장|핫|칠리|머스타드|머스터드|랜치|스위트\s*칠리)\s*)?(?:디핑\s*)?소스|(?:(?:코카|펩시)\s*)?(?:제로\s*)?콜라(?!겐)(?:\s*제로)?|(?:칠성\s*)?사이다|감자\s*튀김|감튀|치즈\s*볼|마늘\s*빵|장국|꼬치|단무지|쿨피스|콘샐러드|코울슬로|어니언링|치킨너겟|해시브라운|웨지감자|주먹밥|탕수육|군만두/g
   for (const m of text.matchAll(pattern)) {
-    if (/^\s*(?:은|는|을|를)?\s*(?:제외|선택\s*안|미선택|없[음이]|안\s*(?:받|먹)|빼|대신|→)/.test(text.slice(m.index+m[0].length))) continue
+    const rest = text.slice(m.index+m[0].length)
+    const amount = rest.match(sideAmountStart)?.[0] || ''
+    const tail = rest.slice(amount.length)
+    if (/^\s*(?:은|는|을|를)?\s*(?:제외|선택\s*안|미선택|없[음이]|안\s*(?:받|먹)|빼|대신|→)/.test(tail)) continue
+    if (/^\s*(?:피자|버거|치킨(?!\s*무)|볶음밥|파스타|샌드위치|덮밥|라면|떡볶이)/.test(rest)) continue
     const name = m[0].trim().replace(/\s+/g,' ')
     if (['소스','장국','꼬치'].includes(name) && /[가-힣]/.test(text[m.index-1] || '')) continue
     if (['탕수육','군만두'].includes(name) && !/세트|짜장|짬뽕|사이드|서비스/.test(text)) continue
-    sides.push(name === '감튀' ? '감자튀김' : name)
+    const item = name === '감튀' ? '감자튀김' : name
+    sides.push(amount ? item+' '+amount.trim() : item)
   }
   return [...new Set(sides)]
 }
 function orderSides({sideItems,items}) {
   const names = Array.isArray(sideItems) ? sideItems.slice() : []
   for (const item of menuSideNames(items)) {
+    if (sameSide(item,items)) continue
     if (!names.some(name => sideKey(name).includes(sideKey(item)))) names.push(item)
   }
   return names.map(item => ({item,mode:'현장 협의',auto:true}))
@@ -144,21 +150,31 @@ function SideEditor({ sides = [], items = '', onChange }) {
   const [name, setName] = use('')
   const { say } = useApp()
   const options = [...new Set([...menuSideNames(items),'치킨무','콜라','소스','피클'])]
-    .filter(item => !sides.some(s => sideKey(s.item) === sideKey(item)))
+    .filter(item => !sides.some(s => sameSide(s.item,item)))
   function add(item) {
     if (!item) return
-    if (sides.some(s => sideKey(s.item) === sideKey(item))) return say('이미 추가한 음식이에요.')
-    onChange([...sides,{item,mode:'현장 협의'}])
+    if (sides.some(s => sameSide(s.item,item))) return say('이미 추가한 음식이에요.')
+    const rows = [{item,mode:'현장 협의'}]
+    const menu = separateMenu(items,rows)
+    onChange([...sides,...rows],menu === items ? undefined : menu)
     if (item === name.trim()) setName('')
+  }
+  function moveToMenu(index) {
+    const item = sides[index].item
+    const menu = separateMenu(items,[{item}]) === items ? [items,item].filter(Boolean).join(', ') : items
+    if (menu.length > 250) return say('메뉴를 250자 이내로 줄인 뒤 다시 시도해 주세요.')
+    onChange(sides.filter((_,j) => j!==index),menu)
   }
   return <section className="trade-section">
     <h3>부가 음식 분배 <small>선택</small></h3>
-    <small className="trade-hint">인식한 부가 음식은 ‘현장 협의’로 추가돼요. 품목과 분배 방법을 확인해 주세요.</small>
+    <small className="trade-hint">부가 음식은 메뉴와 따로 표시돼요. 수량과 분배 방법을 확인해 주세요.</small>
     {sides.map(({item,mode},i) => <div key={item} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(112px,44%) 40px',alignItems:'center',gap:6}}>
       <b style={{overflowWrap:'anywhere'}}>{item}</b>
       <select aria-label={item+' 분배 방법'} value={mode} style={{width:'100%',minWidth:0,padding:'10px 6px',borderRadius:10,fontSize:14}}
-        onChange={e => onChange(sides.map((s,j) => j===i ? {item,mode:e.target.value} : s))}>
+        onChange={e => e.target.value === 'main' ? moveToMenu(i) :
+          onChange(sides.map((s,j) => j===i ? {item,mode:e.target.value} : s))}>
         {sideModes.map(m => <option key={m}>{m}</option>)}
+        <option value="main">메뉴로 이동</option>
       </select>
       <button type="button" aria-label={item+' 삭제'} onClick={() => onChange(sides.filter((_,j) => j!==i))}><I n="X" s={18}/></button>
     </div>)}
@@ -418,7 +434,8 @@ function Editor() {
           </div>
           {food ? (
             <>
-              <SideEditor items={v.items || ''} sides={v.sides} onChange={sides => change({sides})} />
+              <SideEditor items={v.items || ''} sides={v.sides} onChange={(sides,items) =>
+                change(items != null && items !== v.items ? {sides,items} : {sides})} />
               <SplitFields v={v} change={change} bill={bill} sources={sources} />
               <FoodDeadline value={v.at} source={sourceMark(sources,'at')} onChange={at => change({ at })} />
             </>

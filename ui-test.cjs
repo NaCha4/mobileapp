@@ -242,7 +242,7 @@ const server = spawn(process.execPath, ['server.mjs'], {
     await page.waitForSelector('.upload input:enabled', { timeout: 25000, state: 'attached' })
     assert.equal(await page.getByLabel('메뉴와 수량').inputValue(), '')
     assert.deepEqual(await page.locator('input[type=number]').evaluateAll((xs) => xs.map((x) => x.value)),
-      ['20000', '2', '3000', '0'])
+      ['20000', '2', '3000', '0', ''])
     await page.getByText('23,000원 ÷ 2명').waitFor()
     await fee.fill('')
     await page.locator('.upload input[type=file]').setInputFiles('.tools/receipt.png')

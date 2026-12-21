@@ -13,7 +13,7 @@ function chatText(m, p, users) {
   switch (m.event) {
     case 'join':
       if (m.room) return name + '님이 대여를 제안했어요.'
-      return name + '님이 참여했어요.' + (m.stage === 'pay' ? ' 모두 모였어요. 입금을 진행해 주세요.' : '')
+      return name + '님이 참여했어요.' + (m.stage === 'pay' ? ' 모두 모였어요. 정산 금액을 확인해 주세요.' : '')
     case 'choose': return '거래 상대가 정해졌어요. 대여 조건을 확인해 주세요.'
     case 'received': return '모두 입금했어요. 파티장이 주문할 차례예요.'
     case 'order': return '주문이 인증됐어요.' + (m.eta ? ' 배달 예정 · ' + m.eta : '')
@@ -242,7 +242,7 @@ function ChatDeal({ chat, sending }) {
           <Picture x={p} />
           <span className="grow">
             <b>{p.title}</b>
-            <small>{p.stockId && (p.host===u ? '빌리기 · ' : '빌려주기 · ')}{chatStatus(chat, p)} · {priceLabel(p)} {money(currentTerms(p).price)}</small>
+            <small>{p.stockId && (p.host===u ? '빌리기 · ' : '빌려주기 · ')}{chatStatus(chat, p)} · {p.kind==='food'?foodPrice(p,u,true):priceLabel(p)+' '+money(currentTerms(p).price)}</small>
           </span>
         </button>
         {choose && <button className="deal-toggle" onClick={() => show({
@@ -308,6 +308,8 @@ function Chat({ chat }) {
   return (
     <div className="narrow stack conversation">
       <ChatDeal chat={chat} sending={sending} />
+      {!chat.closed && p.kind==='food' && !sending && (p.npc ? p.stage==='open' : p.stage==='pay') &&
+        <SplitSummary p={p} controls compact/>}
       {!list.length && !outgoing && (chat.clearedAt || !chat.closed) &&
         <Empty title={chat.clearedAt ? '이전 대화를 삭제했어요' : '대화를 시작해 보세요'} icon="MessageCircle" />}
       {list.map((m) => m.event ? (
@@ -315,7 +317,10 @@ function Chat({ chat }) {
       ) : (
         <div className={'bubble ' + (u === m.from ? 'mine' : '')} key={m.id}>
           <small>{users[m.from]?.name} · {date(m.at)}</small>
-          <p>{m.text}</p>
+          {m.mockQuote && <small>모의 정산 · 자동 제안</small>}
+          <p>{m.id?.startsWith('bill-') && m.text.startsWith('정산 제안 · ') ?
+            m.text.split('\n').map((line,i)=><span key={i} style={{display:'block'}}>{line}</span>) : m.text}</p>
+          {m.originalText && <details><summary>AI 답변 원문</summary>{m.originalText}</details>}
           {p.npc && m.translation && <details><summary>한국어 번역</summary>{m.translation}</details>}
           {!p.npc && !p.archived && aiReady() && <AiTranslation message={m} />}
         </div>

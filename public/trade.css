@@ -149,3 +149,22 @@
   .heading.filters { column-gap: 7px; }
   .category-clear span { font-size: 13px; padding-inline: 9px; gap: 4px; }
 }
+
+.share-tabs { display:flex; gap:4px; background:var(--bg); padding:4px; border-radius:14px; }
+.share-tabs button { flex:1; min-height:42px; font-size:14px; font-weight:650; border-radius:11px; padding:5px; word-break:keep-all; }
+.share-tabs button[aria-pressed=true] { background:var(--accent); color:white; }
+.share-rows,.share-part,.share-box { display:grid; gap:10px; min-width:0; }
+.share-rows label { display:grid; grid-template-columns:minmax(0,1fr) minmax(92px,46%) auto; align-items:center; gap:7px; font-size:14px; overflow-wrap:anywhere; }
+.share-rows input,.share-part select,.share-box input { min-width:0; width:100%; border:1px solid var(--line); border-radius:11px; padding:10px; font-size:16px; background:var(--bg); color:inherit; }
+.share-rows input { text-align:right; font-variant-numeric:tabular-nums; }
+.share-part select { width:auto; font-size:14px; }
+.share-part { padding:8px 0; }
+.share-box { padding:14px; border:1px solid var(--line); border-radius:16px; font-size:14px; overflow-wrap:anywhere; }
+.share-box .flex { flex-wrap:wrap; }
+.share-box del { color:var(--muted); }
+.share-box button { min-height:40px; font-weight:650; color:var(--accent); padding:4px 8px; background:var(--tint); border-radius:10px; }
+.share-box button:disabled { opacity:.5; }
+.share-box small,.share-editor small { line-height:1.5; }
+.share-dialog { width:min(420px,92vw); max-height:82dvh; overflow:auto; border:none; padding:0; border-radius:18px; color:inherit; background:var(--surface,white); }
+.share-dialog::backdrop { background:rgb(14 23 42 / .42); }
+.share-dialog .share-box { padding:20px; }

@@ -1,3 +1,4 @@
+import * as Bill from './split.js?v=split1'
 const minute = 60000
 function check(ok, message = '지금은 이 작업을 할 수 없어요.', status = 400) {
   if (!ok) throw Object.assign(new Error(message), { status })
@@ -214,6 +215,8 @@ export function transactionModel(
             (host ? offers.length > 0 && offers.every(k => exitedBy(p,k)) : !!exitedBy(p,u))
           return {
             ...pub,
+            ...(p.kind==='food' && !p.npc && {split:inside
+              ? Bill.settlement(p,state.previews || state.messages) : Bill.plan(p)}),
             ...(inactive ? { inactive: true } : {}),
             account: inside && (paymentOwner(p) === u || p.stage === 'pay') ? account : null,
             paid: inside && (host || p.kind === 'rent') ? paid : inside ? { [u]: paid[u] } : {},
@@ -352,6 +355,14 @@ export function transactionModel(
       tell('신고가 접수됐어요.', Object.keys(users).filter(admin))
       return
     }
+    if (['proposeSplit','approveSplit','declineSplit'].includes(a)) {
+      check(food && inside && !p.npc && p.revision===b.revision, '정산 조건을 다시 확인해 주세요.',409)
+      const s = Bill.settlement(p,state.previews || state.messages)
+      const m = Bill.entry(p,s,u,b)
+      state.messages.push(m)
+      notify(p.members,p,p.title+' · '+me.name+'님의 '+m.text.split(' · ')[0],u,'')
+      return
+    }
     if (a === 'chat' || a === 'readChat' || a === 'clearChat') {
       const room = food ? '' : host ? b.room : u
       check(roomKeys(p, u).includes(room) && (b.room ?? room) === room, '대화에 참여할 수 없어요.')
@@ -458,7 +469,8 @@ export function transactionModel(
       tell('거래 상대가 결정됐어요.', p.offers)
     } else {
       check(inside, '참여자만 이용할 수 있어요.', 403)
-      const amount = food ? p.price : p.price + p.deposit
+      const split = food && Bill.settlement(p,state.previews || state.messages)
+      const amount = food ? Bill.due({...p,split},u) : p.price + p.deposit
       const pair = (next) => {
         check(!p.checks.includes(u), '이미 확인했어요.')
         p.checks.push(u)
@@ -527,14 +539,19 @@ export function transactionModel(
           break
         case 'sent':
           check(
-            is('pay') && payer && !p.paid[u] && amount === b.amount,
+            is('pay') && payer && !p.paid[u] && amount != null && amount === b.amount,
             '송금 금액이나 상태를 확인해 주세요.',
           )
+          if (food && b.splitSeq!=null) check(b.splitSeq===split.seq,'정산 내역이 바뀌었어요.',409)
+          if (food && !split.locked && split.epoch) {
+            state.messages.push(Bill.entry(p,split,u,{action:a,epoch:split.epoch,seq:split.seq}))
+          }
           p.paid[u] = 'sent'
           tell('송금 내역을 확인해 주세요.', [food ? p.host : owner])
           break
         case 'received':
         case 'reject':
+          check(!food || (split.amounts && !split.pending), '정산을 먼저 완료해 주세요.')
           check(is('pay') && !payer && p.members.includes(b.target) && p.paid[b.target] === 'sent')
           if (a === 'reject') {
             delete p.paid[b.target]

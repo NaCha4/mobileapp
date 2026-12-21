@@ -6,7 +6,7 @@ function sideBody(body, sides) {
   return [body?.trim(), sideHeader, ...sides.map(({item,mode}) => item + ' · ' + mode)].filter(Boolean).join('\n')
 }
 function foodParts(p) {
-  const body = p.body || ''
+  const body = p.kind==='food' && !p.npc ? Bill.plan(p).body : p.body || ''
   if (p.kind !== 'food') return {body, sides:[]}
   if (p.npc) return {body, sides:p.sides || []}
   const lines = body.split('\n')
@@ -169,7 +169,7 @@ function Sheet({ type: t }) {
       return say('금액이 일치하지 않아요. 다시 확인해 주세요.')
     const ok = await run(
       t.action,
-      { ...data, target: t.target, rid: t.rid, image },
+      { ...data, splitSeq:t.splitSeq, target: t.target, rid: t.rid, image },
       t.action === 'report' ? '신고를 접수했어요.' : '처리했어요.',
     )
     if (ok && t.action === 'delete') go('rent')
@@ -387,4 +387,16 @@ function Avatar({ user }) {
 function ChatBadge({ count }) {
   if (!count) return null
   return <span className="chat-count" aria-label={'안 읽은 메시지 ' + count + '개'}>{count > 99 ? '99+' : count}</span>
+}
+
+function foodPrice(p,u,detail=false) {
+  const s=p.split
+  if (p.npc && p.mockBill) return '내 부담 '+money(p.mockBill.mine)
+  if(!s || s.mode==='even' && !s.pending) return (detail?'1인 ':'')+money(p.price)
+  if(s.pending) return '조정 중'
+  if(!s.amounts) return '금액 협의'
+  if(u && p.members.includes(u)) return '내 부담 '+money(Bill.due(p,u))
+  const available=s.amounts.slice(Math.min(p.members.length,p.cap-1))
+  const lo=Math.min(...available), hi=Math.max(...available)
+  return lo===hi ? money(lo) : lo.toLocaleString('ko-KR')+'~'+money(hi)
 }

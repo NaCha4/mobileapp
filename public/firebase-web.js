@@ -1,7 +1,7 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
-import { mergeNpc, npcPayload } from './npc-web.js?v=nicknames1'
-import { transactionModel, roomId, roomKeys, paymentOwner } from './domain.js?v=guest1'
+import { mergeNpc, npcPayload } from './npc-web.js?v=split1'
+import { transactionModel, roomId, roomKeys, paymentOwner } from './domain.js?v=split1'
 const {
   initializeApp,
   getAuth,
@@ -114,7 +114,7 @@ function watch(key, target, { waitForServer = false } = {}) {
       ...(key === 'self' || payment || waitForServer ? [{ includeMetadataChanges: true }] : []),
       (snapshot) => {
         // Do not start member subscriptions from an uncommitted profile.
-        if (key === 'self' && snapshot.metadata.hasPendingWrites) return
+        if ((key === 'self' || key.endsWith('/bill')) && snapshot.metadata.hasPendingWrites) return
         // Never reuse cached payments or pre-transaction account data on first load.
         if ((payment || waitForServer) && (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites)) return
         waitForServer = false
@@ -450,16 +450,19 @@ async function read(body) {
         if (value(ref)) p.reason = value(ref).reason
       }
     }
-    for (const k of value('reads') && value('clears') ? roomKeys(p, u) : []) {
+    // Fetch all immutable votes, including read messages, before showing a payable amount.
+    const bills = member && p.kind==='food' && p.stage!=='open' && !p.deleted &&
+      (p.id===pid || p.id===body?.pid || ['pay','refund'].includes(p.stage))
+    for (const k of bills || (value('reads') && value('clears')) ? roomKeys(p, u) : []) {
       const id = roomId(p.id, k)
       const open = screen === 'chat' && p.id === pid && (key || '') === k
       // Inactive rooms only need the last read message and newer arrivals.
-      const since = Math.max(open ? 0 : me.chatReads[id] || 0, me.chatClears[id] ? me.chatClears[id] + 1 : 0)
-      const ref = 'room/' + id + '/' + since
+      const since = bills ? 0 : Math.max(open ? 0 : me.chatReads[id] || 0, me.chatClears[id] ? me.chatClears[id] + 1 : 0)
+      const ref = 'room/' + id + '/' + since + (bills ? '/bill' : '')
       active.add(ref)
       const messages = room(p.id, k)
-      const loading = watch(ref, since ? query(messages, where('at', '>=', since)) : messages)
-      if (open || (action === 'clearChat' && body.pid === p.id && body.room === k)) await loading
+      const loading = watch(ref, since ? query(messages, where('at', '>=', since)) : messages, {waitForServer:bills})
+      if (bills || open || (action === 'clearChat' && body.pid === p.id && body.room === k)) await loading
       else loading.catch(refresh)
       if (watched.get(ref)?.denied) state.chatUnavailable.push(id)
       const rows = value(ref) || []
@@ -590,7 +593,7 @@ async function apply(state, u, b) {
     const { pid, room: key, mid } = b
     const id = roomId(pid, key)
     toWrite.set(path('people', u, 'chatReads', id), { pid, room: key, mid, at: state.users[u].chatReads[id] })
-  } else if (a !== 'chat') {
+  } else if (!['chat','proposeSplit','approveSplit','declineSplit'].includes(a)) {
     const p = state.posts.find((x) => x.id === (created || b.pid))
     const [listing, data] = split(p)
     const update = { ...listing, action: a, actor: u, target: b.target || '' }

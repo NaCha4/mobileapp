@@ -283,8 +283,8 @@ function SplitFields({ v, change, bill, sources }) {
     {inferred && <small>결제액에서 메뉴 금액을 역산했어요. 할인 전 금액을 직접 입력하면 검산할 수 있어요.</small>}
     <div className="trade-total" aria-live="polite">
       {filled(subtotal) && <small>할인 전 메뉴 {money(subtotal)} + 배달비 {money(v.delivery)} − 적용 할인 {money(v.discount)} = {money(sum)}</small>}
-      <div>한 사람당 <strong>{share == null ? '—' : money(share)}</strong></div>
-      {share != null && <small>{money(sum)} ÷ {v.cap}명{remainder > 0 && ' · 파티장은 나머지 ' + money(remainder) + ' 추가 부담'}</small>}
+      {(!v.splitMode || v.splitMode==='even') && <div>한 사람당 <strong>{share == null ? '—' : money(share)}</strong></div>}
+      {(!v.splitMode || v.splitMode==='even') && share != null && <small>{money(sum)} ÷ {v.cap}명{remainder > 0 && ' · 파티장은 나머지 ' + money(remainder) + ' 추가 부담'}</small>}
       {input('total', '주문 총액 확인 (원)', 'number', {
         required:false, min: 1, max: 20000000, placeholder: '실제 결제 금액 입력',
         onFocus: e => e.target.select(),
@@ -299,4 +299,78 @@ function SplitFields({ v, change, bill, sources }) {
       </> : !valid && filled(v.subtotal) && <small className="trade-warning">할인을 적용한 총액이 1원 이상이어야 해요.</small>}
     </div>
   </div>
+}
+
+const splitModes = [['even','균등 분할'],['fixed','직접 설정'],['ask','협의 후 결정']]
+const seatName = i => i ? '참여자 '+i : '파티장'
+function ShareInputs({labels,values,onChange,total,label='부담금'}) {
+  const k=labels.length
+  const rows=values?.length===k ? values : Bill.even(total,k)
+  const diff=total-Bill.sum(rows.map(Number))
+  function edit(i,value) {
+    const next=rows.slice()
+    next[i]=value===''?'':+value
+    // Keep all manually entered rows except the balancing seat.
+    const j=i===0?k-1:0
+    next[j]=Math.max(0,total-Bill.sum(next.map(Number))+Number(next[j]))
+    onChange(next)
+  }
+  return <div className="share-rows">
+    {labels.map((name,i)=><label key={i}><span>{name}</span>
+      <input type="number" inputMode="numeric" min="0" max={total} step="1" aria-label={name+' '+label}
+        value={rows[i]} onChange={e=>edit(i,e.target.value)} />원</label>)}
+    {(!Bill.valid(rows,k,total)) && <small role="alert" className="trade-warning">
+      {diff ? money(Math.abs(diff))+(diff<0?' 초과':' 부족') : '빈칸은 0원으로 입력해 주세요.'}</small>}
+  </div>
+}
+function shareDraft(v,bill) {
+  const k=+v.cap
+  if(bill.share==null) return {}
+  const chunk=(key,total)=>v[key]?.length===k?v[key]:Bill.even(total,k)
+  const menu=chunk('menuShares',+bill.subtotal)
+  const delivery=+v.delivery && v.feeMode==='manual'?chunk('fees',+v.delivery):Bill.even(+v.delivery,k)
+  const discounts=+v.discount && v.discountMode==='manual'?chunk('discounts',+v.discount):
+    v.discountMode==='ratio'?Bill.distribute(+v.discount,menu.map(Number)):Bill.even(+v.discount,k)
+  const breakdown=v.byMenu
+  const amounts=breakdown?menu.map((a,i)=>+a+delivery[i]-discounts[i]):chunk('shares',bill.sum)
+  const ok=Bill.valid(amounts,k,bill.sum) && (!breakdown || (Bill.valid(menu,k,+bill.subtotal) &&
+    Bill.valid(delivery,k,+v.delivery) && Bill.valid(discounts,k,+v.discount)))
+  return {amounts,ok,menu,delivery,discounts}
+}
+function ShareEditor({v,bill,change}) {
+  const mode=v.splitMode||'even', k=+v.cap
+  const {amounts,ok,menu,delivery,discounts}=shareDraft(v,bill)
+  const labels=amounts?.map((_,i)=>seatName(i))
+  function group(title,key,rows,total,modeKey) {
+    return <div className="share-part"><div className="flex"><b>{title} · {money(total)}</b>
+      {modeKey && <select className="end" aria-label={title+' 배분'} value={v[modeKey]||'even'}
+        onChange={e=>change({[modeKey]:e.target.value})}>
+        <option value="even">균등 분할</option>
+        {key==='discounts' && <option value="ratio">메뉴 금액 비례</option>}
+        <option value="manual">직접 지정</option>
+      </select>}</div>
+      {(!modeKey || v[modeKey]==='manual') && <ShareInputs labels={labels} values={rows}
+        total={total} label={title} onChange={x=>change({[key]:x})}/>}</div>
+  }
+  return <section className="trade-section share-editor">
+    <h3>정산 방식</h3>
+    <div className="share-tabs">{splitModes.map(([key,text])=><button type="button" key={key}
+      aria-pressed={mode===key} onClick={()=>change({splitMode:key})}>{text}</button>)}</div>
+    <small>{mode==='ask'?'전원이 모이면 채팅에서 금액을 정해요. 모두 동의한 뒤 송금할 수 있어요.':
+      mode==='even'?'주문 총액을 똑같이 나누고 남는 금액은 파티장이 부담해요.':
+      '참여 순서대로 자리를 배정해요. 금액을 바꾸면 파티장 또는 마지막 자리 금액을 자동으로 맞춰요.'}</small>
+    {mode==='fixed' && (!amounts ? <small>주문 금액과 인원을 먼저 확인해 주세요.</small> : <>
+      <div className="share-tabs">{['최종 부담금','메뉴별 계산'].map((label,i)=><button type="button" key={i}
+        aria-pressed={!!v.byMenu===!!i} onClick={()=>change({byMenu:!!i,...(!i&&ok?{shares:amounts}:{})})}>{label}</button>)}</div>
+      {v.byMenu ? <>
+        {group('메뉴 금액','menuShares',menu,+bill.subtotal)}
+        {+v.delivery>0 && group('배달비','fees',delivery,+v.delivery,'feeMode')}
+        {+v.discount>0 && group('할인','discounts',discounts,+v.discount,'discountMode')}
+        {amounts.map((a,i)=><div className="flex" key={i}><b>{labels[i]}</b>
+          <small className="end">{money(menu[i])} + {money(delivery[i])} − {money(discounts[i])}</small>
+          <strong>{money(a)}</strong></div>)}
+      </> : <ShareInputs labels={labels} values={amounts} total={bill.sum} onChange={shares=>change({shares})}/>}
+      <strong className={ok?'accent':'trade-warning'} role="status">{ok?'합계 '+money(bill.sum)+' · '+k+'명':'음수 없이 합계를 '+money(bill.sum)+'으로 맞춰 주세요.'}</strong>
+    </>)}
+  </section>
 }

@@ -35,6 +35,7 @@ const loadViews = (() => {
     return pending.get(name)
   }
   async function boot() {
+    window.Bill = await import('./split.js?v=split1')
     const firebase = window.legacyAPI ? null : import('./firebase-web.js' + version)
     const entry = Promise.all([source('core'), source('login'), libraries])
       .then(([core, login]) => render(core + '\n' + login, 'entry'))

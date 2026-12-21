@@ -126,7 +126,7 @@ const remain = (p) =>
         ? Math.floor(left(p) / 60) + '시간 남음'
         : Math.floor(left(p) / 1440) + '일 남음'
 const status = (p) => p.inactive || (p.stage === 'cancel' && p.closedRooms) ? '거래 종료' :
-  p.lend ? stockStatus(p) : p.npcLender && p.stage==='handoff' ? '수령 확인' : (p.lost || p.expired || p.stage === 'closed' || (p.stage === 'open' && left(p) < 1)
+  p.stage==='pay' && p.split && (!p.split.amounts || p.split.pending) ? '정산 협의 중' : p.lend ? stockStatus(p) : p.npcLender && p.stage==='handoff' ? '수령 확인' : (p.lost || p.expired || p.stage === 'closed' || (p.stage === 'open' && left(p) < 1)
   ? '모집 마감' : p.npc && p.stage === 'open' && p.members.length > 1 ? '협의 중' : stages[p.stage])
 function statusTone(p) {
   if (p.lend || p.lost || p.expired) return

@@ -142,8 +142,10 @@ function nextStep(p, u) {
       if (!p.account && (p.price || p.deposit) && !host) return act('입금 계좌 등록')
       return checked ? waiting('상대방 확인 대기') : act('대여 조건 확인')
     case 'pay':
+      if (food && p.split && (!p.split.amounts || p.split.pending)) return act('정산 금액 협의')
+      if (food && payer && Bill.due(p,u)===0 && !p.paid[u]) return act('0원 부담 확인')
       if (payer) return p.paid[u] ? waiting(p.paid[u] === 'ok' ? '나머지 입금 대기' : '입금 확인 대기')
-        : act(money(food ? p.price : p.price + p.deposit) + ' 송금 안내')
+        : act(money(food ? Bill.due(p,u) : p.price + p.deposit) + ' 송금 안내')
       return Object.values(p.paid).includes('sent') ? act('입금 내역 확인') : waiting('송금 대기')
     case 'order': return host ? act('주문 내역 인증') : waiting('주문 인증 대기')
     case 'delivery': return host ? act('수령 안내 보내기') : waiting('수령 안내 대기')

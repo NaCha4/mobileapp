@@ -79,7 +79,7 @@ function Detail() {
         </div>
         <h2 className="big">{p.title}</h2>
         <div className="price">
-          {priceLabel(p)} {money(deal.price)}
+          {food ? foodPrice(p,u,true) : priceLabel(p)+' '+money(deal.price)}
           {p.price !== deal.price && <small><s>기존 {money(p.price)}</s></small>}
           {food && (
             <span className="count">
@@ -90,6 +90,7 @@ function Detail() {
         </div>
       </div>
       {inside && !ended(p) && <Progress />}
+      {food && !p.npc && (p.stage!=='pay' || !inside) && <SplitSummary p={p}/>}
       {!food && host && open && <MatchPanel item={p}/>}
       {p.stockId && <button className="line accent" onClick={()=>go('detail/'+p.stockId)}>
         등록된 물건 보기<I n="ChevronRight" s={18}/>
@@ -238,7 +239,8 @@ function Detail() {
               guard(() => p.npc ? chat(food ? '' : u) :
                 show({
                   title: food ? '반띵에 참여할까요?' : '대여를 제안할까요?',
-                  text: p.title + ' · ' + money(p.price),
+                  text: p.title + ' · ' + (food && p.split ? (!p.split.amounts?'참여 후 전원 협의':
+                    '내 부담금 '+money(p.split.amounts[p.members.length])+'에 동의합니다.') : money(p.price)),
                   submit: join,
                 }),
               )
@@ -263,7 +265,7 @@ function NpcProgress({ sending = false }) {
   const stock = pending && p.npcLender && posts.find(x=>x.id===p.listingId)
   const conflict = stock && !slotFree(stock,deal.at,deal.end)
   const step = npcStep(p)
-  const summary = food ? '1인 ' + money(deal.price) : '대여료 ' + money(deal.price) + ' · 보증금 ' + money(deal.deposit)
+  const summary = food ? (p.mockBill ? '내 부담 '+money(p.mockBill.mine)+' · 파티장 '+money(p.mockBill.host) : '1인 ' + money(deal.price)) : '대여료 ' + money(deal.price) + ' · 보증금 ' + money(deal.deposit)
   const when = date(deal.at) + (food ? ' 마감' : ' ~ ' + date(deal.end))
   const confirm = () => show({ action:step.action, title:pending ? '이 조건으로 거래할까요?' : step.text,
     text: deal.items + ' · ' + summary + ' · ' + when + ' · ' + deal.place +
@@ -310,7 +312,7 @@ function Progress() {
     food = p.kind === 'food',
     host = p.host === u,
     payer = food ? !host : host,
-    amount = food ? p.price : p.price + p.deposit,
+    amount = food ? Bill.due(p,u) : p.price + p.deposit,
     checked = p.checks.includes(u)
   if (p.npc) return <NpcProgress />
   const action = (a, title, params = {}) => (
@@ -371,30 +373,31 @@ function Progress() {
               : '물건 소유자가 입금 계좌를 추가해 주세요.'}
         </>
       )}
-      {p.stage === 'pay' && (
+      {food && p.stage==='pay' && <SplitSummary p={p} controls/>}
+      {p.stage === 'pay' && amount!=null && (
         <>
           {p.at < Date.now() && (
             <b className="red">예정 시간이 지났어요. 상대방과 진행 여부를 확인하세요.</b>
           )}
           <div className="flex">
-            <b>{p.account}</b>
-            <button type="button" className="end accent copy-account" onClick={() => copyBank(p.account, say)}>계좌 복사</button>
+            {(!payer || amount>0) && <b>{p.account}</b>}
+            {(!payer || amount>0) && <button type="button" className="end accent copy-account" onClick={() => copyBank(p.account, say)}>계좌 복사</button>}
           </div>
-          <p>{money(amount)} · {payer ? '앱 밖에서 직접 송금해 주세요. 송금 표시만으로 돈이 이체되지 않아요.' : '입금 내역을 실제 계좌에서 확인한 뒤 처리해 주세요.'}</p>
+          <p>{food && !payer ? '참여자별 금액을 확인해 주세요.' : food && amount===0 ? '보낼 금액이 없어요. 아래에서 0원 부담을 확인해 주세요.' : money(amount)+' · '+(payer ? '앱 밖에서 직접 송금해 주세요. 송금 표시만으로 돈이 이체되지 않아요.' : '입금 내역을 실제 계좌에서 확인한 뒤 처리해 주세요.')}</p>
           {payer
             ? p.paid[u]
               ? p.paid[u] === 'ok'
                 ? '입금 확인 완료'
                 : '상대방의 입금 확인 대기 중'
-              : action('sent', '송금 완료 표시', { amount })
+              : action('sent', food && !amount ? '0원 부담 확인' : '송금 완료 표시', { amount, splitSeq:p.split?.seq })
             : (food ? p.members.slice(1) : [p.host]).map((k) => (
                 <div key={k}>
-                  <b>{users[k].name}</b> ·{' '}
+                  <b>{users[k].name}</b> · {food && money(Bill.due(p,k))+' · '}
                   {p.paid[k] === 'sent' ? (
                     <div className="flex">
-                      {action('received', '입금 확인', {
+                      {action('received', food && Bill.due(p,k)===0?'0원 확인':'입금 확인', {
                         target: k,
-                        text: money(amount) + ' 입금을 실제 계좌에서 확인했나요?',
+                        text: food && !Bill.due(p,k) ? '송금 없이 진행할까요?' : money(food ? Bill.due(p,k) : amount) + ' 입금을 실제 계좌에서 확인했나요?',
                       })}
                       {action('reject', '미입금', { target: k })}
                     </div>
@@ -441,7 +444,7 @@ function Progress() {
           ? '환불 처리 중'
           : action('refund', payer ? '환불 수령 확인' : '환불 송금 확인', {
               amount,
-              text: '실제 계좌에서 1인당 환불액을 확인하세요.',
+              text: food && host ? Object.keys(p.paid).map(id=>users[id].name+' '+money(Bill.due(p,id))).join(' · ')+' / 합계 입력' : '실제 환불액을 확인하세요.',
             }))}
     </div>
   )
@@ -504,4 +507,78 @@ function Terms() {
       </> : <Btn type="submit" disabled={pending || unavailable}>{p.npc ? '조건 보내기' : '제안하고 내 동의 확정'}</Btn>}
     </form>
   )
+}
+
+function SplitDialog({p,close}) {
+  const {u,users,run}=useApp()
+  const dialog=ref()
+  const s=p.split
+  const total=Bill.total(p)
+  const [values,set]=use(()=>p.mockBill ? [p.mockBill.host,p.mockBill.mine,...Array(p.cap-2).fill(p.price)] : s?.pending?.amounts || s?.amounts || Bill.even(total,p.cap))
+  const [reason,write]=use('')
+  const [busy,wait]=use(false)
+  const labels=values.map((_,i)=>p.npc ? (i===1?'나':i===0?p.npcName:'동행 '+(i-1)) :
+    (users[p.members[i]]?.name||seatName(i))+(p.members[i]===u?' (나)':''))
+  effect(()=>{dialog.current.showModal()},[])
+  async function send(e) {
+    e.preventDefault()
+    if (busy || !Bill.valid(values,p.cap,total)) return
+    wait(true)
+    try {
+      const result=p.npc ? await run('chat',{room:'',text:Bill.npcRequest(values[1],reason)}) :
+        await run('proposeSplit',{amounts:values,reason,seq:s.seq,epoch:s.epoch})
+      if (result) close()
+    } finally {wait(false)}
+  }
+  return <dialog className="share-dialog" ref={dialog} onCancel={close} aria-label="정산 금액 조정">
+    <form className="share-box" onSubmit={send}>
+      <div className="flex"><h3>정산 금액 조정</h3><button className="end" type="button" onClick={close}>닫기</button></div>
+      <b>총 {money(total)} · {p.cap}명</b>
+      {p.npc ? <>
+        <small>모의 정산이에요. 내 부담금을 바꾸면 파티장이 차액을 맡아요. 다른 동행의 금액은 유지돼요.</small>
+        <ShareInputs labels={labels.slice(0,2)} total={p.price*2} values={values.slice(0,2)}
+          onChange={pair=>set([...pair,...values.slice(2)])}/>
+        {labels.slice(2).map((label,i)=><small key={i}>{label} · {money(values[i+2])}</small>)}
+      </> : <>
+        <small>파티장 또는 마지막 자리의 금액이 자동으로 조정돼요. 전원이 동의하면 적용돼요.</small>
+        <ShareInputs labels={labels} total={total} values={values} onChange={set}/>
+      </>}
+      <input aria-label="조정 사유" placeholder="조정 사유 (선택)" maxLength={80} value={reason} onChange={e=>write(e.target.value)}/>
+      <button type="submit" disabled={busy||!Bill.valid(values,p.cap,total)}>{busy?'제안 중…':'정산 제안 보내기'}</button>
+    </form>
+  </dialog>
+}
+function SplitSummary({p,controls=false,compact=false}) {
+  const {users,u,run}=useApp()
+  const [editing,edit]=use(false)
+  const s=p.split
+  if(!s && !p.npc) return null
+  const proposal=s?.pending
+  const adjustable=controls && !s?.locked && (p.npc ? p.stage==='open' : s.epoch && p.stage==='pay')
+  const vote=action=>run(action,{seq:s.seq,epoch:s.epoch})
+  if(compact && !adjustable) return null
+  return <section className="share-box">
+    <div className="flex">
+      <b>{p.npc?'모의 정산':proposal?'정산 변경 제안':s.amounts?s.mode==='even'?'균등 분할':'개별 부담금':'협의 후 결정'}</b>
+      {Boolean(adjustable) && <button type="button" className="end" onClick={()=>edit(true)}>
+        {proposal?'다시 제안':'정산 금액 조정'}</button>}
+    </div>
+    {p.npc && p.mockBill && <><strong>{p.mockBill.counter?'다시 제안한 금액':'제안 금액'} · 내 부담 {money(p.mockBill.mine)} / 파티장 {money(p.mockBill.host)}</strong>
+      <small>모의 정산은 거래를 수락할 때 확정돼요. 실제 송금은 없어요.</small>
+      {!p.suggestion && <button onClick={()=>run('chat',{room:'',text:'이 조건으로 거래하고 싶어요.'})}>이 조건으로 거래 요청</button>}</>}
+    {(!compact || proposal) && !p.npc && (proposal?.amounts || s.amounts)?.map((amount,i)=>
+      <div key={i} className="flex"><span>{users[p.members[i]]?.name || seatName(i)}{p.members[i]===u?' (나)':''}</span>
+        <span className="end">{proposal && s.amounts && <del>{money(s.amounts[i])}</del>} <b>{money(amount)}</b></span></div>)}
+    {s?.locked && p.stage==='pay' && s.amounts && <small>송금 절차가 시작되어 금액을 변경할 수 없어요.</small>}
+    {s?.changed && <small>참여자가 바뀌었어요. 새로 금액을 정하고 동의해 주세요.</small>}
+    {s && !s.amounts && !proposal && <small>전원이 모인 뒤 금액을 제안하고 모두 동의해야 송금할 수 있어요.</small>}
+    {proposal && <>
+      <small>{users[proposal.by]?.name}님의 제안 · {proposal.yes.length}/{p.cap}명 동의 · {proposal.reason}</small>
+      {adjustable && <div className="flex">
+        <button onClick={()=>vote('declineSplit')}>{proposal.by===u?'제안 철회':'거절'}</button>
+        {!proposal.yes.includes(u) && <button className="end" onClick={()=>vote('approveSplit')}>이 금액에 동의</button>}
+      </div>}
+    </>}
+    {editing && adjustable && <SplitDialog key={p.id+':'+s?.seq} p={p} close={()=>edit(false)}/>}
+  </section>
 }

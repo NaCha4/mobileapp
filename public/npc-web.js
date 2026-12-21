@@ -1,3 +1,5 @@
+import { npcQuote } from './split.js?v=split1'
+
 // Existing board posts and private trades contain a snapshot of the old name.
 // Resolve by host ID without rewriting a member's history or Firestore data.
 const nicknames = {
@@ -26,14 +28,29 @@ export function mergeNpc(state, uid, slots, deals) {
     if (last && !mine.has(last.id) && (pid === last.id || me.likes.includes(last.id))) state.posts.push(displayPost(last))
   }
   for (const { post:saved, history, seen } of mine.values()) {
-    const post = displayPost(saved)
+    const post = {...displayPost(saved)}
+    // Reconstruct the mock quote from this user's persisted conversation only.
+    // The simulation never writes amounts to the shared listing or payment data.
+    let accepted=false
+    const lines = history.map((m,i)=>{
+      if (m.from===uid && m.text==='거래 수락했어요!') accepted=true
+      if (accepted || m.from!==post.host || history[i-1]?.from!==uid) return m
+      const quote = npcQuote(post,history[i-1].text)
+      if (!quote) return m
+      post.mockBill=quote
+      const won = n => n.toLocaleString('ko-KR')+'원'
+      const text=(quote.counter?'그 금액은 조금 어려워요. ':'')+
+        '제가 '+won(quote.host)+', 그쪽이 '+won(quote.mine)+' 부담하는 건 어때요?'+
+        (post.cap>2?' 나머지 '+(post.cap-2)+'명은 원래 금액 그대로예요.':'')
+      return {...m, text, originalText:m.text, mockQuote:true}
+    })
     const room = post.kind === 'food' ? '' : uid
     state.users[post.host] ??= { name: post.npcName, npc:true, verified:false, blocked:[] }
     const expired = post.stage === 'open' && post.at <= Date.now()
     state.posts.push(expired ? { ...post, stage:'cancel', expired:true } : post)
     me.chatReads[post.id + ':' + room] = seen
-    state.previews.push(...history)
-    if (pid === post.id) state.messages.push(...history)
+    state.previews.push(...lines)
+    if (pid === post.id) state.messages.push(...lines)
   }
 }
 

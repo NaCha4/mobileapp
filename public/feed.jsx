@@ -265,8 +265,8 @@ function Food({ x }) {
           {currentTerms(x).place}
         </div>
         <div className="price">
-          {money(x.price)}
-          <small>/인</small>
+          {foodPrice(x)}
+          {(!x.split || x.split.mode==='even') && <small>/인</small>}
           <span className="count">
             <I n="UsersRound" s={14} />
             {foodCount(x)}/{x.cap}
@@ -299,8 +299,8 @@ function Row({ x, hint }) {
           <h3>{x.title}</h3>
           <div className="price">
             {food || (!deal.price && x.lend) ? '' : <small>{priceLabel(x)}</small>}
-            {x.lend && !deal.price ? '무료' : money(deal.price)}
-            {food && <small>/인</small>}
+            {food ? foodPrice(x) : x.lend && !deal.price ? '무료' : money(deal.price)}
+            {food && (!x.split || x.split.mode==='even') && <small>/인</small>}
             <span className="count" data-tone={hint || food ? statusTone(x) : undefined}>
               {hint ? status(x) : food ? remain(x) : x.category}
             </span>
@@ -349,8 +349,10 @@ function Browse() {
       matchesQuery(q, [p.title, p.place, p.items, p.body, p.category, p.tags, currentTerms(p).place, currentTerms(p).items, p.npcName,
         p.kind === 'food' && p.cap + '인'].filter(Boolean)),
   )
+  const sortPrice = p => p.split ? (p.split.amounts ?
+    Math.min(...p.split.amounts.slice(Math.min(p.members.length,p.cap-1))) : Infinity) : currentTerms(p).price
   list.sort((a, b) =>
-    sort === 'new' ? b.created - a.created : sort === 'time' ? a.at - b.at : currentTerms(a).price - currentTerms(b).price,
+    sort === 'new' ? b.created - a.created : sort === 'time' ? a.at - b.at : sortPrice(a) - sortPrice(b),
   )
   return (
     <>

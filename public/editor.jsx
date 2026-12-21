@@ -231,7 +231,7 @@ function Editor() {
     const initial = edit
       ? {
           title: p.title, category: p.category, items: p.items, body: p.body, thumbnail: customThumbnail(p.photo),
-          ...(food && foodParts(p)),
+          ...(food && {...foodParts(p),splitMode:Bill.plan(p).mode,shares:Bill.plan(p).amounts}),
           place: p.place, at: local(p.at),
           ...(food ? { cap: p.cap, subtotal: p.subtotal, delivery: p.delivery, discount: p.discount }
             : { price: p.price, deposit: p.deposit, end: local(p.end) }),
@@ -340,7 +340,14 @@ function Editor() {
       requestAnimationFrame(() => document.querySelector('.trade-form ' + selector)?.focus())
       say(message)
     }
-    const body = food ? sideBody(v.body, v.sides) : v.body || ''
+    const allocation = food && shareDraft(v,bill)
+    if (food && v.splitMode==='fixed' && !allocation.ok)
+      return invalid('.share-editor input','개인별 금액과 합계를 확인해 주세요.')
+    let body = v.body || ''
+    if (food) {
+      try { body = Bill.encode(sideBody(body,v.sides),v.splitMode,allocation.amounts) }
+      catch(e) { return invalid('textarea',e.message) }
+    }
     if (body.length > 700) return invalid('textarea', '분배 조건을 포함해 700자까지 가능해요. 설명을 ' + (body.length-700) + '자 줄여 주세요.')
     const issue = scheduleIssue(v, food)
     if (issue) return invalid(food ? '.deadline-open' : issue.startsWith('반납') ? '[name=end]' : '[name=at]', issue)
@@ -385,8 +392,9 @@ function Editor() {
                 배달비: money(v.delivery),
                 '적용 할인': money(v.discount),
                 총액: money(bill.total),
-                '1인 부담': money(bill.share),
-                ...(bill.remainder > 0 && { '파티장 부담': money(bill.share + bill.remainder) }),
+                ...(v.splitMode==='ask' ? {정산:'협의 후 결정'} : v.splitMode==='fixed' ?
+                  Object.fromEntries(shareDraft(v,bill).amounts.map((a,i)=>[seatName(i),money(a)])) :
+                  {'1인 부담': money(bill.share), ...(bill.remainder > 0 && { '파티장 부담': money(bill.share + bill.remainder) })}),
                 계좌: v.account,
               } : { 대여료: money(v.price), 보증금: money(v.deposit), '처음 보낼 금액': money(+v.price + +v.deposit) }),
             }}
@@ -437,6 +445,7 @@ function Editor() {
               <SideEditor items={v.items || ''} sides={v.sides} onChange={(sides,items) =>
                 change(items != null && items !== v.items ? {sides,items} : {sides})} />
               <SplitFields v={v} change={change} bill={bill} sources={sources} />
+              <ShareEditor v={v} bill={bill} change={change}/>
               <FoodDeadline value={v.at} source={sourceMark(sources,'at')} onChange={at => change({ at })} />
             </>
           ) : <RentalFields v={v} change={change} sources={sources} />}

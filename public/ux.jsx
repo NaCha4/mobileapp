@@ -140,7 +140,7 @@ function nextStep(p, u) {
     case 'terms': return act('대여 조건 제안')
     case 'agree':
       if (!p.account && (p.price || p.deposit) && !host) return act('입금 계좌 등록')
-      return checked || (!p.account && (p.price || p.deposit)) ? waiting('상대방 확인 대기') : act('대여 조건 확인')
+      return checked ? waiting('상대방 확인 대기') : act('대여 조건 확인')
     case 'pay':
       if (payer) return p.paid[u] ? waiting(p.paid[u] === 'ok' ? '나머지 입금 대기' : '입금 확인 대기')
         : act(money(food ? p.price : p.price + p.deposit) + ' 송금 안내')

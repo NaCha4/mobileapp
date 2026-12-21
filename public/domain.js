@@ -14,6 +14,7 @@ const num = (v, min = 0, max = 10000000) => {
   return v
 }
 const done = (p) => ['done', 'cancel'].includes(p.stage)
+export const paymentOwner = (p) => p.kind === 'food' ? p.host : p.members[1]
 const day = 86400000
 function listingImage(value) {
   const image = value ?? ''
@@ -212,7 +213,7 @@ export function transactionModel(
           return {
             ...pub,
             ...(inactive ? { inactive: true } : {}),
-            account: inside ? account : null,
+            account: inside && (paymentOwner(p) === u || p.stage === 'pay') ? account : null,
             paid: inside && (host || p.kind === 'rent') ? paid : inside ? { [u]: paid[u] } : {},
             offers: host ? offers.filter(k => !exitedBy(p,k)) : offers.filter((x) => x === u),
             checks: inside ? checks : [],
@@ -499,7 +500,9 @@ export function transactionModel(
         }
         case 'agree':
           check(
-            !food && is('agree') && (p.account || !amount) && p.at > Date.now(),
+            // The borrower accepts the lender's proposal without reading the account.
+            // Firestore independently checks that a paid agreement has a valid account.
+            !food && is('agree') && (host || p.account || !amount) && p.at > Date.now(),
             '소유자의 입금 계좌와 일정을 확인해 주세요.',
           )
           check(

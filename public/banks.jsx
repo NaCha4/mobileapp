@@ -111,7 +111,7 @@ function BankPicker({ value, onChange, food }) {
   const entries = me.bankBook?.entries || []
   const [original] = use(value)
   const [manual, setManual] = use(!value)
-  const label = food ? '입금 계좌 · 참여자에게만 공개' : '입금 계좌'
+  const label = '입금 계좌'
   const options = entries.map((x, i) => [bankText(x),
     (i === 0 ? '대표 · ' : '') + (x.memo ? x.memo + ' · ' : '') + x.bank + ' ' + x.number])
   for (const old of [original, manual ? '' : value]) {
@@ -138,6 +138,7 @@ function BankPicker({ value, onChange, food }) {
           <small>{value}</small>
         </>
       )}
+      <small>{food ? '파티 참여자' : '빌리는 사람'}는 송금 단계부터 계좌를 확인할 수 있어요.</small>
       {!entries.length && <small>내 프로필에서 자주 쓰는 입금 계좌를 등록할 수 있어요.</small>}
     </div>
   )

@@ -209,7 +209,9 @@ service cloud.firestore {
     let money=payment(pid).paid;
     return only(['stage','checks']) && (uid()==p.host || !isFood(p))
      && p.stage in ['open','pay','order','delivery','terms','agree','handoff'] && (p.checks==[] || p.stage=='agree') && n.checks==[]
-     && text(settled(pid).reason,200) && n.stage==(money.size()==0?'cancel':'refund');
+     && n.stage==(money.size()==0?'cancel':'refund')
+     && (text(settled(pid).get('reason',''),200) ||
+       (n.stage=='cancel' && text(getAfter(/databases/$(database)/documents/posts/$(pid)/private/cancellation).data.reason,200)));
    }
    function refund(p,n){
     let money=payment(pid).paid;
@@ -364,7 +366,25 @@ service cloud.firestore {
      && (!('stockId' in resource.data) || held(resource.data)==held(request.resource.data)
        || syncSlots(resource.data,request.resource.data));
 
+   // A cancellation without a transfer must not require reading the account.
+   match /private/cancellation {
+    function cancelling(p,n){
+     return uid() in p.members && n.actor==uid() && n.revision==p.revision+1
+       && n.action=='cancel' && n.stage=='cancel';
+    }
+    allow get: if member() && uid() in post(pid).members && post(pid).stage=='cancel';
+    allow create: if member() && cancelling(post(pid),next(pid))
+      && request.resource.data.keys().hasOnly(['reason']) && text(request.resource.data.reason,200);
+   }
    match /private/data {
+    function canReadPayment(p){
+     return uid() in p.members && (
+       (isFood(p) ? uid()==p.host : p.members.size()==2 && uid()==p.members[1])
+       || p.stage=='pay'
+       // Only a recorded payment proves that a later stage actually passed through pay.
+       || (p.stage in ['order','delivery','pickup','handoff','using','return','deposit','returned','done','refund','cancel']
+           && resource.data.paid.size()>0));
+    }
     function updateSecret(p,n){
      return n.actor==uid() && n.revision==p.revision+1 && uid() in p.members && (
        (n.action in ['sent','received','reject'] && changed(['paid']))
@@ -373,7 +393,7 @@ service cloud.firestore {
        || (n.action=='pickup' && changed(['notice']))
        || (n.action=='cancel' && changed(['reason'])));
     }
-    allow get: if member() && uid() in post(pid).members;
+    allow get: if member() && canReadPayment(post(pid));
     allow create: if member() && next(pid).host==uid() && next(pid).revision==0
       && request.resource.data.keys().hasOnly(['account','paid']) && request.resource.data.paid=={};
     allow update: if member() && updateSecret(post(pid),next(pid));

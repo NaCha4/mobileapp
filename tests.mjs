@@ -132,6 +132,16 @@ test('학교 메일과 코드 검증, 재발송 제한, 비로그인 차단', as
   await user('logout')
   await user('create', data, 401)
 })
+test('반띵 모집 중과 재모집 시 참여자에게 입금 계좌를 반환하지 않는다', async () => {
+  await login()
+  const step = await transaction({ ...data, key:'private-party', cap:3 })
+  assert.equal((await step(b, 'join')).account, null)
+  assert.equal((await step(a)).account, 'demo')
+  assert.equal((await step(c, 'join')).account, 'demo')
+  await step(c, 'leave')
+  assert.equal((await step(b)).account, null)
+  assert.equal((await step(c)).account, null)
+})
 test('마감 동시 참여, 입금 검증, 증빙 접근 제한, 주문과 수령, 후기', async () => {
   await login()
   await a('create', { ...data, total: 1 }, 400)
@@ -229,6 +239,8 @@ test('대여 문의별 비공개 채팅, 조건 재합의, 송금, 전달, 반�
   await step(c, 'chat', { text: '선택되지 않은 문의' }, 400)
   await step(a, 'chat', { room: '3', text: '종료된 문의' }, 400)
   await step(b, 'terms', { account: 'test' })
+  assert.equal((await step(a)).account, null)
+  assert.equal((await step(b)).account, 'test')
   await step(a, 'terms', { price: 1500 })
   await step(a, 'agree', {}, 400)
   assert.equal((await step(b, 'agree')).stage, 'pay')
@@ -244,6 +256,11 @@ test('대여 문의별 비공개 채팅, 조건 재합의, 송금, 전달, 반�
   assert.equal((await step(a, 'returned')).stage, 'done')
   await step(b, 'chat', { text: '종료 후' }, 400)
   assert.equal((await b()).chats.find((x) => x.id === first.id).closed, true)
+  // The restart test verifies this specific room, not the earlier rejected clear.
+  const completed = (await a()).chats.find(x => x.id === first.id)
+  await step(a, 'clearChat', { room: completed.room, at: completed.at })
+  assert.ok(!(await a()).messages.some(m => m.id === first.last.id))
+  assert.ok((await b()).messages.some(m => m.id === first.last.id))
 })
 test('취소 후 양쪽의 환불 확인, 신고 처리 및 권한', async () => {
   await login()

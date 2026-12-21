@@ -355,7 +355,7 @@ function Progress() {
           {terms}
           {checked
             ? '상대방의 동의를 기다리고 있어요.'
-            : p.account || !amount
+            : host || p.account || !amount
               ? action('agree', '대여 조건에 동의', {
                   text:
                     date(p.at) +

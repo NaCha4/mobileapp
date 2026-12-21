@@ -436,6 +436,24 @@ let otpServer, app
       step.pid = pid
       return step
     }
+    // Exercise the server rule independently of the UI and the domain view.
+    async function checkAccount(user, id, expected) {
+      const result = await user.page.evaluate(async id => {
+        const { getFirestore, getDoc, doc } = await import('/vendor/firebase.js')
+        const db = getFirestore()
+        if ('account' in (await getDoc(doc(db, 'posts', id))).data()) throw Error('Public account')
+        try {
+          const snap = await getDoc(doc(db, 'posts', id, 'private', 'data'))
+          if (snap.metadata.fromCache) throw Error('Expected a server result')
+          return snap.data()?.account
+        } catch (e) {
+          if (e.code === 'permission-denied') return null
+          throw e
+        }
+      }, id)
+      assert.equal(result, expected)
+      assert.equal((await user.request()).posts.find(p => p.id === id).account, expected)
+    }
     const tag = '검증' + seed
     let f = await make('food', { title: tag + ' 피자', thumbnail })
     await b.page.locator('.cover img[src^="data:image/jpeg"]').waitFor()
@@ -567,6 +585,9 @@ let otpServer, app
     await bankInput.waitFor({ state: 'attached' })
     assert.equal(await bankInput.inputValue(), '가상은행 000-222-444 (예금주 테스트)')
     await r(b, 'terms', { account: '테스트' })
+    await checkAccount(a, r.pid, null)
+    await checkAccount(b, r.pid, '테스트')
+    await a.page.getByRole('button', { name: '대여 조건에 동의' }).first().waitFor()
     await b.page.getByRole('alert').filter({ hasText: '거래 조건이 바뀌었어요' }).waitFor()
     assert.equal(await bankButton('제안하고 내 동의 확정').count(), 0)
     await bankButton('닫고 거래 확인하기').click()
@@ -579,6 +600,11 @@ let otpServer, app
     await assert.rejects(() => r(a, 'agree'), /이미 확인/)
     await r(b, 'terms', { price: 1000, account: '테스트' })
     await r(a, 'agree')
+    await checkAccount(a, r.pid, '테스트')
+    await r(b, 'terms', { account: '수정계좌' })
+    await checkAccount(a, r.pid, null)
+    await r(a, 'agree')
+    await checkAccount(a, r.pid, '수정계좌')
     await r(a, 'sent', { amount: 6000 })
     await r(b, 'received', { target: a.u })
     await r(a, 'confirm')
@@ -597,6 +623,22 @@ let otpServer, app
     )
     const rid = (await a.request()).reports.find((x) => x.pid === r.pid).id
     await a.request({ action: 'resolve', rid, result: '확인' })
+    const early = await make('rent')
+    await early(b, 'join')
+    await early(a, 'choose', { target:b.u })
+    await early(b, 'terms', { account:'비공개' })
+    await early(a, 'cancel', { reason:'일정 변경' })
+    await checkAccount(a, early.pid, null)
+    assert.equal((await a.request()).posts.find(p => p.id === early.pid).reason, '일정 변경')
+    assert.equal((await b.request()).posts.find(p => p.id === early.pid).reason, '일정 변경')
+    const free = await make('rent')
+    await free(b, 'join')
+    await free(a, 'choose', { target:b.u })
+    await free(b, 'terms', { account:'비공개' })
+    await free(a, 'terms', { price:0, deposit:0 })
+    await free(b, 'agree')
+    await checkAccount(a, free.pid, null)
+    await free(a, 'cancel', { reason:'무료 거래 취소' })
     const cancel = await make('food')
     await cancel(a, 'edit', { ...base, kind: 'food', account: '변경한 계좌' })
     await cancel(b, 'join')
@@ -625,10 +667,18 @@ let otpServer, app
       async (id) => (await window.ericaWeb.request()).posts.find((x) => x.id === id).stage === 'pay',
       race.pid,
     )
-    assert.equal((await a.request()).posts.find((x) => x.id === race.pid).members.length, 2)
+    const party = (await a.request()).posts.find((x) => x.id === race.pid)
+    assert.equal(party.members.length, 2)
+    const outside = party.members.includes(b.u) ? c : b
+    await outside.page.goto(origin + '/#detail/' + race.pid)
+    await outside.page.waitForFunction(async id =>
+      (await window.ericaWeb?.request())?.posts.some(p => p.id === id && p.stage === 'pay'), race.pid)
+    await checkAccount(outside, race.pid, null)
     console.log('동시 참여 최종 1명만 승인 OK')
     const team = await make('food', { cap: 3, title: tag + ' 세 명', total: 18000, subtotal: 17000 })
     await team(b, 'join')
+    await checkAccount(a, team.pid, '테스트')
+    await checkAccount(b, team.pid, null)
     await c.page.goto(origin + '/#detail/' + team.pid)
     const sync = async (user, id, stage, revision = 0) =>
       user.page.waitForFunction(
@@ -645,11 +695,19 @@ let otpServer, app
     }
     await third('join')
     await sync(b, team.pid, 'pay')
+    await checkAccount(b, team.pid, '테스트')
+    await third('leave')
+    await sync(b, team.pid, 'open', 3)
+    await checkAccount(b, team.pid, null)
+    await checkAccount(c, team.pid, null)
+    await third('join')
+    await sync(b, team.pid, 'pay', 4)
+    await checkAccount(b, team.pid, '테스트')
     await team(b, 'sent', { amount: 6000 })
     assert.equal((await team(a, 'received', { target: b.u })).stage, 'pay')
-    await sync(c, team.pid, 'pay', 4)
+    await sync(c, team.pid, 'pay', 6)
     await third('sent', { amount: 6000 })
-    await sync(a, team.pid, 'pay', 5)
+    await sync(a, team.pid, 'pay', 7)
     assert.equal((await team(a, 'received', { target: c.u })).stage, 'order')
     console.log('3인 파티 전원 입금 후에만 주문 가능 OK')
     const inquiries = await make('rent', { title: tag + ' 문의' })

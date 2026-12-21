@@ -1,7 +1,7 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
 import { mergeNpc, npcPayload } from './npc-web.js?v=nicknames1'
-import { transactionModel, roomId, roomKeys } from './domain.js?v=review-names1'
+import { transactionModel, roomId, roomKeys, paymentOwner } from './domain.js?v=payment-privacy1'
 const {
   initializeApp,
   getAuth,
@@ -46,6 +46,7 @@ const group = (...parts) => collection(db, ...parts)
 const adminRef = path('settings', 'roles')
 const bankBook = (uid) => path('people', uid, 'private', 'bankAccounts')
 const secret = (pid) => path('posts', pid, 'private', 'data')
+const cancellation = (pid) => path('posts', pid, 'private', 'cancellation')
 const room = (pid, key) => group('posts', pid, 'rooms', key || 'party', 'messages')
 const clean = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined))
 const err = (message, status = 400) => Object.assign(Error(message), { status })
@@ -100,20 +101,31 @@ function stop() {
 function watch(key, target) {
   if (watched.has(key)) return watched.get(key).ready
   const w = {}
+  const payment = key.startsWith('secret/')
   watched.set(key, w)
   w.ready = new Promise((resolve, reject) => {
     w.stop = onSnapshot(
       target,
-      ...(key === 'self' ? [{ includeMetadataChanges: true }] : []),
+      ...(key === 'self' || payment ? [{ includeMetadataChanges: true }] : []),
       (snapshot) => {
         // Do not start member subscriptions from an uncommitted profile.
         if (key === 'self' && snapshot.metadata.hasPendingWrites) return
+        // Wait for server authorization before reusing any cached payment details.
+        if (payment && (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites)) return
         w.data = snapshot.docs ? snapshot.docs.map((d) => ({ ...d.data(), id: d.id })) : snapshot.data()
         if (key.startsWith('posts/page/')) w.cursor = snapshot.docs[pageSize - 1]
         resolve()
         refresh()
       },
       (error) => {
+        if (payment && error.code === 'permission-denied') {
+          // Revocation can arrive before the new membership or stage snapshot.
+          w.data = undefined
+          w.denied = true
+          resolve()
+          refresh()
+          return
+        }
         if (key.startsWith('room/') && error.code === 'permission-denied') {
           // A leave or a revocation can reach this listener before the post snapshot.
           w.data = []
@@ -396,11 +408,27 @@ async function read(body) {
   for (const p of state.posts) {
     p.paid = {}
     const member = p.members.includes(u)
-    if (member && p.id === pid && !p.deleted) {
-      const ref = 'secret/' + pid
-      active.add(ref)
-      await watch(ref, secret(pid))
-      Object.assign(p, structuredClone(value(ref) || {}))
+    if (member && (p.id === pid || p.id === body?.pid) && !p.deleted) {
+      const cancelled = p.stage === 'cancel' && p.action === 'cancel'
+      const paidRental = p.kind === 'rent' && p.price + p.deposit > 0 && p.stage === 'handoff'
+      const needsPayment = paymentOwner(p) === u || paidRental ||
+        ['pay','order','delivery','pickup','refund'].includes(p.stage) ||
+        (p.stage === 'cancel' && p.action === 'refund')
+      if (needsPayment) {
+        const ref = 'secret/' + p.id
+        if (watched.get(ref)?.denied && watched.get(ref).revision !== p.revision) unwatch(ref)
+        active.add(ref)
+        const ready = watch(ref, secret(p.id))
+        watched.get(ref).revision = p.revision
+        await ready
+        Object.assign(p, structuredClone(value(ref) || {}))
+      }
+      if (cancelled) {
+        const ref = 'secret/cancellation/' + p.id
+        active.add(ref)
+        await watch(ref, cancellation(p.id))
+        if (value(ref)) p.reason = value(ref).reason
+      }
     }
     for (const k of value('reads') && value('clears') ? roomKeys(p, u) : []) {
       const id = roomId(p.id, k)
@@ -543,7 +571,9 @@ async function apply(state, u, b) {
     const update = { ...listing, action: a, actor: u, target: b.target || '' }
     if (a === 'review') update.reviewKeys = [...(p.reviewKeys || []), u + ':' + b.target]
     toWrite.set(path('posts', p.id), update)
-    if (created || JSON.stringify(prev) !== JSON.stringify(data)) toWrite.set(secret(p.id), data)
+    if (a === 'cancel' && p.stage === 'cancel') {
+      toWrite.set(cancellation(p.id), { reason: data.reason })
+    } else if (created || JSON.stringify(prev) !== JSON.stringify(data)) toWrite.set(secret(p.id), data)
   }
   for (const item of state.alerts.slice(0, state.alerts.length - n)) {
     if (++added > 400) throw err('한 번에 알릴 수 있는 인원을 초과했어요.')

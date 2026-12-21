@@ -103,7 +103,7 @@ function stop() {
   starting = null
   staff = false
 }
-function watch(key, target) {
+function watch(key, target, { waitForServer = false } = {}) {
   if (watched.has(key)) return watched.get(key).ready
   const w = {}
   const payment = key.startsWith('secret/')
@@ -111,12 +111,13 @@ function watch(key, target) {
   w.ready = new Promise((resolve, reject) => {
     w.stop = onSnapshot(
       target,
-      ...(key === 'self' || payment ? [{ includeMetadataChanges: true }] : []),
+      ...(key === 'self' || payment || waitForServer ? [{ includeMetadataChanges: true }] : []),
       (snapshot) => {
         // Do not start member subscriptions from an uncommitted profile.
         if (key === 'self' && snapshot.metadata.hasPendingWrites) return
-        // Wait for server authorization before reusing any cached payment details.
-        if (payment && (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites)) return
+        // Never reuse cached payments or pre-transaction account data on first load.
+        if ((payment || waitForServer) && (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites)) return
+        waitForServer = false
         w.data = snapshot.docs ? snapshot.docs.map((d) => ({ ...d.data(), id: d.id })) : snapshot.data()
         if (key.startsWith('posts/page/')) w.cursor = snapshot.docs[pageSize - 1]
         resolve()
@@ -247,7 +248,11 @@ async function initialize(user) {
   if (current !== u) return
   unwatch('self')
   unwatch('prefs')
-  await Promise.all([watch('self', profile), watch('prefs', prefs)])
+  // A successful transaction can precede the local snapshot of the new account.
+  await Promise.all([
+    watch('self', profile, { waitForServer: true }),
+    watch('prefs', prefs, { waitForServer: true }),
+  ])
 }
 async function read(body) {
   const action = body?.action

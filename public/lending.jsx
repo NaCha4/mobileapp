@@ -249,13 +249,13 @@ function LendEditor() {
           if (!name) return say('물품을 구분하기 어려워요. 직접 적어 주세요.')
           update({title:v.title || name,items:v.items || data.items || name,body:v.body || data.description || '',
             tags:v.tags || (data.keywords || []).join(', ')})
-        })}>{pending?'사진을 읽고 있어요…':'AI로 사진에서 초안 작성'}</AiButton>
+        })}>{pending?'사진을 읽고 있어요…':'사진으로 초안 작성'}</AiButton>
         <small>누르면 선택한 사진이 OpenAI에 전달돼요. 얼굴과 개인정보는 제외해 주세요.</small>
         {error && <small role="alert">{error}</small>}
       </div>}
       <div className="trade-section">
         {input('title','물품명','text',{placeholder:'예시 · 공학용 계산기 FX-991',maxLength:45})}
-        {v.tags && input('tags','AI 추천 검색어','text',{maxLength:110,required:false})}
+        {v.tags && input('tags','추천 검색어','text',{maxLength:110,required:false})}
         <Dropdown label="카테고리" options={cats.rent.map(c=>[c,c])} value={category} onChange={category=>update({category})}/>
         <h3>물품 상태</h3>
         <div className="stock-options">{['새것','양호','사용감 있음'].map(c=>

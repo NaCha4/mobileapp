@@ -44,7 +44,7 @@ try {
   await page.getByPlaceholder('숫자 6자리').fill(hint.slice(-6))
   await page.getByRole('button',{name:'인증하기'}).click()
   await page.getByRole('button',{name:'시작하기'}).click()
-  await page.getByText(/AI 기능은 예시 응답/).waitFor()
+  await page.getByText('로컬 테스트 · 예시 응답을 사용해요.',{exact:true}).waitFor()
   const draft = await page.evaluate(()=>window.ericaWeb.askAi({task:'draft',kind:'rent',text:'계산기 대여'}))
   assert.equal(draft.items,'계산기')
   await page.waitForFunction(async()=> (await window.ericaWeb.request()).posts.some(p=>p.npc))

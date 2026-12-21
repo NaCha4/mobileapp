@@ -758,7 +758,7 @@ function App() {
       </header>
       {window.ericaWeb?.development && <div className="warning" role="status">
         로컬 테스트 · {document.querySelector('meta[name="local-ai"]')?.content === 'live'
-          ? 'AI 요청은 OpenAI에 전송돼요.' : 'AI 기능은 예시 응답을 사용해요.'}
+          ? '요청 내용은 OpenAI에 전송돼요.' : '예시 응답을 사용해요.'}
       </div>}
       {d.postsDenied && (
         <div className="warning" role="alert">

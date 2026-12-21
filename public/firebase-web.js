@@ -1,7 +1,7 @@
 import config from './firebase-config.js'
 import otpUrl from './otp-config.js'
 import { mergeNpc, npcPayload } from './npc-web.js?v=nicknames1'
-import { transactionModel, roomId, roomKeys, paymentOwner } from './domain.js?v=payment-privacy1'
+import { transactionModel, roomId, roomKeys, paymentOwner } from './domain.js?v=withdraw1'
 const {
   initializeApp,
   getAuth,
@@ -15,6 +15,7 @@ const {
   connectFirestoreEmulator,
   doc,
   collection,
+  getDoc,
   getDocs,
   query,
   where,
@@ -45,6 +46,7 @@ const path = (...parts) => doc(db, ...parts)
 const group = (...parts) => collection(db, ...parts)
 const adminRef = path('settings', 'roles')
 const bankBook = (uid) => path('people', uid, 'private', 'bankAccounts')
+const withdrawal = (uid) => path('people', uid, 'private', 'withdrawal')
 const secret = (pid) => path('posts', pid, 'private', 'data')
 const cancellation = (pid) => path('posts', pid, 'private', 'cancellation')
 const room = (pid, key) => group('posts', pid, 'rooms', key || 'party', 'messages')
@@ -220,7 +222,7 @@ async function initialize(user) {
   await Promise.all([watch('roles', adminRef), watch('self', profile), watch('prefs', prefs)])
   if (current !== u) return false
   staff = value('roles')?.adminEmail === email
-  if (value('self')?.verified) return false
+  if (value('self')?.verified || value('self')?.deleted) return false
   // Existing waiting accounts keep their name, photo and private settings.
   const registered = await runTransaction(db, async (t) => {
     const p = await t.get(profile)
@@ -228,7 +230,7 @@ async function initialize(user) {
       t.set(profile, { name: '한양인' + u.slice(0, 4), verified: true })
       t.set(prefs, { email, likes: [], blocked: [], seen: 0 })
       return true
-    } else if (!p.data().verified) t.update(profile, { verified: true })
+    } else if (!p.data().verified && !p.data().deleted) t.update(profile, { verified: true })
     return false
   })
   if (current !== u) return false
@@ -256,6 +258,7 @@ async function read(body) {
   }
   if (current !== u) return null
   const me = { ...value('self'), ...value('prefs') }
+  if (me.deleted) return { deletionPending:true }
   const viewRoute = location.hash.slice(1) || 'home'
   const [screen, pid, key] = viewRoute.split('/')
   const state = { registered, viewRoute, users: { [u]: me }, posts: [], messages: [], reports: [], alerts: [] }
@@ -374,6 +377,7 @@ async function read(body) {
     focused = listings.get(detail || body?.pid)
   }
   const people = [profile, body?.target]
+  if (screen === 'alerts') people.push(...(value('alerts') || []).map(a=>a.from))
   const participants = focused ? [...focused.members, ...(focused.host === u ? focused.offers : [])] : []
   if (screen === 'blocked') people.push(...me.blocked)
   people.push(...participants)
@@ -383,20 +387,22 @@ async function read(body) {
     if (screen === 'reviews') people.push(...p.reviews.filter(r=>r.to===profile).map(r=>r.from))
     if (screen === 'detail' && p.stockId === pid) people.push(p.host)
   }
-  await byIds('profiles',people.filter(id=>id !== u))
-  if (current !== u) return null
-  for (const k of watched.keys())
-    if (/^(posts|profiles)\//.test(k) && !scope.has(k)) unwatch(k)
-  state.postsDenied = [...scope].some(k => k.startsWith('posts/') && watched.get(k)?.denied)
-  for (const k of scope) if (k.startsWith('profiles/')) {
-    for (const p of value(k) || [])
-      state.users[p.id] = { name:p.name, avatar:p.avatar || '', verified:p.verified, blocked:[] }
+  const loadProfiles = async ids => {
+    await byIds('profiles',ids.filter(id=>id !== u))
+    for (const k of scope) if (k.startsWith('profiles/')) {
+      for (const p of value(k) || [])
+        state.users[p.id] = { name:p.name, avatar:p.avatar || '', verified:p.verified, deleted:p.deleted, blocked:[] }
+    }
   }
+  await loadProfiles(people)
+  if (current !== u) return null
+  state.postsDenied = [...scope].some(k => k.startsWith('posts/') && watched.get(k)?.denied)
   // An initial cached "in" snapshot can contain only the previous participants.
   // Render their newly joined peers while the server snapshot catches up.
   for (const id of participants) state.users[id] ??= { name:'한양인', verified:false, blocked:[] }
   state.posts = structuredClone([...listings.values()]).sort((a, b) => b.created - a.created)
-  state.alerts = [...(value('alerts') || [])].sort((a, b) => b.at - a.at)
+  state.alerts = structuredClone(value('alerts') || []).sort((a, b) => b.at - a.at)
+  for (const a of state.alerts) if (state.users[a.from]?.deleted) a.text = '삭제된 사용자의 이전 알림이에요.'
   state.reports = structuredClone(value(reportKey) || []).sort(
     (a, b) => b.at - a.at,
   )
@@ -468,6 +474,11 @@ async function read(body) {
       }
     }
   }
+  // A former party member can still be the author of older messages.
+  if (screen === 'chat' || screen === 'chats')
+    await loadProfiles(state.previews.map(m=>m.from).filter(id=>!state.users[id]))
+  for (const k of watched.keys())
+    if (/^(posts|profiles)\//.test(k) && !scope.has(k)) unwatch(k)
   for (const [k, w] of watched)
     if (/^(room|secret)\//.test(k) && !active.has(k)) {
       w.stop()
@@ -582,8 +593,132 @@ async function apply(state, u, b) {
   await toWrite.commit()
   return created
 }
+const deletionNotice = '송금·환불, 수령·반납 또는 확정된 예약이 남아 있어요. 내 활동에서 먼저 완료하거나 취소해 주세요.'
+async function freshSession(user) {
+  const { claims } = await user.getIdTokenResult()
+  return Number(claims.auth_time) * 1000 > Date.now() - 240000
+}
+
+// Never use the paginated feed or cached data to determine what to remove.
+async function withdraw(user) {
+  const uid = user.uid
+  async function list(target) {
+    const snap = await getDocs(target)
+    if (snap.metadata.fromCache) throw err('인터넷 연결을 확인한 다음 다시 시도해 주세요.')
+    return snap.docs
+  }
+  const [members,offers,trades,clears,reads,alerts] = await Promise.all([
+    ...['members','offers'].map(field => list(query(group('posts'),where(field,'array-contains',uid)))),
+    list(query(group('npcTrades'),where('owner','==',uid))),
+    list(group('people',uid,'chatClears')), list(group('people',uid,'chatReads')),
+    list(query(group('alerts'),where('to','==',uid))),
+  ])
+  const batch = writeBatch(db), ids = []
+  for (const row of new Map([...members,...offers].map(d=>[d.id,d])).values()) {
+    const p = row.data(), id = row.id, host = p.host === uid
+    const finished = ['done','cancel'].includes(p.stage)
+    if (p.members.includes(uid) && !finished) {
+      if (p.slots?.length || !['open','terms','agree','pay'].includes(p.stage) ||
+          (p.stockId && p.stage === 'pay')) throw err(deletionNotice)
+      if (p.stage === 'pay') {
+        const payment = await getDoc(secret(id))
+        if (!payment.exists() || payment.metadata.fromCache || Object.keys(payment.get('paid')).length)
+          throw err(deletionNotice)
+      }
+    }
+    const change = { revision:p.revision+1, action:'withdraw', actor:uid }
+    if (host) {
+      // Omit the body, photos, location and all listing/search fields.
+      batch.set(row.ref, { ...change, id, host:uid, kind:p.kind, created:p.created,
+        members:p.members, offers:p.offers, reviews:p.reviews, checks:[], closedRooms:p.closedRooms || {},
+        title:'삭제된 글', deleted:true, archived:!p.deleted, stage:'cancel' })
+    } else if (!p.deleted && !finished) {
+      if (p.kind === 'food') {
+        batch.update(row.ref,{...change, members:p.members.filter(id=>id!==uid), stage:'open'})
+      } else if (p.stage === 'open' || p.members.includes(uid)) {
+        batch.update(row.ref,{...change, closedRooms:{...p.closedRooms,[uid]:uid},
+          stage:p.stage === 'open' ? 'open' : 'cancel'})
+      }
+    }
+    if (paymentOwner(p) === uid) ids.push(id)
+  }
+  for (const row of trades) {
+    const trade = row.data()
+    if (trade.reservation && !['done','cancel'].includes(trade.post.stage)) throw err(deletionNotice)
+    batch.set(row.ref,{owner:uid,pid:trade.pid,history:[],post:{stage:'cancel',talked:false}})
+  }
+  for (const row of [...clears,...reads,...alerts]) batch.delete(row.ref)
+  batch.delete(bankBook(uid))
+  batch.delete(path('people',uid))
+  batch.set(withdrawal(uid),{ids})
+  batch.set(path('profiles',uid),{name:'삭제된 사용자',verified:false,deleted:true})
+  if (auth.currentUser !== user || !await freshSession(user)) throw err('다시 로그인한 뒤 삭제해 주세요.')
+  await batch.commit()
+}
+
+// Payment copies need a separate rule lookup for each post. Keep batches
+// below the document access limit and make interrupted cleanup replayable.
+async function finishWithdrawal(uid) {
+  const ref = withdrawal(uid)
+  const record = await getDoc(ref)
+  if (record.metadata.fromCache) throw err('인터넷 연결을 확인해 주세요.')
+  if (!record.exists()) return
+  const ids = record.get('ids')
+  for (let i=0;i<ids.length;i+=8) {
+    const batch = writeBatch(db)
+    for (const id of ids.slice(i,i+8)) batch.delete(secret(id))
+    await batch.commit()
+  }
+  const done = writeBatch(db)
+  done.delete(ref)
+  await done.commit()
+}
+
+async function deleteAccount(body) {
+  const user = auth.currentUser
+  if (!user || user.uid !== body.uid || body.confirm !== '삭제') throw err('삭제할 계정을 다시 확인해 주세요.')
+  if (!await freshSession(user)) throw err('안전을 위해 로그아웃 후 다시 로그인해 주세요.')
+  const profile = await getDoc(path('profiles',user.uid))
+  if (profile.metadata.fromCache || !profile.exists()) throw err('계정 정보를 확인할 수 없어요.')
+  if (!profile.get('deleted')) {
+    const lock = writeBatch(db)
+    lock.set(withdrawal(user.uid),{until:Date.now()+120000})
+    await lock.commit()
+    try {
+      await withdraw(user)
+    } catch (e) {
+      // A lost acknowledgement may mean the commit succeeded. Never erase
+      // the cleanup queue when releasing a preflight lock.
+      const latest = await getDoc(path('profiles',user.uid))
+      if (!latest.get('deleted')) {
+        const unlock = writeBatch(db)
+        unlock.delete(withdrawal(user.uid))
+        await unlock.commit().catch(()=>{})
+        throw e
+      }
+    }
+  }
+  stop()
+  try {
+    localStorage.removeItem(mailKey)
+    localStorage.removeItem('erica.badge.' + user.uid)
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith('draft-' + user.uid + '-')) localStorage.removeItem(key)
+  } catch {}
+  // Auth and Firestore are separate services. Retrying after an interrupted
+  // Auth deletion must never recreate the old profile or repeat the writes.
+  try {
+    await finishWithdrawal(user.uid)
+    await user.delete()
+  } catch {
+    return { ...blank(), deletionPending:true, pendingUid:user.uid }
+  }
+  return blank()
+}
+
 async function perform(body) {
   await ready
+  if (body?.action === 'deleteAccount') return deleteAccount(body)
   if (body?.action === 'logout') {
     await signOut(auth)
     stop()
@@ -608,6 +743,7 @@ async function perform(body) {
   const state = await read(body),
     u = current
   if (!state || !u) return blank()
+  if (state.deletionPending) return { ...blank(), deletionPending:true, pendingUid:u }
   let created
   if (body?.pid?.match(/^npc\d\d-/) && !['like','block','report','clearChat'].includes(body.action)) {
     try {
@@ -637,6 +773,7 @@ async function perform(body) {
   if (!data || current !== u) return blank()
   return { ...model(data).view(u), backend: 'web', viewRoute: data.viewRoute, justRegistered: data.registered,
     postsDenied: data.postsDenied, chatUnavailable: data.chatUnavailable, created,
+    ...(location.hash === '#settings' && { recentLogin:await freshSession(auth.currentUser) }),
     browseIds:data.browseIds, hasMorePosts:data.hasMorePosts }
 }
 let pending = Promise.resolve()

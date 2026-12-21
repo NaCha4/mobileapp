@@ -638,6 +638,16 @@ function App() {
     (!d.demo && !d.me) ||
     ((accountPage || ['new', 'edit', 'alerts', 'chat', 'chats', 'activity', 'likes'].includes(page)) &&
       !d.me)
+  if (d.deletionPending) return <main className="loading">
+    <b>계정 삭제를 마쳐 주세요</b>
+    <p>프로필과 글은 삭제됐어요. 다시 시도하거나 로그아웃 후 본인 인증을 해 주세요.</p>
+    {toast && <p role="alert">{toast}</p>}
+    <Btn onClick={async()=>{
+      const result = await act('deleteAccount',{uid:d.pendingUid,confirm:'삭제'})
+      if (result && !result.deletionPending) say('계정을 삭제했어요.')
+    }}>계정 삭제 마치기</Btn>
+    <Btn kind="sub" onClick={()=>act('logout')}>로그아웃</Btn>
+  </main>
   if (need && window.ericaWeb)
     return (
       <ctx.Provider value={{ ...d, act, say, loginNotice: toast, clearNotice: () => msg('') }}>

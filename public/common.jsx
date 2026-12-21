@@ -119,6 +119,19 @@ function Sheet({ type: t }) {
   async function submit(e) {
     e.preventDefault()
     if (submitting) return
+    if (t.action === 'deleteAccount') {
+      const confirm = new FormData(e.currentTarget).get('confirm')
+      if (confirm !== '삭제') return say('삭제를 정확히 입력해 주세요.')
+      setSubmitting(true)
+      try {
+        const result = await act('deleteAccount',{uid:t.uid,confirm})
+        if (result && !result.deletionPending) {
+          location.replace('#login')
+          say('계정을 삭제했어요.')
+        }
+      } finally { setSubmitting(false) }
+      return
+    }
     if (t.action === 'clearChat') {
       setSubmitting(true)
       try {
@@ -165,7 +178,7 @@ function Sheet({ type: t }) {
     <dialog
       ref={dialog}
       className={t.action === 'deadline' ? 'deadline-sheet' : undefined}
-      aria-label={t.action === 'clearChat' || t.action === 'resetDraft' ? t.title : undefined}
+      aria-label={['clearChat','resetDraft','deleteAccount','verifyDeletion'].includes(t.action) ? t.title : undefined}
       aria-labelledby={t.action === 'deadline' ? 'deadline-heading' : undefined}
       onCancel={e => submitting ? e.preventDefault() : show(null)}
       onClick={(e) => {
@@ -203,6 +216,17 @@ function Sheet({ type: t }) {
         ) : (
           <form className="stack" onSubmit={submit}>
             <h2>{t.title}</h2>
+            {t.action === 'deleteAccount' && <>
+              <p>프로필과 저장한 계좌를 삭제하고 작성한 모집 글과 대여 물건을 모두 내려요. 삭제 후에는 복구할 수 없어요.</p>
+              <ul className="withdraw-note">
+                <li>상대방의 채팅에는 이전 메시지가 남고, 내 이름은 <b>삭제된 사용자</b>로 바뀌어요.</li>
+                <li>미확정 문의는 종료하고 참여 중인 모집에서는 나가요. 이미 보낸 메시지와 거래 후기, 신고 기록은 남아요.</li>
+                <li>정산과 반납, 확정된 예약은 먼저 완료하거나 취소해 주세요.</li>
+              </ul>
+              <label>계속하려면 <b>삭제</b>를 입력해 주세요.
+                <input name="confirm" autoComplete="off" placeholder="삭제" required pattern="삭제" disabled={submitting}/>
+              </label>
+            </>}
             {t.action === 'name' && (
               <>
                 {me.verified && (
@@ -261,7 +285,12 @@ function Sheet({ type: t }) {
               </>
             )}
             {failed && <small role="alert">수락 여부를 확인하지 못했어요. 최신 거래 상태를 확인한 뒤 다시 시도해 주세요.</small>}
-            {t.action === 'resetDraft' ? <div className="flex">
+            {['deleteAccount','verifyDeletion'].includes(t.action) ? <div className="flex">
+              <Btn kind="sub" disabled={submitting} onClick={() => show(null)}>취소</Btn>
+              <Btn type="submit" kind={t.action==='deleteAccount'?'delete-chat':''} disabled={submitting} aria-busy={submitting}>
+                {t.action==='deleteAccount' ? submitting ? '삭제 중…' : '계정 삭제' : '다시 로그인'}
+              </Btn>
+            </div> : t.action === 'resetDraft' ? <div className="flex">
               <Btn kind="sub" disabled={submitting} onClick={() => show(null)}>취소</Btn>
               <Btn type="submit" kind="reset-draft" disabled={submitting}>{t.confirm}</Btn>
             </div> : t.action === 'clearChat' ? <div className="flex">

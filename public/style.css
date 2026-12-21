@@ -1476,6 +1476,22 @@ nav .chat-count {
   color: var(--sub);
 }
 .btn.delete-chat { background: #c32c43; }
+.withdraw-link {
+  align-self: center;
+  color: var(--danger);
+  font-size: 14px;
+  min-height: 44px;
+  padding: 0 18px;
+}
+.withdraw-note {
+  margin: 0;
+  padding: 14px 16px 14px 32px;
+  background: var(--danger-bg);
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.withdraw-note li + li { margin-top: 6px; }
 .chat-heading h1, .chat-row b, .preview, .chat-caption, .chat-deal b {
   display: block;
   overflow: hidden;

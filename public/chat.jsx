@@ -1,6 +1,6 @@
 const openChat = (chat) => go('chat/' + chat.pid + '/' + chat.room)
 const chatPeer = (chat, p, u) => p.host === u ? chat.room : p.host
-const chatTitle = (chat, p, { u, users }) => p.npc ? p.npcName : chat.room
+const chatTitle = (chat, p, { u, users }) => p.archived ? '삭제된 사용자' : p.npc ? p.npcName : chat.room
   ? users[chatPeer(chat, p, u)]?.name || '대여 문의'
   : p.title + ' · ' + p.members.length + '명'
 const chatStatus = (c, p) => c.exitedBy ? '거래 종료' : p.npc && p.stage === 'open' ? '조건 협의 중' : c.room && c.closed && p.members[1] !== c.room
@@ -9,6 +9,7 @@ const chatStatus = (c, p) => c.exitedBy ? '거래 종료' : p.npc && p.stage ===
 function chatText(m, p, users) {
   if (!m) return p.kind === 'food' ? '파티원과 대화를 시작해 보세요.' : '대여 조건을 이야기해 보세요.'
   const name = users[m.from]?.name || '한양인'
+  if (p.archived && m.event === 'join') return name + '님이 참여했어요.'
   switch (m.event) {
     case 'join':
       if (m.room) return name + '님이 대여를 제안했어요.'
@@ -164,7 +165,8 @@ function Inbox() {
         return (
           <SwipeChat key={c.id} chat={c} open={revealed === c.id} reveal={reveal}
             disabled={!c.at || chatUnavailable.includes(c.id)}>
-            {c.room && peer ? <Avatar user={peer} /> : <Picture x={p} />}
+            {p.archived ? <Avatar user={users[p.host] || {name:'삭제된 사용자'}} /> :
+              c.room && peer ? <Avatar user={peer} /> : <Picture x={p} />}
             <span className="grow">
               <span className="flex">
                 <b>{chatTitle(c, p, data)}</b>
@@ -232,6 +234,7 @@ function ChatDeal({ chat, sending }) {
   effect(() => {
     if (p.lost || p.expired) show(null)
   }, [p.lost, p.expired])
+  if (p.archived) return <div className="chat-deal"><b>삭제된 글</b><p>작성자가 계정을 삭제해 이전 대화만 볼 수 있어요.</p></div>
   return (
     <div className="chat-deal">
       <div className="flex">
@@ -314,7 +317,7 @@ function Chat({ chat }) {
           <small>{users[m.from]?.name} · {date(m.at)}</small>
           <p>{m.text}</p>
           {p.npc && m.translation && <details><summary>한국어 번역</summary>{m.translation}</details>}
-          {!p.npc && aiReady() && <AiTranslation message={m} />}
+          {!p.npc && !p.archived && aiReady() && <AiTranslation message={m} />}
         </div>
       ))}
       {outgoing && <><div className="bubble mine"><p>{outgoing}</p></div>

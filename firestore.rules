@@ -7,11 +7,25 @@ service cloud.firestore {
      && request.auth.token.email.matches('^[a-z0-9._+-]+@hanyang[.]ac[.]kr$');
   }
   function staff(){
-   return school() && exists(/databases/$(database)/documents/settings/roles)
+   return member() && exists(/databases/$(database)/documents/settings/roles)
      && get(/databases/$(database)/documents/settings/roles).data.adminEmail==request.auth.token.email;
   }
   function member(){
    return school() && get(/databases/$(database)/documents/profiles/$(uid())).data.verified==true;
+  }
+  function recent(){
+   return school() && request.auth.token.auth_time*1000 >= request.time.toMillis()-300000;
+  }
+  function retiring(){
+   return recent() && member() &&
+     getAfter(/databases/$(database)/documents/profiles/$(uid())).data.get('deleted',false)==true;
+  }
+  function finishing(){
+   return recent() && get(/databases/$(database)/documents/profiles/$(uid())).data.get('deleted',false)==true;
+  }
+  function canStart(id){
+   let lock=/databases/$(database)/documents/people/$(id)/private/withdrawal;
+   return !exists(lock) || get(lock).data.get('until',0)<=request.time.toMillis();
   }
   function allowed(other){
    return !(uid() in get(/databases/$(database)/documents/people/$(other)).data.blocked)
@@ -21,7 +35,7 @@ service cloud.firestore {
   function changed(keys){return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);}
   function post(pid){return get(/databases/$(database)/documents/posts/$(pid)).data;}
   function canChat(p,room){
-   return !p.get('deleted',false) && (p.kind=='food'
+   return (!p.get('deleted',false) || p.get('archived',false)) && (p.kind=='food'
      ? room=='party' && uid() in p.members
      : room in p.offers && (uid()==p.host || uid()==room));
   }
@@ -57,6 +71,11 @@ service cloud.firestore {
       && cleared(p.id,p.kind=='food'?'':uid());
    }
    allow update: if member() && resource.data.owner==uid() && closeOwn(resource.data.post,request.resource.data.post);
+   // The board's private index still references the trade. Keep only its pointer.
+   allow update: if resource.data.owner==uid() && retiring()
+    && request.resource.data=={'owner':uid(),'pid':resource.data.pid,'history':[],
+      'post':{'stage':'cancel','talked':false}}
+    && (!('reservation' in resource.data) || resource.data.post.stage in ['done','cancel']);
   }
   match /settings/roles {
    allow get: if school();
@@ -77,12 +96,19 @@ service cloud.firestore {
    allow update: if school() && uid()==id && valid() && request.resource.data.verified && (
      (resource.data.verified && changed(['name','avatar'])) ||
      (resource.data.verified==false && changed(['verified'])));
+   // Never delete the sentinel. An old ID token must not recreate membership.
+   allow update: if uid()==id && recent() && resource.data.verified
+     && request.resource.data=={'verified':false,'deleted':true,'name':'삭제된 사용자'}
+     && !existsAfter(/databases/$(database)/documents/people/$(id))
+     && !existsAfter(/databases/$(database)/documents/people/$(id)/private/bankAccounts);
   }
   match /people/{id} {
    allow get: if school() && uid()==id;
    allow create, update: if school() && uid()==id && request.resource.data.email==request.auth.token.email
+     && getAfter(/databases/$(database)/documents/profiles/$(id)).data.verified==true
      && request.resource.data.keys().hasOnly(['email','likes','blocked','seen'])
      && request.resource.data.likes is list && request.resource.data.blocked is list && request.resource.data.seen is int;
+   allow delete: if uid()==id && retiring();
    // Private cutoff. Shared message history is immutable.
    match /chatClears/{key} {
     function ownTrade(d) {
@@ -98,6 +124,7 @@ service cloud.firestore {
          : (post(d.pid).kind=='food') == (d.room=='') && canChat(post(d.pid),d.room==''?'party':d.room));
     }
     allow read: if uid()==id && member();
+    allow delete: if uid()==id && retiring();
     allow create: if uid()==id && member() && validClear(request.resource.data);
     allow update: if uid()==id && member() && validClear(request.resource.data)
       && request.resource.data.at >= resource.data.at;
@@ -112,10 +139,25 @@ service cloud.firestore {
        && get(/databases/$(database)/documents/posts/$(d.pid)/rooms/$(r)/messages/$(d.mid)).data.at==d.at;
     }
     allow read: if uid()==id && member();
+    allow delete: if uid()==id && retiring();
     allow create: if uid()==id && member() && validRead(request.resource.data);
     allow update: if uid()==id && member() && validRead(request.resource.data)
       && request.resource.data.at>=resource.data.at;
    }
+  }
+  // The short-lived list contains only post IDs, never payment details.
+  // It does not authorize deletes. Each post independently checks ownership.
+  match /people/{id}/private/withdrawal {
+   // Briefly freeze new listings, joins and bookings while enumerating the user's existing posts.
+   allow create, update: if uid()==id && member() && recent()
+     && request.resource.data.keys().hasOnly(['until']) && request.resource.data.until is int
+     && request.resource.data.until>request.time.toMillis()
+     && request.resource.data.until<=request.time.toMillis()+180000;
+   allow update: if uid()==id && retiring() && resource.data.until>request.time.toMillis()
+     && request.resource.data.keys().hasOnly(['ids'])
+     && request.resource.data.ids is list && request.resource.data.ids.size()<=10000;
+   allow get: if uid()==id && finishing();
+   allow delete: if uid()==id && (finishing() || (member() && 'until' in resource.data));
   }
   // Owner only.
   match /people/{owner}/private/bankAccounts {
@@ -134,6 +176,7 @@ service cloud.firestore {
       && slot(rows,4) && slot(rows,5) && slot(rows,6) && slot(rows,7) && slot(rows,8) && slot(rows,9);
    }
    allow get: if uid()==owner && member();
+   allow delete: if uid()==owner && retiring();
    allow create: if uid()==owner && member() && validBook(request.resource.data)
      && request.resource.data.revision==1;
    allow update: if uid()==owner && member() && validBook(request.resource.data)
@@ -153,6 +196,7 @@ service cloud.firestore {
       && (d.to in p.members || d.to in p.offers);
    }
    allow read: if member() && resource.data.to==uid();
+   allow delete: if resource.data.to==uid() && retiring();
    allow create: if member() && request.resource.data.from==uid()
      && request.resource.data.id==id && request.resource.data.at is int
      && text(request.resource.data.text,500) && (staff() || related(request.resource.data));
@@ -174,7 +218,7 @@ service cloud.firestore {
    }
    function addOne(old,now,item){return now==old.concat([item]) && !(item in old);}
    function join(p,n){
-    return open(p) && !(uid() in p.members) && allowed(p.host) && p.members.size()<p.cap
+    return open(p) && !(uid() in p.members) && allowed(p.host) && canStart(uid()) && p.members.size()<p.cap
       && (isFood(p)
        ? only(['members','stage']) && addOne(p.members,n.members,uid()) && n.stage==(n.members.size()==p.cap?'pay':'open')
        : only(['offers']) && addOne(p.offers,n.offers,uid()));
@@ -279,8 +323,7 @@ service cloud.firestore {
    function newBooking(n){
     let s=post(n.stockId);
     let prefix=n.stockId+'_'+uid()+'_';
-    let unit=s.period=='시간당'?3600000:86400000;
-    let cost=s.price*(s.period=='건당'?1:int((n.end-n.at+unit-1) / unit));
+    let spanMs=n.end-n.at;
     return n.keys().hasOnly(['id','host','members','offers','reviews','checks','actor','action','target',
       'stage','created','revision','kind','cap','booking','stockId','round','photo','title','items','category',
       'place','body','at','end','price','deposit'])
@@ -289,8 +332,11 @@ service cloud.firestore {
       && n.members==[uid(),s.host] && n.offers==[s.host] && uid()!=s.host && allowed(s.host)
       && n.stage=='terms' && n.kind=='rent' && valid(n) && within(s,n) && n.end>=n.at+60000
       && n.title==s.title && n.category==s.category && n.items==s.items && n.place==s.place
-      && n.body=='' && n.photo=='Package' && n.deposit==s.deposit && n.price==cost && cost<=10000000
-      && settled(pid)=={'paid':{}};
+      && n.body=='' && n.photo=='Package' && n.deposit==s.deposit && n.price<=10000000
+      && (s.period=='건당' && n.price==s.price
+        || s.period=='시간당' && n.price==s.price*int((spanMs+3599999) / 3600000)
+        || s.period=='하루' && n.price==s.price*int((spanMs+86399999) / 86400000))
+      && settled(pid)=={'paid':{}} && canStart(s.host);
    }
    function held(d){return d.stage in ['pay','handoff','using','return'];}
    // Both halves of the write must refer to each other. A sorted interval list
@@ -357,10 +403,31 @@ service cloud.firestore {
    function supply(n){
     return n.id==pid && n.host==uid() && n.actor==uid() && n.revision==0 && n.created is int &&
       n.reviews==[] && n.checks==[] && n.target=='' &&
-      (n.action=='listItem'?newItem(n):n.action=='book' && newBooking(n));
+      (n.action=='listItem' && newItem(n) || n.action=='book' && newBooking(n));
    }
    allow create: if member() && !pid.matches('npc[0-9]{2}-.*') &&
-     (request.resource.data.action=='create' ? create(request.resource.data) : supply(request.resource.data));
+     (request.resource.data.action=='create' ? create(request.resource.data) : supply(request.resource.data))
+     && canStart(uid());
+   function canRetire(p){
+    return p.stage in ['open','terms','agree','done','cancel'] ||
+      (p.stage=='pay' && !('stockId' in p) && payment(pid).paid=={});
+   }
+   function archive(p,n){
+    return p.host==uid() && canRetire(p) && p.get('slots',[])==[]
+     && n=={'id':pid,'host':uid(),'kind':p.kind,'created':p.created,'members':p.members,'offers':p.offers,
+       'stage':'cancel','revision':p.revision+1,'title':'삭제된 글','deleted':true,'archived':!p.get('deleted',false),
+       'closedRooms':p.get('closedRooms',{}),'checks':[],'reviews':p.reviews,'action':'withdraw','actor':uid()};
+   }
+   function depart(p,n){
+    return p.host!=uid() && !p.get('deleted',false) && n.actor==uid() && n.revision==p.revision+1
+     && (isFood(p) ? uid() in p.members && p.stage in ['open','pay'] && canRetire(p)
+         && only(['members','stage']) && n.members==p.members.removeAll([uid()]) && n.stage=='open'
+       : uid() in p.offers && (p.stage=='open' || (uid() in p.members && p.stage in ['terms','agree','pay'] && canRetire(p)))
+         && only(['closedRooms','stage']) && n.closedRooms.diff(p.get('closedRooms',{})).affectedKeys().hasOnly([uid()])
+         && n.closedRooms[uid()]==uid() && n.stage==(p.stage=='open'?'open':'cancel'));
+   }
+   allow update: if request.resource.data.action=='withdraw' && retiring()
+     && (archive(resource.data,request.resource.data) || depart(resource.data,request.resource.data));
    allow update: if member() && !resource.data.get('deleted',false) && request.resource.data.actor==uid()
      && request.resource.data.revision==resource.data.revision+1 && transition(resource.data,request.resource.data)
      && (!('stockId' in resource.data) || held(resource.data)==held(request.resource.data)
@@ -372,7 +439,7 @@ service cloud.firestore {
      return uid() in p.members && n.actor==uid() && n.revision==p.revision+1
        && n.action=='cancel' && n.stage=='cancel';
     }
-    allow get: if member() && uid() in post(pid).members && post(pid).stage=='cancel';
+    allow get: if member() && uid() in post(pid).members && post(pid).stage=='cancel' && !post(pid).get('deleted',false);
     allow create: if member() && cancelling(post(pid),next(pid))
       && request.resource.data.keys().hasOnly(['reason']) && text(request.resource.data.reason,200);
    }
@@ -393,13 +460,19 @@ service cloud.firestore {
        || (n.action=='pickup' && changed(['notice']))
        || (n.action=='cancel' && changed(['reason'])));
     }
-    allow get: if member() && canReadPayment(post(pid));
+    function activePayee(p){
+     return isFood(p) || p.members.size()<2 ||
+       !get(/databases/$(database)/documents/profiles/$(p.members[1])).data.get('deleted',false);
+    }
+    allow get: if member() && !post(pid).get('deleted',false) && canReadPayment(post(pid)) && activePayee(post(pid));
+    allow delete: if finishing() && post(pid).stage in ['done','cancel']
+      && (isFood(post(pid)) ? post(pid).host==uid() : post(pid).members.size()==2 && post(pid).members[1]==uid());
     allow create: if member() && next(pid).host==uid() && next(pid).revision==0
       && request.resource.data.keys().hasOnly(['account','paid']) && request.resource.data.paid=={};
     allow update: if member() && updateSecret(post(pid),next(pid));
    }
    match /proofs/{chunk} {
-    allow read: if member() && uid() in post(pid).members;
+    allow read: if member() && uid() in post(pid).members && !post(pid).get('deleted',false);
     allow create: if member() && post(pid).host==uid() && post(pid).stage=='order' && next(pid).stage=='delivery'
       && chunk in ['0','1','2'] && request.resource.data.bytes is bytes && request.resource.data.bytes.size()<=500000
       && request.resource.data.count in [1,2,3];

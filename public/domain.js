@@ -82,7 +82,7 @@ function updateBankBook(me, b) {
 const audience = (p) => p.stage === 'open' ? [...p.members, ...p.offers] : p.members
 // A party belongs to its current members. Each rental offer has a separate room.
 export function roomKeys(p, u) {
-  if (!u || p.deleted) return []
+  if (!u || (p.deleted && !p.archived)) return []
   if (p.kind === 'food') return p.members.includes(u) ? [''] : []
   return p.host === u ? p.offers : p.offers.filter((id) => id === u)
 }
@@ -177,6 +177,7 @@ export function transactionModel(
       const sum = score.sum + samples.reduce((total, r) => total + r.stars, 0)
       users[k] = {
         name: x.name,
+        ...(x.deleted && {deleted:true}),
         ...(x.npc && { npc: true, samples }),
         avatar: x.avatar || '',
         verified: x.verified,
@@ -203,7 +204,7 @@ export function transactionModel(
       chats: inbox(state, u),
       now: Date.now(),
       posts: state.posts
-        .filter((p) => (!p.deleted && !p.booking) || p.members.includes(u))
+        .filter((p) => (!p.deleted && !p.booking) || p.members.includes(u) || (p.archived && p.offers.includes(u)))
         .map((p) => {
           const inside = p.members.includes(u),
             host = p.host === u
@@ -331,7 +332,7 @@ export function transactionModel(
       return p.id
     }
     const p = posts.find((p) => p.id === b.pid)
-    check(p && !p.deleted, '삭제되었거나 찾을 수 없는 글이에요.', 404)
+    check(p && (!p.deleted || (p.archived && ['readChat','clearChat'].includes(a))), '삭제되었거나 찾을 수 없는 글이에요.', 404)
     const host = p.host === u,
       inside = p.members.includes(u),
       food = p.kind === 'food',

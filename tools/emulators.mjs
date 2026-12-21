@@ -22,7 +22,7 @@ export async function withEmulators(command, backend) {
 if (import.meta.main) {
   // Start each suite with fresh demo data. Member listings must not change the NPC catalog.
   for (const suite of ['node --test tests.mjs && node ui-test.cjs && node web-test.cjs',
-    'node npc-test.mjs', 'node local-test.mjs']) {
+    'node account-test.cjs', 'node npc-test.mjs', 'node local-test.mjs']) {
     await withEmulators(suite, 'emulator')
     if (process.exitCode) break
   }

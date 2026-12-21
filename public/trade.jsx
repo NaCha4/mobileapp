@@ -2,10 +2,11 @@
 // and receipt responses must merge with the latest edits, never a captured form.
 const tradeLabels = {
   title: '제목', items: '내용', category: '카테고리', body: '설명', at: '시간', place: '장소',
-  cap: '인원', subtotal: '메뉴 합계', delivery: '배달비', discount: '할인', total: '총액',
+  cap: '인원', sides: '부가 음식', subtotal: '메뉴 합계', delivery: '배달비', discount: '할인', total: '총액',
   end: '반납', price: '대여료', deposit: '보증금',
 }
 const filled = value => value != null && String(value).trim() !== ''
+const sideKey = item => item.normalize('NFKC').replace(/\s/g,'').replace(/^감튀$/, '감자튀김').toLowerCase()
 const hourMs = 3600000
 const validDuration = ms => ms >= 60000 && ms <= 90 * 24 * hourMs
 function suggestCategory(kind, title, items, fallback) {
@@ -37,7 +38,21 @@ function useTrade(initial, save) {
     const automatic = source === 'ai' || source === 'photo'
     const before = automatic ? {} : { ...old.before }
     const keys = Object.keys(patch).filter(k => !automatic ||
-      (tradeLabels[k] && !['manual','duration'].includes(sources[k]) && !(source === 'ai' && sources[k] === 'photo')))
+      (tradeLabels[k] && k !== 'sides' && !['manual','duration'].includes(sources[k]) && !(source === 'ai' && sources[k] === 'photo')))
+    // Resolve late responses against the latest choices, including saved posts and edits during upload.
+    if (automatic && patch.sides && !(source === 'ai' && sources.sides === 'photo')) {
+      const existing = values.sides || []
+      // Untouched suggestions belong to the previous order. Keep only confirmed or typed rows.
+      const rows = existing.filter(row => !row.auto)
+      for (const row of patch.sides) {
+        if (rows.length >= 10) break
+        if (!rows.some(s => sideKey(s.item) === sideKey(row.item))) rows.push(row)
+      }
+      if (JSON.stringify(rows) !== JSON.stringify(existing)) {
+        patch = {...patch,sides:rows}
+        keys.push('sides')
+      }
+    }
     if (!keys.length) return []
     function put(key, value, origin) {
       if (automatic) before[key] = [values[key], sources[key]]
@@ -47,10 +62,10 @@ function useTrade(initial, save) {
     }
     if (source === 'photo') {
       for (const k of Object.keys(sources)) {
-        if (sources[k] === 'photo' && !keys.includes(k)) put(k, ['delivery','discount'].includes(k) ? 0 : undefined, undefined)
+        if (sources[k] === 'photo' && k !== 'sides' && !keys.includes(k)) put(k, ['delivery','discount'].includes(k) ? 0 : undefined, undefined)
       }
     }
-    for (const k of keys) put(k, patch[k], source)
+    for (const k of keys) put(k, patch[k], k === 'sides' && sources.sides === 'manual' ? 'manual' : source)
     // Only a relative return time follows a changed start. Keep explicit dates fixed.
     if (keys.includes('at') && !keys.includes('end') && values.end &&
         (!sources.end || sources.end === 'duration') && Number.isFinite(Date.parse(values.at))) {
@@ -93,6 +108,7 @@ function useTrade(initial, save) {
 
 function termText(k, value) {
   if (!filled(value)) return '미입력'
+  if (k === 'sides') return value.map(s => s.item).join(', ')
   if (k === 'price' || k === 'deposit') return money(value)
   if (k === 'at' || k === 'end') return deadlineText(Date.parse(value))
   return value

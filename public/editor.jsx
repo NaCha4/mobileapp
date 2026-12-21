@@ -120,24 +120,44 @@ function DeadlinePicker({ value, onChange }) {
     </div>
   )
 }
+// Only use explicit menu names as a fallback. A set name alone says nothing about its contents.
+function menuSideNames(text = '') {
+  const sides = []
+  const pattern = /치킨\s*무(?!조건)|피클|(?:(?:갈릭|간장|핫|칠리|머스타드|머스터드|랜치|스위트\s*칠리)\s*)?(?:디핑\s*)?소스|(?:(?:코카|펩시)\s*)?(?:제로\s*)?콜라(?!겐)(?:\s*제로)?|(?:칠성\s*)?사이다|감자\s*튀김|감튀|치즈\s*볼|마늘\s*빵|장국|꼬치|단무지|쿨피스|콘샐러드|코울슬로|어니언링|치킨너겟|해시브라운|웨지감자|주먹밥|탕수육|군만두/g
+  for (const m of text.matchAll(pattern)) {
+    if (/^\s*(?:은|는|을|를)?\s*(?:제외|선택\s*안|미선택|없[음이]|안\s*(?:받|먹)|빼|대신|→)/.test(text.slice(m.index+m[0].length))) continue
+    const name = m[0].trim().replace(/\s+/g,' ')
+    if (['소스','장국','꼬치'].includes(name) && /[가-힣]/.test(text[m.index-1] || '')) continue
+    if (['탕수육','군만두'].includes(name) && !/세트|짜장|짬뽕|사이드|서비스/.test(text)) continue
+    sides.push(name === '감튀' ? '감자튀김' : name)
+  }
+  return [...new Set(sides)]
+}
+function orderSides({sideItems,items}) {
+  const names = Array.isArray(sideItems) ? sideItems.slice() : []
+  for (const item of menuSideNames(items)) {
+    if (!names.some(name => sideKey(name).includes(sideKey(item)))) names.push(item)
+  }
+  return names.map(item => ({item,mode:'현장 협의',auto:true}))
+}
 function SideEditor({ sides = [], items = '', onChange }) {
   const [name, setName] = use('')
   const { say } = useApp()
-  const found = items.match(/치킨무|피클|(?:갈릭 |간장 |핫)?소스|콜라|사이다|감자튀김|감튀|치즈볼|마늘빵|장국|꼬치/g) || []
-  const options = [...new Set([...found,'치킨무','콜라','소스','피클'])].filter(item => !sides.some(s => s.item === item))
+  const options = [...new Set([...menuSideNames(items),'치킨무','콜라','소스','피클'])]
+    .filter(item => !sides.some(s => sideKey(s.item) === sideKey(item)))
   function add(item) {
     if (!item) return
-    if (sides.some(s => s.item === item)) return say('이미 추가한 음식이에요.')
+    if (sides.some(s => sideKey(s.item) === sideKey(item))) return say('이미 추가한 음식이에요.')
     onChange([...sides,{item,mode:'현장 협의'}])
     if (item === name.trim()) setName('')
   }
   return <section className="trade-section">
     <h3>부가 음식 분배 <small>선택</small></h3>
-    <small className="trade-hint">따로 나눌 음식을 추가해 주세요. 금액은 그대로예요.</small>
+    <small className="trade-hint">인식한 부가 음식은 ‘현장 협의’로 추가돼요. 품목과 분배 방법을 확인해 주세요.</small>
     {sides.map(({item,mode},i) => <div key={item} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(112px,44%) 40px',alignItems:'center',gap:6}}>
       <b style={{overflowWrap:'anywhere'}}>{item}</b>
       <select aria-label={item+' 분배 방법'} value={mode} style={{width:'100%',minWidth:0,padding:'10px 6px',borderRadius:10,fontSize:14}}
-        onChange={e => onChange(sides.map((s,j) => j===i ? {...s,mode:e.target.value} : s))}>
+        onChange={e => onChange(sides.map((s,j) => j===i ? {item,mode:e.target.value} : s))}>
         {sideModes.map(m => <option key={m}>{m}</option>)}
       </select>
       <button type="button" aria-label={item+' 삭제'} onClick={() => onChange(sides.filter((_,j) => j!==i))}><I n="X" s={18}/></button>
@@ -237,13 +257,14 @@ function Editor() {
       }
       const fallback = aiReady() && !result
       if (!result) {
-        const { recognizeReceipt } = await import('./receipt.js?v=cart1')
-        result = await recognizeReceipt(file)
+        const { recognizeReceipt } = await import('./receipt.js?v=sides1')
+        result = await recognizeReceipt(file, menuSideNames)
       }
       if (!active.current) return
       const keys = ['items','subtotal','delivery','discount','total'].filter(k => result[k] != null)
       if (!keys.length) return warnPhoto('메뉴와 최종 금액이 보이도록 주문 화면을 잘라 다시 올려 주세요.')
-      const used = change(Object.fromEntries(keys.map(k => [k, result[k]])), 'photo')
+      const fields = Object.fromEntries(keys.map(k => [k, result[k]]))
+      const used = change({ ...fields, sides:orderSides(result) }, 'photo')
       if (!used.length) return say('직접 입력한 값은 그대로 유지했어요.')
       say(fallback ? '기기에서 사진을 읽었어요. 금액을 확인해 주세요.' : '빈칸은 직접 입력해 주세요.')
     } catch {

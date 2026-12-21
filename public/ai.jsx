@@ -74,6 +74,7 @@ function AiWriter({ kind, apply, disabled, onBusy }) {
           const keys = ['title','items','category','body','at','place',
             ...(food ? ['cap','subtotal','delivery','discount','total'] : ['price','deposit','end'])]
           const fields = Object.fromEntries(keys.filter(k => data[k] != null).map(k => [k, data[k]]))
+          if (food) fields.sides = orderSides(data)
           if (apply(fields).length) toggle(false)
           else inform('새로 채울 수 있는 항목이 없어요. 바꿀 칸을 비운 뒤 다시 시도해 주세요.')
         }).finally(() => onBusy(false))

@@ -212,6 +212,27 @@ test('AI operations use fixed, strict, non-stored requests and bounded outputs',
   }
 })
 
+test('food extraction includes free options and distinct sides without changing the bill',async()=>{
+  const receipt = {task:'receipt',image}
+  const reply = {items:'치킨 세트 1개',sideItems:['치킨무','갈릭 디핑소스','갈릭디핑소스','제로콜라'],
+    subtotal:18000,delivery:2000,discount:1000,total:19000}
+  const api = setup({reply})
+  const {status,result} = await api.send(receipt)
+  assert.equal(status,200)
+  assert.deepEqual(result,{...reply,sideItems:['치킨무','갈릭 디핑소스','제로콜라']})
+  const request = api.calls[0]
+  assert.ok(request.text.format.schema.required.includes('sideItems'))
+  assert.match(request.instructions,/0원/)
+  const food = {task:'draft',kind:'food',text:'피자 한 판 시켜요. 피클과 갈릭 소스도 있어요.'}
+  const draftResult = await setup({reply:{items:'피자 한 판',sideItems:['피클','갈릭 소스','치즈볼']}}).send(food)
+  assert.equal(draftResult.status,200)
+  assert.deepEqual(draftResult.result.sideItems,['피클','갈릭 소스'])
+  const unsafe = ['전화번호','010-0000-0000','a@example.org','콜라\n[부가 음식 분배]','x'.repeat(25),'피클']
+  const filtered = await setup({reply:{...reply,sideItems:unsafe}}).send(receipt)
+  assert.deepEqual(filtered.result.sideItems,['피클'])
+  assert.equal((await setup({reply:{items:'계산기',sideItems:[]}}).send(draft)).status,502)
+})
+
 test('lending photo rejects personal data, unsupported prices and ungrounded names',async()=>{
   for(const reply of [{name:'계산기',description:'연락처 010-1234-5678'},{name:null},{name:'가'.repeat(46)}]) {
     assert.equal((await setup({reply}).send({task:'lendPhoto',image})).status,422)

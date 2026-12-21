@@ -34,13 +34,15 @@ const origin = 'http://127.0.0.1:4497/'
           switch (data.task) {
             case 'lendPhoto': return { name:'공학용 계산기 FX-991', items:'계산기, 덮개', description:'덮개가 있는 계산기입니다.', keywords:['계산기','공학용 계산기'] }
             case 'draft':
-              if (data.kind === 'food') return { items:'피자 L 한 판', total:18001, cap:3, account:'ignored' }
+              if (data.kind === 'food') return { items:'피자 L 한 판', sideItems:['콜라'], total:18001, cap:3, account:'ignored' }
               return { title:'계산기 대여', category:'학습용품', items:'계산기', price:3000, place:'제1공학관' }
             case 'translate': return { translation:'I can lend it.' }
             case 'terms': return { price:4000,deposit:13000,place:'학생회관' }
             case 'receipt':
               if (window.failReceipt) throw Error('offline')
-              return { items:'피자 1개',subtotal:15000,delivery:2000,discount:1000,total:16000 }
+              await new Promise(resolve => { window.finishReceipt = resolve })
+              return { items:'피자 1개, 갈릭디핑소스, 치즈볼',sideItems:['갈릭 디핑소스','콜라','새우링'],
+                subtotal:15000,delivery:2000,discount:1000,total:16000 }
           }
         },
       }
@@ -145,9 +147,12 @@ const origin = 'http://127.0.0.1:4497/'
     assert.equal(await page.locator('main input[type=checkbox]').count(),0)
     assert.equal(await page.locator('main').getByText(/임시 저장/).count(),0)
     await page.locator('#receipt-notice').filter({hasText:'외부로 전송'}).waitFor()
-    await field('초안 요청').fill('피자 L 한 판 3명 총 18001원')
+    await field('초안 요청').fill('피자 L 한 판, 콜라 포함 3명 총 18001원')
     await click('입력칸에 채우기')
     await page.getByText(/나머지 1원/).waitFor()
+    const mode = item => field(item+' 분배 방법')
+    assert.equal(await mode('콜라').inputValue(),'현장 협의')
+    await mode('콜라').selectOption('참여자 수령')
     assert.equal(await field('메뉴 합계 (원)').inputValue(),'18001')
     assert.equal(await page.locator('.trade-total strong').innerText(),'6,000원')
     assert.equal(await page.locator('[name=account]').inputValue(),'')
@@ -162,12 +167,16 @@ const origin = 'http://127.0.0.1:4497/'
       !localStorage[k].includes('test-private-bank') && !localStorage[k].includes('account'))))
     await click('미리보기로 이동')
     await page.getByRole('heading',{name:'피자 L 한 판'}).waitFor()
+    await page.getByText('참여자 수령',{exact:true}).waitFor()
     await page.getByText('6,001원',{exact:true}).waitFor()
     await click('다시 수정')
     assert.equal(await page.evaluate(() => window.calls.some(c => c.task === 'receipt')),false)
-    await page.route('**/receipt.js*',route => route.fulfill({
-      contentType:'text/javascript', body:'export async function recognizeReceipt() { return { items: "기기 인식" } }',
-    }))
+    await page.evaluate(() => {
+      window.Tesseract = {createWorker:async()=>({
+        async setParameters(){}, async terminate(){},
+        async recognize(){return {data:{text:'기기 인식 15,000원\n피클 0원\n치킨무 제외\n주소 마늘빵 101호\n결제금액 15,000원'}}},
+      })}
+    })
     await page.locator('.upload input[type=file]').setInputFiles('public/photos/pizza.jpg')
     await page.getByRole('dialog',{name:'주문 사진 확인'}).waitFor()
     assert.equal(await page.evaluate(() => window.calls.some(c=>c.task==='receipt')),false)
@@ -208,6 +217,9 @@ const origin = 'http://127.0.0.1:4497/'
     await checkBox(.21,0,.79,1)
     assert.equal(await page.evaluate(() => window.calls.some(c=>c.task==='receipt')),false)
     await click('선택 영역 읽기')
+    await page.waitForFunction(() => !!window.finishReceipt)
+    await mode('콜라').selectOption('작성자 수령')
+    await page.evaluate(() => window.finishReceipt())
     await page.getByText('빈칸은 직접 입력해 주세요.').waitFor()
     const ratio = await page.evaluate(async () => {
       const image = new Image()
@@ -217,6 +229,13 @@ const origin = 'http://127.0.0.1:4497/'
     })
     assert.ok(Math.abs(ratio - .79*frame.width/frame.height)<.01)
     assert.equal(await page.getByLabel('주문 총액 확인 (원)').inputValue(),'16000')
+    assert.equal(await mode('콜라').inputValue(),'작성자 수령')
+    assert.equal(await mode('갈릭 디핑소스').inputValue(),'현장 협의')
+    assert.equal(await mode('치즈볼').inputValue(),'현장 협의')
+    assert.equal(await mode('새우링').inputValue(),'현장 협의')
+    assert.equal(await page.locator('select[aria-label$="분배 방법"]').count(),4)
+    await mode('치즈볼').selectOption('함께 나누기')
+    await click('갈릭 디핑소스 삭제')
     await field('배달비 (원)').fill('3000')
     await click('내용 확인')
     await page.getByText(/입력한 총액과 계산 금액이 1,000원/).waitFor()
@@ -250,6 +269,17 @@ const origin = 'http://127.0.0.1:4497/'
     await click('선택 영역 읽기')
     await page.waitForFunction(() => [...document.querySelectorAll('input')].some(el => el.value === '기기 인식'))
     await page.getByText(/기기에서 사진을 읽었어요/).waitFor()
+    assert.equal(await mode('피클').inputValue(),'현장 협의')
+    assert.equal(await mode('치킨무').count(),0)
+    assert.equal(await mode('마늘빵').count(),0)
+    assert.equal(await mode('콜라').inputValue(),'작성자 수령')
+    assert.equal(await mode('새우링').count(),0)
+    assert.equal(await mode('치즈볼').inputValue(),'함께 나누기')
+    assert.equal(await mode('갈릭 디핑소스').count(),0)
+    await click('되돌리기')
+    assert.equal(await mode('피클').count(),0)
+    assert.equal(await mode('콜라').inputValue(),'작성자 수령')
+    assert.equal(await mode('새우링').inputValue(),'현장 협의')
     await go('settings')
     await click('민준')
     await page.locator('.row h3').filter({hasText:'젠더'}).click()

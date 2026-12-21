@@ -124,7 +124,7 @@ async function prepareReceipt(file) {
   }
 }
 
-export async function recognizeReceipt(file) {
+export async function recognizeReceipt(file, findSides) {
   if (!window.Tesseract)
     await new Promise((resolve, reject) => {
       const s = document.createElement('script')
@@ -145,7 +145,13 @@ export async function recognizeReceipt(file) {
     // Read each row as a unit so right-aligned prices stay with their labels.
     await worker.setParameters({ tessedit_pageseg_mode: '6', user_defined_dpi: '300', preserve_interword_spaces: '1' })
     const { data } = await worker.recognize(image)
-    return parseReceipt(data.text)
+    const result = parseReceipt(data.text)
+    // Zero-price components and option rows are often absent from the priced menu.
+    if (findSides && Object.keys(result).length) {
+      const lines = data.text.split(/\r?\n/).filter(line => !privateLine.test(line.replace(/\s/g, '')))
+      result.sideItems = [...new Set(lines.flatMap(line => findSides(line)))]
+    }
+    return result
   } finally {
     await worker.terminate()
   }

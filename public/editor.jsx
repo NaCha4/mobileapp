@@ -256,9 +256,22 @@ function Editor() {
         } catch { /* Keep on-device recognition available on a network or quota failure. */ }
       }
       const fallback = aiReady() && !result
-      if (!result) {
-        const { recognizeReceipt } = await import('./receipt.js?v=bill2')
-        result = await recognizeReceipt(file, menuSideNames)
+      if (!result || result.total == null || result.subtotal == null ||
+          (result.discount > 0 && !result.hasCheckoutPair) ||
+          result.subtotal + (result.delivery || 0) - (result.discount || 0) !== result.total) {
+        try {
+          const { recognizeReceipt } = await import('./receipt.js?v=checkout3')
+          const localOrder = await recognizeReceipt(file, menuSideNames)
+          if (!result) result = localOrder
+          else if (localOrder.hasCheckoutPair && localOrder.subtotal && localOrder.total && localOrder.discount &&
+              localOrder.subtotal + (localOrder.delivery ?? result.delivery ?? 0) - localOrder.discount === localOrder.total &&
+              (result.total == null || result.total === localOrder.total)) {
+            const {subtotal,discount,total,delivery} = localOrder
+            result = {...result,subtotal,discount,total,delivery:delivery ?? result.delivery}
+          }
+        } catch (error) {
+          if (!result) throw error
+        }
       }
       if (!active.current) return
       const keys = ['items','subtotal','delivery','discount','total'].filter(k => result[k] != null)

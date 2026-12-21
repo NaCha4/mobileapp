@@ -14,6 +14,42 @@ function field(label) {
   if (/^(?:총|합계|총금액)$/.test(label)) return 'total'
 }
 
+// Read the checkout button separately from menu sale prices, delivery choices and compensation offers.
+function checkoutBill(rows) {
+  const lines = rows.map(s => s.replace(/\s/g,''))
+  const end = lines.findLastIndex(s => s.includes('결제하기'))
+  if (end < 0) return
+  const banner = lines.slice(Math.max(0,end-4),end+1).findLast(s =>
+    /즉시할인|할인적용됨/.test(s) && !/예상|보상|최대|적립/.test(s))
+  const won = /(\d{1,3}(?:[,.]\d{3})+|\d{1,8})원/g
+  const amount = s => Number(s.replace(/[,.]/g,''))
+  const button = lines[end].split('결제하기')[0]
+  const amounts = [...(button || lines[end-1] || '').matchAll(won)].map(m => amount(m[1]))
+  const total = amounts.at(-1)
+  if (!total || total > 10000000 || (!banner && amounts.length !== 2)) return
+  const fee = banner?.match(/배달(?:비|팁)([\d,.]+)원/)
+  const delivery = fee ? amount(fee[1]) : lines.some(s => /배달비0원|무료배달/.test(s)) ? 0 : undefined
+  const applied = banner?.match(/([\d,.]+)원(?:즉시)?할인/)
+  const gross = amounts.length === 2 && amounts[0] > total && amounts[0] <= 10000000 ? amounts[0] : undefined
+  const discount = applied ? amount(applied[1]) : gross && gross-total
+  if (!discount || discount > 10000000) return
+  const result = {total,discount}
+  if (delivery != null) result.delivery = delivery
+  // A damaged strike-through cannot independently verify the amount. Leave it for the form to infer.
+  if (gross && gross > (delivery || 0)) {
+    result.subtotal = gross - (delivery || 0)
+    result.hasCheckoutPair = true
+  }
+  const badge = lines.lastIndexOf('메뉴할인',end)
+  if (badge > 0) {
+    let i = badge-1
+    while (i > 0 && /[+()]|제공|옵션/.test(lines[i])) i--
+    if (i >= 0 && !privateLine.test(lines[i]) && /[가-힣]/.test(lines[i]) &&
+        !/배달|할인|적립|보상|원$|점$/.test(lines[i])) result.items = rows[i].trim().slice(0,250)
+  }
+  return result
+}
+
 // Cart screens show each configured item's price on its own line and repeat
 // the payable amount beside the order button. Benefits may already be applied.
 function parseCart(lines) {
@@ -55,7 +91,7 @@ export function parseReceipt(text) {
   const rows = text.normalize('NFKC').split(/\r?\n/).map((line) =>
     line.trim().replace(/(\d)\s*([,.])\s*(?=\d)/g, '$1$2'),
   ).filter(Boolean)
-  const cart = parseCart(rows)
+  const cart = checkoutBill(rows) || parseCart(rows)
   if (cart) return cart
   const lines = rows.map(line => line.replace(/\s+/g, ' '))
   for (let i = 0; i < lines.length; i++) {
@@ -124,15 +160,19 @@ async function prepareReceipt(file) {
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
     const frame = ctx.getImageData(0, 0, canvas.width, canvas.height)
     const pixels = frame.data
-    let brightness = 0
+    let brightness = 0, colored = 0
     for (let i = 0; i < pixels.length; i += 4) {
+      if (i > pixels.length * .9 && Math.max(pixels[i],pixels[i+1],pixels[i+2]) -
+          Math.min(pixels[i],pixels[i+1],pixels[i+2]) > 90) colored++
       pixels[i] = (pixels[i] * 3 + pixels[i + 1] * 6 + pixels[i + 2]) / 10
       brightness += pixels[i]
     }
     const dark = brightness < 128 * canvas.width * canvas.height
+    // Preserve light gray prices and separate white lettering from a colored checkout bar.
+    const checkoutBar = !dark && colored > canvas.width * canvas.height * .035
     for (let i = 0; i < pixels.length; i += 4) {
       const gray = dark ? 255 - pixels[i] : pixels[i]
-      pixels[i] = pixels[i + 1] = pixels[i + 2] = (gray - 128) * 1.5 + 128
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = checkoutBar ? (gray-185)*10 : (gray - 128) * 1.5 + 128
     }
     ctx.putImageData(frame, 0, 0)
     return canvas

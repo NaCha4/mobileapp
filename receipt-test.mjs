@@ -2,6 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseReceipt } from './public/receipt.js'
 
+test('하단 결제 버튼의 취소선 원가와 즉시할인을 읽고 중간 할인가, 미선택 배달, 지연 보상을 제외한다', () => {
+  const receipt = '배달비 0원\n최대 5,000원 쿠폰 보상\n한집배달 +1,490원\n윙콤보\n메뉴할인\n37,700원\n+ 메뉴 추가\n배달비 0원 + 6,000원 즉시할인 적용됨\n'
+  for (const button of ['39,200원 33,200원 결제하기','39200원 33,200원 결제하기']) {
+    assert.deepEqual(parseReceipt(receipt+button),{items:'윙콤보',subtotal:39200,delivery:0,discount:6000,total:33200,hasCheckoutPair:true})
+  }
+  const damaged = parseReceipt(receipt+'29.200 33,200원 결제하기')
+  assert.equal(damaged.subtotal,undefined)
+  assert.equal(damaged.total + damaged.discount - damaged.delivery,39200)
+})
+
 test('메뉴 수량과 두 열짜리 주문 내역을 읽고 할인 합계를 중복 계산하지 않는다', () => {
   assert.deepEqual(parseReceipt(`치즈피자 1개  15,000원
 콜라 1개  2.000원

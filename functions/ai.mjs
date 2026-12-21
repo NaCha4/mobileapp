@@ -23,8 +23,8 @@ const tasks = {
     instruction: '캠퍼스에서 빌릴 수 있는 실물 사진만 허용. 사람, 문서, 화면, 문자 위주 이미지는 거절한다. keywords는 짧은 한국어 물품명과 동의어 최대 5개. 설명 금지. 불명확하면 빈 배열.',
   },
   receipt: {
-    keys: ['image'], fields: order,
-    instruction: '음식 주문서·영수증·장바구니 화면만 허용. 메뉴와 수량을 부가 음식까지 포함해 items 한 줄로 250자 이내에 적는다. 메뉴 합계 subtotal, 배달비 delivery, 총 할인 양수 discount, 최종 금액 total을 추출한다. 무료는 0. 세트 구성이나 옵션 금액을 중복 계산하지 않는다. 주소, 가게명, 주문번호 제외.',
+    keys: ['image'], fields: { ...order, checkoutPrices:{type:'array',items:{type:'integer'}} },
+    instruction: '음식 주문서·영수증·장바구니 화면만 허용. 화면 맨 아래 결제하기·주문하기 버튼을 먼저 읽는다. 버튼에 취소선 원가와 최종가가 함께 보이면 checkoutPrices에 [취소선 금액, 최종 결제액]을 순서대로 기록하고, 둘 다 보이지 않으면 []로 둔다. 메뉴할인 배지 아래 굵은 중간 할인가를 원가로 쓰지 않는다. 버튼 바로 위의 즉시할인 적용됨 금액은 이미 포함된 메뉴할인과 중복 합산하지 않는다. 선택된 배달비만 반영하고 다른 배달 옵션, 지연 보상 쿠폰, 적립 예정은 무시한다. 메뉴와 수량을 부가 음식까지 포함해 items 한 줄로 250자 이내에 적는다. 무료는 0. 세트 구성이나 옵션 금액을 중복 계산하지 않는다. 주소, 가게명, 주문번호 제외.',
   },
   draft: {
     keys: ['kind','text'],
@@ -168,7 +168,11 @@ function extract(body, source, response) {
   for (const [key, spec] of Object.entries(allowed)) {
     const value = data[key]
     if (value === null) continue
-    if (key === 'sideItems') {
+    if (key === 'checkoutPrices') {
+      if (!Array.isArray(value) || ![0,2].includes(value.length) ||
+          value.some(n => !Number.isSafeInteger(n) || n <= 0 || n > 10000000)) fail(422)
+      if (value[0] > value[1]) result.checkoutPrices = value
+    } else if (key === 'sideItems') {
       result.sideItems = extractSideItems(value, source)
     } else if (key === 'keywords') {
       if (!Array.isArray(value) || value.length > 5 || value.some(word =>
@@ -203,9 +207,18 @@ function extract(body, source, response) {
     }
   }
   if (allowed.sideItems) {
-    const {beforeDiscountTotal,delivery=0,total} = result
+    const {checkoutPrices,delivery=0} = result
+    const [beforeDiscountTotal,total] = checkoutPrices || [result.beforeDiscountTotal,result.total]
+    delete result.checkoutPrices
     delete result.beforeDiscountTotal
-    if (beforeDiscountTotal > delivery && result.subtotal == null)
+    if (checkoutPrices) {
+      result.total = total
+      result.hasCheckoutPair = true
+    }
+    // A confirmed checkout pair outranks the partially discounted price beside an item.
+    // Keep conflicting discounts visible to the form rather than forcing the arithmetic to match.
+    if (beforeDiscountTotal > delivery && (checkoutPrices || result.subtotal == null ||
+        beforeDiscountTotal - total === result.discount))
       result.subtotal = beforeDiscountTotal - delivery
     if (beforeDiscountTotal > total && result.discount == null)
       result.discount = beforeDiscountTotal - total

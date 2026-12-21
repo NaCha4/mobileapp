@@ -42,7 +42,7 @@ const origin = 'http://127.0.0.1:4497/'
               if (window.failReceipt) throw Error('offline')
               await new Promise(resolve => { window.finishReceipt = resolve })
               return { items:'피자 1개, 갈릭디핑소스, 치즈볼',sideItems:['갈릭 디핑소스','콜라','새우링'],
-                subtotal:15000,delivery:2000,discount:1000,total:16000 }
+                subtotal:15000,delivery:2000,discount:1000,total:16000,hasCheckoutPair:true }
           }
         },
       }

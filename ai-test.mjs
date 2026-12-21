@@ -233,6 +233,21 @@ test('food extraction includes free options and distinct sides without changing 
   assert.equal((await setup({reply:{items:'계산기',sideItems:[]}}).send(draft)).status,502)
 })
 
+test('checkout original and payable prices take precedence over a partial menu discount',async()=>{
+  const order = {items:'윙콤보',subtotal:37700,delivery:0,discount:6000,total:33200}
+  for (const extra of [{checkoutPrices:[39200,33200]}, {beforeDiscountTotal:39200}]) {
+    const {result,status} = await setup({reply:{...order,...extra}}).send({task:'receipt',image})
+    assert.equal(status,200)
+    assert.equal(result.subtotal,39200)
+    assert.equal(result.subtotal+result.delivery-result.discount,result.total)
+    assert.equal(result.checkoutPrices,undefined)
+  }
+  const reply = {...order,delivery:2000,discount:5000,checkoutPrices:[41200,35200]}
+  const {result} = await setup({reply}).send({task:'receipt',image})
+  assert.equal(result.subtotal,39200)
+  assert.notEqual(result.subtotal+result.delivery-result.discount,result.total)
+})
+
 test('lending photo rejects personal data, unsupported prices and ungrounded names',async()=>{
   for(const reply of [{name:'계산기',description:'연락처 010-1234-5678'},{name:null},{name:'가'.repeat(46)}]) {
     assert.equal((await setup({reply}).send({task:'lendPhoto',image})).status,422)

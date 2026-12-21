@@ -72,7 +72,6 @@ async function member(n) {
   await page.goto(link.href)
   await page.getByPlaceholder('id@hanyang.ac.kr').fill(email)
   await button(page,'인증 완료').click()
-  await button(page,'시작하기').click()
   await page.locator('.banners').waitFor()
   return page
 }

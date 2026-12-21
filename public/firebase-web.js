@@ -220,24 +220,21 @@ async function initialize(user) {
   const profile = path('profiles', u),
     prefs = path('people', u)
   await Promise.all([watch('roles', adminRef), watch('self', profile), watch('prefs', prefs)])
-  if (current !== u) return false
+  if (current !== u) return
   staff = value('roles')?.adminEmail === email
-  if (value('self')?.verified || value('self')?.deleted) return false
+  if (value('self')?.verified || value('self')?.deleted) return
   // Existing waiting accounts keep their name, photo and private settings.
-  const registered = await runTransaction(db, async (t) => {
+  await runTransaction(db, async (t) => {
     const p = await t.get(profile)
     if (!p.exists()) {
       t.set(profile, { name: '한양인' + u.slice(0, 4), verified: true })
       t.set(prefs, { email, likes: [], blocked: [], seen: 0 })
-      return true
     } else if (!p.data().verified && !p.data().deleted) t.update(profile, { verified: true })
-    return false
   })
-  if (current !== u) return false
+  if (current !== u) return
   unwatch('self')
   unwatch('prefs')
   await Promise.all([watch('self', profile), watch('prefs', prefs)])
-  return registered
 }
 async function read(body) {
   const action = body?.action
@@ -249,9 +246,8 @@ async function read(body) {
     current = u
     starting = initialize(user)
   }
-  let registered
   try {
-    registered = await starting
+    await starting
   } catch (e) {
     stop()
     throw e
@@ -261,7 +257,7 @@ async function read(body) {
   if (me.deleted) return { deletionPending:true }
   const viewRoute = location.hash.slice(1) || 'home'
   const [screen, pid, key] = viewRoute.split('/')
-  const state = { registered, viewRoute, users: { [u]: me }, posts: [], messages: [], reports: [], alerts: [] }
+  const state = { viewRoute, users: { [u]: me }, posts: [], messages: [], reports: [], alerts: [] }
   if (!me.verified) {
     for (const k of watched.keys()) if (!['self', 'roles', 'prefs'].includes(k)) unwatch(k)
     throw err('학교 이메일 인증 상태를 확인할 수 없어요. 다시 로그인해 주세요.', 403)
@@ -771,7 +767,7 @@ async function perform(body) {
   } else if (body) created = await apply(state, u, body)
   const data = body ? await read() : state
   if (!data || current !== u) return blank()
-  return { ...model(data).view(u), backend: 'web', viewRoute: data.viewRoute, justRegistered: data.registered,
+  return { ...model(data).view(u), backend: 'web', viewRoute: data.viewRoute,
     postsDenied: data.postsDenied, chatUnavailable: data.chatUnavailable, created,
     ...(location.hash === '#settings' && { recentLogin:await freshSession(auth.currentUser) }),
     browseIds:data.browseIds, hasMorePosts:data.hasMorePosts }

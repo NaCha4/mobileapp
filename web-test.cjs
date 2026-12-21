@@ -99,7 +99,6 @@ let otpServer, app
   console.log('Unverified and non-school accounts denied OK')
   const browser = await chromium.launch({ headless: true, channel: 'chrome' })
   try {
-    const registered = new Set()
     async function login(email, otp = true, denyPosts = false) {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
       await page.route('**/otp-config.js', (route) => route.fulfill({
@@ -130,12 +129,28 @@ let otpServer, app
       assert.ok(initialAssets.includes('/vendor/erica-ui.woff2'))
       assert.ok(!initialAssets.includes('/vendor/pretendard.woff2'))
       assert.ok(!initialAssets.includes('/vendor/lucide.js'))
-      assert.equal(await page.getByText(/글쓰기 이용약관|OpenAI/).count(), 0)
+      const terms = page.getByRole('link', { name: '채팅 및 글쓰기 이용약관' })
+      const policy = page.getByRole('dialog', { name: '채팅 및 글쓰기 이용약관' })
+      assert.equal(await terms.evaluate(el => getComputedStyle(el).textDecorationLine), 'underline')
+      assert.equal(await policy.count(), 0)
       assert.ok(await submit.isDisabled())
       const address = page.getByPlaceholder('id@hanyang.ac.kr')
       await address.fill(email.split('@')[0])
       await page.getByRole('button', { name: '@hanyang.ac.kr 붙이기' }).click()
       assert.equal(await address.inputValue(), email)
+      if (email === adminEmail) {
+        const before = page.url()
+        await terms.click()
+        await policy.getByText('한 줄로 초안 작성').waitFor()
+        await policy.getByText(/크기를 줄인 사진이 외부 서비스에 전달돼요/).waitFor()
+        assert.doesNotMatch(await policy.innerText(), /OpenAI/)
+        assert.equal(await policy.getByRole('link', { name:'외부 처리업체 개인정보처리방침' }).getAttribute('href'),
+          'https://openai.com/policies/privacy-policy/')
+        await page.keyboard.press('Escape')
+        await policy.waitFor({ state:'hidden' })
+        assert.equal(await address.inputValue(), email)
+        assert.equal(page.url(), before)
+      }
       if (otp) {
         const issue = page.getByRole('button', { name: '인증 코드 받기' })
         if (email === adminEmail) {
@@ -156,9 +171,14 @@ let otpServer, app
         if (email === adminEmail) {
           await page.setViewportSize({ width: 320, height: 400 })
           await page.waitForFunction(() => {
-            const box = document.querySelector('button[type=submit]').getBoundingClientRect()
-            return box.bottom <= innerHeight && box.bottom >= innerHeight - 30
+            const submit = document.querySelector('button[type=submit]').getBoundingClientRect()
+            const link = document.querySelector('.policy-link').getBoundingClientRect()
+            return link.top >= submit.bottom && link.bottom <= innerHeight && link.bottom >= innerHeight - 30
           })
+          await terms.click()
+          await policy.getByText('작성 내용 임시 저장').waitFor()
+          await policy.getByRole('button', { name:'약관 닫기' }).click()
+          await policy.waitFor({ state:'hidden' })
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
           await page.setViewportSize({ width: 390, height: 844 })
         }
@@ -173,6 +193,11 @@ let otpServer, app
         delivery = undefined
         await page.locator('button[type=submit]:enabled').waitFor()
         assert.ok(await field.evaluate(el => document.activeElement === el && el.value.length === 6))
+        await terms.click()
+        await policy.getByRole('button', { name:'닫기', exact:true }).click()
+        await policy.waitFor({ state:'hidden' })
+        assert.ok(await field.evaluate((el, value) => el.value === value, digits))
+        assert.equal(await address.inputValue(), email)
         await page.getByRole('button', { name: '인증하기' }).click()
       } else {
         await page.getByRole('button', { name: '로그인 링크 받기' }).click()
@@ -191,13 +216,7 @@ let otpServer, app
         await page.getByRole('button', { name: '인증 완료' }).click()
       }
       await page.waitForSelector('.banners')
-      const consent = page.getByRole('dialog', { name: '회원가입' })
-      if (!registered.has(email)) {
-        await consent.waitFor()
-        assert.equal(await consent.getByRole('checkbox').count(), 0)
-        await consent.getByRole('button', { name: '시작하기' }).click()
-        registered.add(email)
-      }
+      assert.equal(await page.getByRole('dialog').count(), 0)
       assert.equal(await page.getByText(/글쓰기 이용약관|OpenAI/).count(), 0)
       const request = async (body) => page.evaluate((b) => window.ericaWeb.request(b), body)
       const state = await request()

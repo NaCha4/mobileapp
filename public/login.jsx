@@ -36,9 +36,13 @@ function LoginTitle({ text, delay }) {
 function WritingPolicyLink() {
   const dialog = ref()
   return <>
-    <button type="button" className="policy-link" aria-haspopup="dialog"
-      onClick={() => dialog.current.showModal()}>채팅 및 글쓰기 이용약관</button>
-    <dialog ref={dialog} aria-label="채팅 및 글쓰기 이용약관" onCancel={e => e.stopPropagation()}>
+    <a className="policy-link" href="#writing-policy" aria-haspopup="dialog"
+      onClick={event => {
+        event.preventDefault()
+        dialog.current.showModal()
+      }}>채팅 및 글쓰기 이용약관</a>
+    {ReactDOM.createPortal(
+    <dialog id="writing-policy" ref={dialog} aria-label="채팅 및 글쓰기 이용약관">
       <div className="sheet stack writing-policy">
         <Icon n="X" label="약관 닫기" onClick={() => dialog.current.close()} />
         <h2>채팅 및 글쓰기 이용약관</h2>
@@ -69,30 +73,8 @@ function WritingPolicyLink() {
         </div>
         <Btn onClick={() => dialog.current.close()}>닫기</Btn>
       </div>
-    </dialog>
+    </dialog>, document.body)}
   </>
-}
-
-function WritingIntro({ close }) {
-  const dialog = ref()
-  effect(() => {
-    const el = dialog.current
-    el.showModal()
-    return () => el.close()
-  }, [])
-  return (
-    <dialog ref={dialog} aria-label="회원가입" onCancel={close}>
-      <div className="sheet stack writing-policy">
-        <Icon n="X" label="닫기" onClick={close} />
-        <h2>회원가입</h2>
-        <div>
-          <WritingPolicyLink />
-          <p>채팅, 초안 작성, 사진 인식, 번역에 사용하는 정보를 확인할 수 있어요.</p>
-        </div>
-        <Btn onClick={close}>시작하기</Btn>
-      </div>
-    </dialog>
-  )
 }
 
 function Login() {
@@ -272,6 +254,7 @@ function Login() {
           {busy ? (verifying && !expired || link ? '확인 중…' : '보내는 중…') : action}
           {web && !busy && <I n="ArrowRight" s={20} />}
         </Btn>
+        <WritingPolicyLink />
         {demo && (
           <Btn kind="sub" onClick={async () => {
             if (await act('demo', { user: '1' })) go('home')

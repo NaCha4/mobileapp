@@ -26,7 +26,6 @@ const origin = 'http://127.0.0.1:4497/'
           const state = await r.json()
           // Returning users may have disabled AI in an older version.
           if (state.u) localStorage.setItem('erica.writing.v1.' + state.u, 'device')
-          state.justRegistered = !sessionStorage.getItem('returning')
           return state
         },
         async askAi(data) {
@@ -58,24 +57,7 @@ const origin = 'http://127.0.0.1:4497/'
     const fits = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true)
     await page.goto(origin)
     await page.locator('.banner.current').waitFor()
-    const consent = page.getByRole('dialog',{name:'회원가입'})
-    await consent.waitFor()
-    assert.equal(await consent.getByRole('checkbox').count(),0)
-    const link = consent.getByRole('button',{name:'글쓰기 이용약관'})
-    assert.equal(await link.evaluate(el => getComputedStyle(el).textDecorationLine),'underline')
-    await link.click()
-    const policy = page.getByRole('dialog',{name:'글쓰기 이용약관'})
-    await policy.getByText('한 줄로 초안 작성').waitFor()
-    await policy.getByText(/크기를 줄인 사진이 외부 서비스에 전달돼요/).waitFor()
-    assert.doesNotMatch(await policy.innerText(),/OpenAI/)
-    assert.equal(await policy.getByRole('link',{name:'외부 처리업체 개인정보처리방침'}).getAttribute('href'),
-      'https://openai.com/policies/privacy-policy/')
-    await page.keyboard.press('Escape')
-    await consent.getByRole('button',{name:'시작하기'}).click()
-    await page.evaluate(() => sessionStorage.setItem('returning','1'))
-    await page.reload()
-    await page.locator('.banner.current').waitFor()
-    assert.equal(await consent.count(),0)
+    assert.equal(await page.getByRole('dialog',{name:'회원가입'}).count(),0)
     const removed = page.getByText(/AI 검색|AI로 찾기|조건 검색/)
     assert.equal(await removed.count(),0)
     await click('검색')

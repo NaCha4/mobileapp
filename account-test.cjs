@@ -21,7 +21,6 @@ async function login(email) {
   await page.evaluate(email=>localStorage.setItem('erica.login.email',email),email)
   await page.goto(origin+'/'+url.search)
   await page.waitForSelector('.banners')
-  await page.getByRole('button',{name:'시작하기'}).click()
   const request = body => page.evaluate(b=>window.ericaWeb.request(b),body)
   const {u} = await request()
   return {page,request,u}

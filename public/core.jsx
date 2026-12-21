@@ -461,8 +461,7 @@ function App() {
     [offline, off] = use(false),
     [toast, msg] = use(''),
     [sheet, show] = use(null),
-    [editorVersion, setEditorVersion] = use(0),
-    [dismissedTerms, dismissTerms] = use(null)
+    [editorVersion, setEditorVersion] = use(0)
   const [page, pid, room] = route.split('/'),
     timer = ref(),
     busy = ref(false),
@@ -660,7 +659,6 @@ function App() {
         </main>
       </ctx.Provider>
     )
-  const offerTerms = d.justRegistered && d.me && dismissedTerms !== d.u
   return (
     <ctx.Provider value={{ ...d, session, route, chats, p, page, pid, room, guard, run, act, say, show, toast }}>
       <header>
@@ -793,9 +791,7 @@ function App() {
           <span>글쓰기</span>
         </button>
       )}
-      {offerTerms
-        ? <WritingIntro key={d.u} close={() => dismissTerms(d.u)} />
-        : sheet && <Sheet type={sheet} />}
+      {sheet && <Sheet type={sheet} />}
       {toast && !sheet && (
         <div className="toast" role="status">
           {toast}

@@ -455,6 +455,75 @@ function useTabMotion(route, ready, enabled) {
   }, [route, ready, enabled])
   return content
 }
+function WithdrawalGate({ uid, cancel, submitting, children }) {
+  const [sent, save] = use(null), [code, setCode] = use(''),
+    [busy, wait] = use(''), [error, warn] = use(''),
+    [session, setSession] = use(null), [now, tick] = use(Date.now)
+  const input = ref()
+  const until = sent ? 0 : session?.verifiedUntil || 0
+  effect(() => {
+    request({action:'withdrawStatus',uid}).then(setSession, () => warn('계정 정보를 확인하지 못했어요. 새로고침해 주세요.'))
+  }, [uid])
+  const seconds = sent ? Math.max(0, Math.ceil((sent.deadline - now) / 1000)) : 0
+  const cooldown = Math.max(0, seconds - 150)
+  effect(() => {
+    if (!seconds && until <= now) return
+    const timer = setTimeout(() => tick(Date.now()), 1000)
+    return () => clearTimeout(timer)
+  }, [sent, until, now])
+  effect(() => { if (sent) input.current?.focus() }, [sent])
+  if (!session) return error ? <p role="alert">{error}</p> : <p role="status">계정 확인 중…</p>
+  if (until > now || submitting) return children
+
+  async function authenticate(send) {
+    if (busy || (send ? cooldown : !seconds || code.length !== 6)) return
+    wait(send ? 'send' : 'verify')
+    warn('')
+    try {
+      if (send) {
+        const result = await request({action:'withdrawCode',uid})
+        save({id:result.id, deadline:Date.now() + result.remaining, hint:result.hint})
+      } else {
+        const result = await request({action:'withdrawVerify',uid,id:sent.id,code})
+        save(null)
+        setSession(result)
+      }
+      setCode('')
+    } catch (e) {
+      warn(e.status ? e.message : '연결을 확인하고 다시 시도해 주세요.')
+      setCode('')
+    } finally {
+      tick(Date.now())
+      wait('')
+    }
+  }
+  return <form className="stack withdraw-verify" onSubmit={e => {
+    e.preventDefault()
+    authenticate(!sent || !seconds)
+  }}>
+    <h2>이메일로 본인 확인</h2>
+    <p><b>{session.email}</b><br/>{seconds ? '이 주소로 보낸 인증 코드 6자리를 입력해 주세요.'
+      : sent ? '코드가 만료됐어요. 새 코드를 받아 주세요.' : '이 주소로 인증 코드를 보내 드려요.'}</p>
+    {seconds > 0 && <label>인증 코드 <span className="accent">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2,'0')}</span>
+      <input ref={input} inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+        placeholder="숫자 6자리" value={code} readOnly={!!busy}
+        onChange={e => setCode(e.target.value.replace(/\D/g,''))}/>
+      {window.ericaWeb.development && sent.hint && <small>테스트 코드 {sent.hint}</small>}
+    </label>}
+    {error && <small role="alert">{error}</small>}
+    <small>인증 후 마지막으로 확인해야 계정이 삭제돼요.</small>
+    <div className="flex">
+      {cancel && <Btn kind="sub" onClick={cancel}>취소</Btn>}
+      <Btn type="submit" disabled={!!busy || (seconds > 0 && code.length !== 6)} aria-busy={!!busy}>
+        {busy === 'send' ? '보내는 중…' : busy ? '확인 중…' : seconds ? '인증하기' : sent ? '코드 다시 받기' : '인증 코드 받기'}
+      </Btn>
+    </div>
+    {seconds > 0 && <Btn kind="sub" onClick={() => authenticate(true)} disabled={!!busy || cooldown > 0}>
+      코드 다시 받기{cooldown > 0 && ' (' + cooldown + '초)'}
+    </Btn>}
+  </form>
+}
+
 function App() {
   const [d, set] = use(null),
     [route, setRoute] = use(location.hash.slice(1) || 'home'),
@@ -639,12 +708,14 @@ function App() {
       !d.me)
   if (d.deletionPending) return <main className="loading">
     <b>계정 삭제를 마쳐 주세요</b>
-    <p>프로필과 글은 삭제됐어요. 다시 시도하거나 로그아웃 후 본인 인증을 해 주세요.</p>
+    <p>프로필과 글은 삭제됐어요. 남은 계정 삭제를 마쳐 주세요.</p>
     {toast && <p role="alert">{toast}</p>}
-    <Btn onClick={async()=>{
-      const result = await act('deleteAccount',{uid:d.pendingUid,confirm:'삭제'})
-      if (result && !result.deletionPending) say('계정을 삭제했어요.')
-    }}>계정 삭제 마치기</Btn>
+    <WithdrawalGate key={d.pendingUid} uid={d.pendingUid}>
+      <Btn onClick={async()=>{
+        const result = await act('deleteAccount',{uid:d.pendingUid,confirm:'삭제'})
+        if (result && !result.deletionPending) say('계정을 삭제했어요.')
+      }}>계정 삭제 마치기</Btn>
+    </WithdrawalGate>
     <Btn kind="sub" onClick={()=>act('logout')}>로그아웃</Btn>
   </main>
   if (need && window.ericaWeb)

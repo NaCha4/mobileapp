@@ -1492,6 +1492,11 @@ nav .chat-count {
   line-height: 1.55;
 }
 .withdraw-note li + li { margin-top: 6px; }
+.withdraw-verify { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.withdraw-verify p { line-height: 1.6; }
+.withdraw-verify label span { float: right; font-variant-numeric: tabular-nums; }
+.withdraw-verify [role="alert"] { color: var(--danger); }
+.withdraw-verify .btn { flex: 1; }
 .chat-heading h1, .chat-row b, .preview, .chat-caption, .chat-deal b {
   display: block;
   overflow: hidden;

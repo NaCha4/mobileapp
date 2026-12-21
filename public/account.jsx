@@ -167,7 +167,7 @@ function Blocked() {
   )
 }
 function Settings() {
-  const { u, users, act, demo, admin, backend, say, show, recentLogin } = useApp()
+  const { u, users, act, demo, admin, backend, say, show } = useApp()
   const [badge, setBadge] = use(() => badgeEnabled(u))
   function toggleBadge() {
     try {
@@ -231,10 +231,7 @@ function Settings() {
         로그아웃
       </Btn>
       {backend === 'web' && !demo && <button type="button" className="withdraw-link" aria-haspopup="dialog"
-        onClick={() => show(recentLogin ? {action:'deleteAccount',title:'계정을 삭제할까요?',uid:u}
-          : {action:'verifyDeletion',title:'본인 확인이 필요해요',
-            text:'다시 로그인한 뒤 4분 안에 설정에서 계정 삭제를 눌러 주세요. 지금은 삭제되지 않아요.',
-            submit:async()=>{ if (await act('logout')) go('login') }})}>계정 삭제</button>}
+        onClick={() => show({action:'deleteAccount',title:'계정을 삭제할까요?',uid:u})}>계정 삭제</button>}
     </div>
   )
 }

@@ -5,6 +5,8 @@ export {
   sendSignInLinkToEmail,
   isSignInWithEmailLink,
   signInWithEmailLink,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   signOut,
   connectAuthEmulator,
 } from 'firebase/auth'

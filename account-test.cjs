@@ -10,11 +10,17 @@ const db = require('firebase-admin/firestore').getFirestore(app)
 const auth = require('firebase-admin/auth').getAuth(app)
 const origin = 'http://127.0.0.1:4276'
 const server = spawn(process.execPath,['server.mjs'],{env:{...process.env,BACKEND:'web',PORT:'4276'}})
-let browser
+let browser, otpServer
+const inbox = new Map()
+let clock = Date.now()
 async function login(email) {
   const page = await browser.newPage({viewport:{width:390,height:844}})
   page.setDefaultTimeout(18000)
   page.on('pageerror',e=>{console.error('Page error',e.name);process.exitCode=1})
+  await page.route('**/otp-config.js',route=>route.fulfill({
+    contentType:'text/javascript',
+    body:'export default '+JSON.stringify('http://127.0.0.1:'+otpServer.address().port+'/otp'),
+  }))
   await page.goto(origin)
   await page.getByRole('button',{name:'인증 코드 받기'}).waitFor()
   const url = new URL(await auth.generateSignInWithEmailLink(email,{url:origin+'/',handleCodeInApp:true}))
@@ -27,6 +33,15 @@ async function login(email) {
 }
 async function main(){
   await once(server.stdout,'data')
+  const {createOtp,otpHandler}=await import('./functions/otp.mjs')
+  const verify=createOtp({
+    db, key:crypto.randomUUID(), now:()=>clock,
+    send:async(email,code)=>inbox.set(email,code),
+    issueLink:email=>auth.generateSignInWithEmailLink(email,{url:origin+'/',handleCodeInApp:true}),
+  })
+  otpServer=require('node:http').createServer(otpHandler(origin,verify))
+  otpServer.listen(0,'127.0.0.1')
+  await once(otpServer,'listening')
   browser = await chromium.launch({headless:true,channel:'chrome'})
   const address = crypto.randomUUID()+'@hanyang.ac.kr'
   const a=await login(address), b=await login(crypto.randomUUID()+'@hanyang.ac.kr')
@@ -95,14 +110,48 @@ async function main(){
     seeded.set(post.collection('private').doc('data'),{paid:{},account:'테스트'})
   }
   await seeded.commit()
-  await a.page.evaluate(()=>{window.originalNow=Date.now; Date.now=()=>window.originalNow()+300000})
-  await assert.rejects(a.request({action:'deleteAccount',uid:a.u,confirm:'삭제'}),/로그인/)
-  await a.page.evaluate(()=>{Date.now=window.originalNow})
+  await assert.rejects(a.request({action:'withdrawCode',uid:b.u}),/계정/)
+  assert.equal(inbox.size,0)
+  // Age only the original authentication, leaving the emulator's new token untouched.
+  const previous=await a.page.evaluate(async()=>{
+    const {getAuth}=await import('/vendor/firebase.js')
+    const user=getAuth().currentUser, read=user.getIdTokenResult.bind(user)
+    const previous=(await read()).claims.auth_time
+    user.getIdTokenResult=async(...args)=>{
+      const result=await read(...args)
+      if(result.claims.auth_time===previous) result.claims.auth_time-=600
+      return result
+    }
+    return previous
+  })
+  await assert.rejects(a.request({action:'deleteAccount',uid:a.u,confirm:'삭제'}),/인증 코드/)
   await a.page.route('**/accounts:delete?*',route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}),{times:1})
   await go(a,'settings')
   const button=a.page.getByRole('button',{name:'계정 삭제',exact:true})
   await button.click()
   const sheet=a.page.getByRole('dialog',{name:'계정을 삭제할까요?'})
+  await sheet.getByText(address,{exact:true}).waitFor()
+  await sheet.getByRole('button',{name:'인증 코드 받기'}).click()
+  const digits=sheet.getByPlaceholder('숫자 6자리')
+  await digits.waitFor()
+  assert.ok(inbox.has(address))
+  assert.equal(await sheet.getByPlaceholder('삭제').count(),0)
+  assert.ok(await sheet.getByRole('button',{name:/코드 다시 받기/}).isDisabled())
+  assert.ok(await sheet.evaluate(el=>el.scrollWidth<=innerWidth))
+  const code=inbox.get(address)
+  await digits.fill(String((Number(code)+1)%1000000).padStart(6,'0'))
+  await sheet.getByRole('button',{name:'인증하기'}).click()
+  await sheet.getByText(/코드가 틀렸거나/).waitFor()
+  assert.equal(await sheet.getByPlaceholder('삭제').count(),0)
+  await digits.fill(code)
+  await sheet.getByRole('button',{name:'인증하기'}).click()
+  await sheet.getByPlaceholder('삭제').waitFor()
+  assert.equal(a.page.url(),origin+'/#settings')
+  const refreshed=await a.request({action:'withdrawStatus',uid:a.u})
+  assert.equal(refreshed.uid,a.u)
+  assert.ok(refreshed.verifiedUntil>previous*1000+240000)
+  assert.equal((await db.doc('profiles/'+a.u).get()).get('verified'),true)
+  console.log('Inline email authentication, wrong code, refreshed same account and separate confirmation OK')
   await sheet.getByRole('button',{name:'취소'}).click()
   await button.click()
   assert.ok(await sheet.evaluate(el=>el.scrollWidth<=innerWidth))
@@ -112,6 +161,16 @@ async function main(){
   await denied(a,['profiles',a.u],{name:'재등록 시도',verified:true})
   await denied(a,['posts',party,'private','data'])
   await a.page.reload()
+  await a.page.getByRole('button',{name:'계정 삭제 마치기'}).waitFor()
+  await a.page.evaluate(()=>{window.originalNow=Date.now; Date.now=()=>window.originalNow()+300000})
+  await a.page.getByRole('button',{name:'인증 코드 받기'}).waitFor()
+  await a.page.evaluate(()=>{Date.now=window.originalNow})
+  clock+=300000
+  inbox.clear()
+  await a.page.getByRole('button',{name:'인증 코드 받기'}).click()
+  await a.page.getByPlaceholder('숫자 6자리').waitFor()
+  await a.page.getByPlaceholder('숫자 6자리').fill(inbox.get(address))
+  await a.page.getByRole('button',{name:'인증하기'}).click()
   await a.page.getByRole('button',{name:'계정 삭제 마치기'}).click()
   await a.page.getByRole('button',{name:'인증 코드 받기'}).waitFor().catch(async e=>{
     console.log('Deletion screen:',await a.page.locator('[role=status], [role=alert]').allTextContents())
@@ -162,4 +221,4 @@ async function main(){
   console.log('Retained read-only chats, masked identity, clear and new registration OK')
 }
 main().catch(e=>{console.error(e.stack.split('\n').filter(line=>!line.includes('http')).slice(0,10).join('\n'));process.exitCode=1})
-  .finally(async()=>{await browser?.close();server.kill();await require('firebase-admin/app').deleteApp(app)})
+  .finally(async()=>{await browser?.close();otpServer?.close();server.kill();await require('firebase-admin/app').deleteApp(app)})

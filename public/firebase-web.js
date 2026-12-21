@@ -10,6 +10,8 @@ const {
   sendSignInLinkToEmail,
   isSignInWithEmailLink,
   signInWithEmailLink,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   signOut,
   getFirestore,
   connectFirestoreEmulator,
@@ -162,7 +164,7 @@ onAuthStateChanged(auth, (user) => {
     refresh()
   }
 })
-async function otpRequest(body) {
+async function otpRequest(body, reauthUser) {
   const url = development ? new URL('/otp', location.origin) : new URL(otpUrl)
   if (url.protocol !== 'https:' && !(development && url.origin === location.origin) &&
       !(testing && url.hostname === '127.0.0.1'))
@@ -188,8 +190,17 @@ async function otpRequest(body) {
   }
   if (body.action === 'code' && data.sent && data.id && data.remaining > 0)
     return { sent: true, id: data.id, remaining: data.remaining, ...(development && {hint:data.hint}) }
-  if (body.action === 'login' && data.link && isSignInWithEmailLink(auth, data.link))
-    return finish(email, data.link)
+  if (body.action === 'login' && data.link && isSignInWithEmailLink(auth, data.link)) {
+    if (!reauthUser) return finish(email, data.link)
+    // Keep the current account and route instead of running the login redirect.
+    if (auth.currentUser !== reauthUser || address(reauthUser.email) !== email)
+      throw err('인증할 계정이 바뀌었어요. 계정을 다시 확인해 주세요.')
+    const credential = EmailAuthProvider.credentialWithLink(email, data.link)
+    const result = await reauthenticateWithCredential(reauthUser, credential)
+    if (auth.currentUser !== reauthUser || result.user.uid !== reauthUser.uid)
+      throw err('인증할 계정이 바뀌었어요. 계정을 다시 확인해 주세요.')
+    return requireRecentIdentity(reauthUser)
+  }
   throw err('인증을 완료하지 못했어요. 코드를 다시 받아 주세요.')
 }
 async function finish(email, url = location.href) {
@@ -590,9 +601,15 @@ async function apply(state, u, b) {
   return created
 }
 const deletionNotice = '송금·환불, 수령·반납 또는 확정된 예약이 남아 있어요. 내 활동에서 먼저 완료하거나 취소해 주세요.'
-async function freshSession(user) {
+const expiredIdentity = '본인 확인 시간이 지났어요. 이메일 인증 코드를 다시 받아 주세요.'
+async function deletionSession(user) {
   const { claims } = await user.getIdTokenResult()
-  return Number(claims.auth_time) * 1000 > Date.now() - 240000
+  return { uid:user.uid, email:user.email, verifiedUntil:Number(claims.auth_time) * 1000 + 240000 }
+}
+async function requireRecentIdentity(user) {
+  const session = await deletionSession(user)
+  if (auth.currentUser !== user || !(session.verifiedUntil > Date.now())) throw err(expiredIdentity)
+  return session
 }
 
 // Never use the paginated feed or cached data to determine what to remove.
@@ -648,7 +665,7 @@ async function withdraw(user) {
   batch.delete(path('people',uid))
   batch.set(withdrawal(uid),{ids})
   batch.set(path('profiles',uid),{name:'삭제된 사용자',verified:false,deleted:true})
-  if (auth.currentUser !== user || !await freshSession(user)) throw err('다시 로그인한 뒤 삭제해 주세요.')
+  await requireRecentIdentity(user)
   await batch.commit()
 }
 
@@ -673,7 +690,7 @@ async function finishWithdrawal(uid) {
 async function deleteAccount(body) {
   const user = auth.currentUser
   if (!user || user.uid !== body.uid || body.confirm !== '삭제') throw err('삭제할 계정을 다시 확인해 주세요.')
-  if (!await freshSession(user)) throw err('안전을 위해 로그아웃 후 다시 로그인해 주세요.')
+  await requireRecentIdentity(user)
   const profile = await getDoc(path('profiles',user.uid))
   if (profile.metadata.fromCache || !profile.exists()) throw err('계정 정보를 확인할 수 없어요.')
   if (!profile.get('deleted')) {
@@ -714,6 +731,14 @@ async function deleteAccount(body) {
 
 async function perform(body) {
   await ready
+  if (['withdrawStatus','withdrawCode','withdrawVerify'].includes(body?.action)) {
+    const user = auth.currentUser
+    if (!user?.emailVerified || user.uid !== body.uid) throw err('삭제할 계정을 다시 확인해 주세요.')
+    if (body.action === 'withdrawStatus') return deletionSession(user)
+    const email = address(user.email)
+    return otpRequest(body.action === 'withdrawCode' ? {action:'code',email}
+      : {action:'login',email,code:body.code,id:body.id}, user)
+  }
   if (body?.action === 'deleteAccount') return deleteAccount(body)
   if (body?.action === 'logout') {
     await signOut(auth)
@@ -769,7 +794,6 @@ async function perform(body) {
   if (!data || current !== u) return blank()
   return { ...model(data).view(u), backend: 'web', viewRoute: data.viewRoute,
     postsDenied: data.postsDenied, chatUnavailable: data.chatUnavailable, created,
-    ...(location.hash === '#settings' && { recentLogin:await freshSession(auth.currentUser) }),
     browseIds:data.browseIds, hasMorePosts:data.hasMorePosts }
 }
 let pending = Promise.resolve()

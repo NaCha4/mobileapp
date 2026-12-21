@@ -198,6 +198,31 @@ function Inbox() {
   )
 }
 
+function ChatDealActions() {
+  const { p, show } = useApp()
+  const [open, setOpen] = use(false)
+  const sides = foodParts(p).sides
+  const canReview = p.npc && p.stage === 'done' && !p.reviews.length
+  if (!sides.length && !canReview) return null
+  return <>
+    <div className="chat-deal-actions">
+      {sides.length > 0 && <button type="button" className="chat-sides-toggle"
+        aria-expanded={open} aria-controls="chat-sides" onClick={() => setOpen(!open)}>
+        <I n="Utensils" s={16}/> 부가 음식 분배
+        <span>{sides.length}개</span>
+        <I n={open ? 'ChevronUp' : 'ChevronDown'} s={16}/>
+      </button>}
+      {canReview && <button type="button" className="chat-review"
+        onClick={() => show({ action:'review', target:p.host, title:'거래 후기 남기기' })}>
+        <I n="Star" s={17}/> 후기 남기기
+      </button>}
+    </div>
+    {sides.length > 0 && <div id="chat-sides" hidden={!open} role="region" aria-label="부가 음식 분배 내역">
+      <SideRows sides={sides}/>
+    </div>}
+  </>
+}
+
 function ChatDeal({ chat, sending }) {
   const { p, users, u, show } = useApp()
   const [expanded, toggle] = use(false)
@@ -222,10 +247,8 @@ function ChatDeal({ chat, sending }) {
           text: '다른 분과의 문의는 종료돼요.',
         })}>상대 선택</button>}
       </div>
-      {p.kind === 'food' && <SideSummary compact sides={foodParts(p).sides} />}
+      <ChatDealActions key={'actions-' + p.id}/>
       {p.npc && !chat.closed && <NpcProgress key={p.id} sending={sending} />}
-      {p.npc && p.stage === 'done' && !p.reviews.length &&
-        <button className="deal-toggle" onClick={() => show({ action:'review', target:p.host, title:'거래 후기 남기기' })}>후기 남기기</button>}
       {!inquiry && (!chat.room || p.members.includes(chat.room)) && (!p.npc || p.stage === 'done') && <DealSteps post={p} />}
       {!p.npc && !chat.closed && !inquiry && (
         <button className={'step-button' + (step.mine ? ' next' : '')} aria-expanded={expanded}

@@ -1590,6 +1590,65 @@ nav .chat-count {
   object-fit: cover;
 }
 .chat-deal small { display: block; margin-top: 3px; font-size: 13px; }
+.side-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+}
+.side-row span { overflow-wrap: anywhere; }
+.side-row b { flex: none; }
+.chat-deal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.chat-deal-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: max-content;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.chat-sides-toggle {
+  flex: 2 0 auto;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.chat-sides-toggle svg:first-child { color: var(--sub); }
+.chat-sides-toggle svg:last-child { margin-left: auto; color: var(--sub); }
+.chat-sides-toggle span {
+  font-size: 12px;
+  line-height: 20px;
+  padding: 0 6px;
+  border-radius: 7px;
+  color: var(--accent);
+  background: var(--tint);
+}
+.chat-review { flex: 1 0 auto; background: var(--primary); color: white; }
+#chat-sides {
+  margin-top: 6px;
+  padding: 2px 14px;
+  max-height: min(24dvh, 190px);
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 14px;
+}
+#chat-sides .side-row { padding: 10px 0; }
+#chat-sides .side-row + .side-row { border-top: 1px solid var(--control-line); }
+#chat-sides b { font-size: 13px; color: var(--accent); font-weight: 650; }
+@media (max-width: 365px) {
+  .chat-deal-actions button { gap: 5px; padding-inline: 9px; }
+  .chat-sides-toggle:not(:only-child) svg:first-child { display: none; }
+}
 .chat-progress {
   margin-top: 12px;
   max-height: min(45dvh, 360px);

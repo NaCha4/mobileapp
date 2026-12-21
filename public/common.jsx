@@ -21,13 +21,14 @@ function foodParts(p) {
   }
   return {body:lines.slice(0,at).join('\n'),sides}
 }
-function SideSummary({ sides, compact = false }) {
-  if (!sides?.length) return null
-  const rows = sides.map(({item,mode}) => <div key={item} style={{display:'flex',gap:12,justifyContent:'space-between',padding:'5px 0'}}>
-    <span style={{overflowWrap:'anywhere'}}>{item}</span><b style={{flexShrink:0}}>{mode}</b>
+function SideRows({ sides }) {
+  return sides.map(({item,mode}) => <div key={item} className="side-row">
+    <span>{item}</span><b>{mode}</b>
   </div>)
-  return compact ? <details style={{fontSize:14}}><summary style={{cursor:'pointer'}}>부가 음식 분배 · {sides.length}개</summary>{rows}</details>
-    : <section className="deal-group"><h3>부가 음식 분배</h3>{rows}</section>
+}
+function SideSummary({ sides }) {
+  if (!sides?.length) return null
+  return <section className="deal-group"><h3>부가 음식 분배</h3><SideRows sides={sides}/></section>
 }
 function Details({ data }) {
   return (

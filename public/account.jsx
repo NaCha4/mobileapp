@@ -77,6 +77,18 @@ function ProfileItem({ icon, children, onClick }) {
     </button>
   )
 }
+function ReviewCard({ name, review, title }) {
+  return (
+    <article className="review">
+      <div className="flex">
+        <b>{name}</b>
+        <strong className="accent end">★ {review.stars}</strong>
+      </div>
+      <p>{review.text}</p>
+      {title && <small>{title}</small>}
+    </article>
+  )
+}
 function Profile() {
   const { u, pid, page, users, posts, postsDenied } = useApp()
   const id = pid || u
@@ -96,15 +108,12 @@ function Profile() {
   )
   if (page === 'reviews') return (
     <div className="narrow stack">
-      {reviews.concat(samples.map(r => ({ r }))).map(({ p, r }) => (
-        <article className="review" key={p ? p.id + ':' + r.from : r.text}>
-          <div className="flex">
-            <b>{p ? users[r.from]?.name || '거래 상대' : '예시 후기'}</b>
-            <strong className="accent end">★ {r.stars}</strong>
-          </div>
-          <p>{r.text}</p>
-          {p && <small>{p.title}</small>}
-        </article>
+      {reviews.map(({ p, r }) => (
+        <ReviewCard key={p.id + ':' + r.from} name={users[r.from]?.name || '거래 상대'} review={r} title={p.title} />
+      ))}
+      {samples.length > 0 && <h3>가상 사용자</h3>}
+      {samples.map(r => (
+        <ReviewCard key={r.text} name={r.nickname} review={r} />
       ))}
       {!reviews.length && !samples.length && <Empty title="아직 받은 후기가 없어요" icon="MessageSquare" />}
     </div>
@@ -123,7 +132,6 @@ function Profile() {
             <div><dt>매너 점수</dt><dd className="accent">{user.score ? '★ ' + user.score : '평가 전'}</dd></div>
             <div><dt>받은 후기</dt><dd>{reviews.length + samples.length}개</dd></div>
           </dl>
-          {samples.length > 0 && <small>매너 점수와 받은 후기에 예시 후기 {samples.length}개가 포함돼요.</small>}
           <section aria-label="거래 활동">
             <ProfileItem icon="MessageSquare" onClick={() => go('reviews/' + id)}>받은 거래 후기</ProfileItem>
             <ProfileItem icon="FileText" onClick={() => go('listings/' + id)}>작성한 모집 글</ProfileItem>

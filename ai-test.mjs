@@ -178,6 +178,29 @@ test('chat answers vague replies from current terms without accepting new ones',
   assert.equal(await ask('어때요?','ㅋㅋ'),'어떤 조건을 말씀하시는지 조금만 더 알려주실래요?')
 })
 
+test('chat keeps a shared joke but avoids forced, repetitive or insensitive laughter',async()=>{
+  const post = {host:'npc01',kind:'food',stage:'open',items:'민트초코 아이스크림',place:'학생회관 앞',price:4000,at:3600000}
+  const ask = async (text,reply,previous='',declined=false) => {
+    const history = previous ? [{from:post.host,text:previous}] : []
+    const api = setup({reply:{reply,offer:false,declined},npc:(_,b,respond)=>respond(post,'동기',history,b.text)})
+    const {status,result}=await api.send({task:'npc',action:'chat',text})
+    assert.equal(status,200)
+    assert.equal(result.ready,false)
+    return result.text
+  }
+  const joke='저도 민초파예요 ㅋㅋ'
+  const reaction='드디어 민초파 만났네요 ㅋㅋ'
+  assert.equal(await ask(joke,reaction),reaction)
+  assert.equal(await ask(joke,'저도 민초 좋아해요 ㅎㅎ'),'저도 민초 좋아해요 ㅎㅎ')
+  assert.equal(await ask(joke,'민초는 못 참지ㅋㅋㅋㅋㅋㅋ','ㅇㅋ'),'민초는 못 참지ㅋㅋㅋ')
+  assert.equal(await ask(joke,reaction,'저도요 ㅎㅎ!'),'드디어 민초파 만났네요')
+  assert.equal(await ask(joke,'저도 민초 좋아해요!'),'저도 민초 좋아해요!')
+  assert.equal(await ask('한 자리 남음?','ㅋㅋ 네'),'한 자리 남았어!')
+  assert.equal(await ask('조금 늦을 것 같아요 ㅋㅋ','괜찮아요, 기다릴게요 ㅋㅋ'),'괜찮아요, 기다릴게요')
+  assert.equal(await ask('시간 바꿀까요?','그 시간은 힘들어요 ㅋㅋ','',true),'그 시간은 힘들어요')
+  assert.equal(await ask('얼마죠 ㅋㅋ','한 사람당 4,000원이에요 ㅋㅋ'),'한 사람당 4,000원이에요')
+})
+
 test('side dish offers and requests keep the right recipient',async()=>{
   const post={kind:'food',stage:'open',host:'npc01',title:'치킨',items:'치킨, 치킨무',place:'학관',price:10200,at:Date.now()+3600000}
   const ask=async(text,reply)=>{

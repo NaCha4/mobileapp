@@ -4,6 +4,9 @@ const privateLine = /전화|연락처|주소|요청|번호|계좌|카드|승인|
 const quantity = /(?:\d+\s*(?:개|세트|인분)|[xX×]\s*\d+)$/
 
 function field(label) {
+  if (/할인전(?:총|결제)|^정상총액/.test(label)) return 'beforeDiscountTotal'
+  if (/할인전|^정가|^정상가/.test(label)) return 'subtotal'
+  if (/할인후|할인적용후|최종결제/.test(label)) return 'total'
   if (/할인|쿠폰|포인트사용/.test(label)) return 'discount'
   if (/배달비|배달팁|배송비|배달료|배달요금|배달금액|^배달$/.test(label)) return 'delivery'
   if (/결제|지불|최종|총액|총합계|총주문합계/.test(label)) return 'total'
@@ -18,11 +21,12 @@ function parseCart(lines) {
   if (divider < 1 || !lines.some(line => /장바구니/.test(line))) return
   const checkout = lines.findIndex((line, i) => i > divider && /주문하기/.test(line))
   if (checkout < 0) return
-  const amounts = lines.slice(divider + 1, checkout + 1)
-    .map(line => line.match(/^(\d{1,3}(?:[,.]\d{3})+|\d{3,8})\s*원(?:\s|$)/))
-    .filter(Boolean)
+  const summary = lines.slice(divider + 1, checkout + 1)
+  const amounts = summary.filter(line => /^\d[\d,.]*\s*원/.test(line) && !/할인|혜택|적립/.test(line))
+    .flatMap(line => [...line.matchAll(/(\d{1,3}(?:[,.]\d{3})+|\d{3,8})\s*원/g)]
+      .map(m => Number(m[1].replace(/[,.]/g, ''))))
   if (!amounts.length) return
-  const total = Number(amounts.at(-1)[1].replace(/[,.]/g, ''))
+  const total = amounts.length === 2 ? Math.min(...amounts) : amounts.at(-1)
   const items = []
   let subtotal = 0
   for (let i = 0; i < divider; i++) {
@@ -33,8 +37,16 @@ function parseCart(lines) {
     if (/[가-힣a-z]/i.test(title) && !privateLine.test(title.replace(/\s/g, '')))
       items.push(title)
   }
-  if (subtotal === total && total > 0 && total <= 10000000)
-    return { ...(items.length && { items: items.join(', ').slice(0, 250) }), subtotal, total }
+  if (!total || total > 10000000 || !subtotal || subtotal > 10000000) return {}
+  const fees = parseReceipt(summary.filter(line => /배달비|배달팁|할인|쿠폰/.test(line) &&
+    !/혜택|적립|예상|사용 가능|주문하기/.test(line)).join('\n'))
+  const {delivery=0,discount=0} = fees
+  // A second, crossed-out checkout price is gross, not another charge.
+  const gross = amounts.find(n => n > total && n - total === discount)
+  if (subtotal + delivery === total && discount)
+    subtotal = gross ? gross - delivery : undefined
+  return { ...(items.length && { items: items.join(', ').slice(0, 250) }), ...(subtotal && {subtotal}), total,
+    ...(fees.delivery != null && {delivery}), ...(discount && {discount}) }
 }
 
 export function parseReceipt(text) {
@@ -49,7 +61,8 @@ export function parseReceipt(text) {
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i]
     const compact = line.replace(/\s/g, '')
-    if (privateLine.test(compact)) continue
+    if (privateLine.test(compact) || /예상혜택|적립예정|사용가능쿠폰|최대할인/.test(compact)) continue
+    line = line.replace(/원\s*할인(?:\s*적용(?:됨)?)?$/, '원')
     // Some layouts put the amount just below the label.
     if ((quantity.test(line) || (field(compact) && !price.test(line))) &&
         /^[₩+\-−\d][\d.,\s원]*$/.test(lines[i + 1] || ''))
@@ -86,6 +99,10 @@ export function parseReceipt(text) {
     }
   }
   if (discountTotal !== undefined || discounts) result.discount = discountTotal ?? discounts
+  const gross = result.beforeDiscountTotal
+  delete result.beforeDiscountTotal
+  if (gross > (result.delivery || 0)) result.subtotal ??= gross - (result.delivery || 0)
+  if (gross > result.total) result.discount ??= gross - result.total
   if (items.length) result.items = items.join(', ').slice(0, 250)
   if (sum && !unpriced && sum <= 10000000) result.subtotal ??= sum
   return result

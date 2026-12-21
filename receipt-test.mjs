@@ -44,10 +44,12 @@ test('장바구니 옵션과 혜택, 취소선 가격을 결제 예정액에 중
 배민클럽으로 총 6,500원 혜택을 받았어요
 총 할인 금액 2,700원 할인
 29,500원 32,200원 알뜰배달 주문하기`
-  const expected = { items: '세트B (식사2 + 탕수육)', subtotal: 29500, total: 29500 }
+  const expected = { items: '세트B (식사2 + 탕수육)', subtotal: 32200, discount: 2700, total: 29500 }
   assert.deepEqual(parseReceipt(cart), expected)
-  assert.deepEqual(parseReceipt(cart.replace('32,200원 ', '_\n')), expected)
-  assert.deepEqual(parseReceipt(cart.replace('29,500원 32,200원', '26,800원')), {})
+  assert.deepEqual(parseReceipt(cart.replace('32,200원 ', '_\n')),
+    { items: expected.items, discount:2700, total:29500 })
+  assert.deepEqual(parseReceipt(cart.replace('29,500원 32,200원', '26,800원')),
+    { ...expected, subtotal: 29500, total: 26800 })
 })
 
 test('장바구니의 메뉴별 금액을 합하고 개인정보는 메뉴에서 제외한다', () => {

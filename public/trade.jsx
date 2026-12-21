@@ -201,7 +201,8 @@ function splitBill(v) {
   const inferred = v.subtotal == null && filled(v.total) && +v.total - fees > 0
   const subtotal = inferred ? +v.total - fees : v.subtotal
   const sum = +subtotal + fees
-  const valid = filled(subtotal) && +subtotal > 0 && sum > 0 && Number.isInteger(sum)
+  const valid = filled(subtotal) && +subtotal > 0 && sum > 0 &&
+    [subtotal,v.delivery,v.discount].every(n => Number.isSafeInteger(+n) && +n >= 0 && +n <= 10000000)
   const total = filled(v.total) ? v.total : valid ? sum : ''
   const mismatch = valid && +total !== sum
   const share = valid && !mismatch && Number.isInteger(+v.cap) && +v.cap >= 2 && +v.cap <= 8 ? Math.floor(sum / v.cap) : null
@@ -212,6 +213,7 @@ function SplitFields({ v, change, bill, sources }) {
   const { subtotal, total, inferred, sum, valid, mismatch, share, remainder } = bill
   return <div className="trade-section">
     <h3>주문 금액과 인원</h3>
+    <small className="trade-hint">메뉴 합계는 할인 전 금액으로, 할인은 실제로 적용된 금액만 입력해 주세요.</small>
     <div className="grid">
       {input('subtotal', '메뉴 합계 (원)', 'number', { min: 1, value: subtotal ?? '', placeholder: '0',
         source: inferred ? '계산' : sourceMark(sources,'subtotal') })}
@@ -231,16 +233,21 @@ function SplitFields({ v, change, bill, sources }) {
         {input('discount', '할인 (원)', 'number')}
       </div>
     </ExtraFields>
-    {inferred && <small>총액에서 배달비를 빼고 할인을 더해 메뉴 합계를 계산했어요.</small>}
+    {inferred && <small>결제액에서 메뉴 금액을 역산했어요. 할인 전 금액을 직접 입력하면 검산할 수 있어요.</small>}
     <div className="trade-total" aria-live="polite">
+      {filled(subtotal) && <small>할인 전 메뉴 {money(subtotal)} + 배달비 {money(v.delivery)} − 적용 할인 {money(v.discount)} = {money(sum)}</small>}
       <div>한 사람당 <strong>{share == null ? '—' : money(share)}</strong></div>
       {share != null && <small>{money(sum)} ÷ {v.cap}명{remainder > 0 && ' · 파티장은 나머지 ' + money(remainder) + ' 추가 부담'}</small>}
-      {v.total != null && input('total', '주문 총액 확인 (원)', 'number', {
-        min: 1, max: 20000000, placeholder: '주문 내역과 비교해 주세요',
+      {input('total', '주문 총액 확인 (원)', 'number', {
+        required:false, min: 1, max: 20000000, placeholder: '실제 결제 금액 입력',
         onFocus: e => e.target.select(),
       })}
+      {valid && !inferred && filled(v.total) && !mismatch && <small role="status">계산한 금액과 입력한 결제액이 일치해요.</small>}
+      {valid && !filled(v.total) && <small>주문 화면의 결제 금액을 입력하면 계산 결과와 비교해요.</small>}
       {mismatch ? <>
-        <small className="trade-warning">입력한 총액과 계산 금액이 {money(Math.abs(+total - sum))} 달라요.</small>
+        <small className="trade-warning" role="alert">입력한 총액과 계산 금액이 {money(Math.abs(+total - sum))} 달라요. 할인 전 금액과 적용된 쿠폰, 배달비를 확인해 주세요.</small>
+        {+v.discount > 0 && sum + +v.discount === +total &&
+          <small>메뉴 합계에 이미 할인이 반영됐을 수 있어요. 주문서의 할인 전 가격을 확인해 주세요.</small>}
         <button type="button" className="accent" onClick={() => change({ total: null })}>{money(sum)}으로 다시 계산</button>
       </> : !valid && filled(v.subtotal) && <small className="trade-warning">할인을 적용한 총액이 1원 이상이어야 해요.</small>}
     </div>

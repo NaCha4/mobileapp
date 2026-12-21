@@ -257,7 +257,7 @@ function Editor() {
       }
       const fallback = aiReady() && !result
       if (!result) {
-        const { recognizeReceipt } = await import('./receipt.js?v=sides1')
+        const { recognizeReceipt } = await import('./receipt.js?v=bill2')
         result = await recognizeReceipt(file, menuSideNames)
       }
       if (!active.current) return
@@ -322,6 +322,9 @@ function Editor() {
               내용: v.items,
               ...(food ? {
                 인원: v.cap + '명',
+                '할인 전 메뉴': money(bill.subtotal),
+                배달비: money(v.delivery),
+                '적용 할인': money(v.discount),
                 총액: money(bill.total),
                 '1인 부담': money(bill.share),
                 ...(bill.remainder > 0 && { '파티장 부담': money(bill.share + bill.remainder) }),

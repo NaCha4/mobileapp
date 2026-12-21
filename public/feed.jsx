@@ -140,39 +140,39 @@ function Home() {
 function customThumbnail(photo) {
   return typeof photo === 'string' && photo.length <= 60000 && photo.startsWith('data:image/jpeg;base64,/9j/') ? photo : ''
 }
-// Keep the same photo for an invitation across rotations and saved conversations.
+// Food photos follow the fixed menu so title edits also work with saved conversations.
 // Each JPEG contains sixteen tiles, numbered left to right, then top to bottom.
 const npcPhotos = new Map([
-  ["공강인데 페퍼로니 피자 반띵할 사람?", 0],
-  ["긱사 치킨 같이 시키실 분", 1],
-  ["버거 두 세트 배달비 반띵", 2],
-  ["학정 앞 닭가슴살 샐러드 같이 시켜요", 3],
-  ["모둠 초밥 24조각 같이 드실 분", 4],
-  ["토마토 파스타 배달비 나눌 사람", 5],
-  ["간장치킨에 감튀 반띵 ㄱㄱ", 6],
-  ["더블버거 세트 같이 시킬 분 없나요", 7],
-  ["고구마 피자 반 판 드실 분!", 8],
-  ["크림파스타 같이 먹을 사람?", 9],
-  ["같이 양념치킨 반 마리씩 어때요?", 10],
-  ["기숙사 앞에서 새우버거 나눠요", 11],
-  ["연어 포케 두 개 같이 시켜요", 12],
-  ["치즈 피자 네 조각씩 드실 분", 13],
-  ["새우 오일 파스타 배달비 나눠요", 14],
-  ["연어 초밥 한 판씩 어때요?", 15],
-  ["불고기버거 세트 하나씩 사실 분", 16],
-  ["운동 끝나고 소고기 샐러드 먹어요", 17],
-  ["후라이드에 치즈볼 같이 먹을까요?", 18],
-  ["불고기 피자 반 판 드실 분!", 19],
-  ["유부초밥 두 팩 같이 주문해요", 20],
-  ["기숙사에서 로제 파스타 시켜요", 21],
-  ["닭강정 반반 나눠 먹을 분", 22],
-  ["치킨버거 두 세트 할인 같이 받아요", 23],
-  ["포테이토 피자 같이 시킬까요?", 24],
-  ["두부 샐러드 최소 주문 맞춰요", 25],
-  ["새우 초밥 열 개씩 나눠요", 26],
-  ["미트볼 스파게티 세트 시킬 분", 27],
-  ["베이컨버거 세트 배달 같이 해요", 28],
-  ["마늘치킨 반 마리씩 먹어요", 29],
+  ["페퍼로니 피자 L 한 판 + 콜라", 0],
+  ["후라이드 반 + 양념 반, 치킨무", 1],
+  ["치즈버거 세트 2개", 2],
+  ["닭가슴살 샐러드 2개, 소스 별도", 3],
+  ["모둠 초밥 24개, 장국 2개", 4],
+  ["토마토 파스타 2개와 마늘빵", 5],
+  ["간장치킨 한 마리 + 감자튀김", 6],
+  ["더블버거 2개와 감자튀김, 콜라", 7],
+  ["고구마 피자 L + 피클", 8],
+  ["크림 파스타 2개, 피클", 9],
+  ["양념치킨 한 마리, 치킨무", 10],
+  ["새우버거 세트 2개", 11],
+  ["연어 포케 2개, 간장 소스", 12],
+  ["치즈 피자 L 8조각", 13],
+  ["새우 오일 파스타 2개", 14],
+  ["연어 초밥 10개 두 세트", 15],
+  ["불고기버거 세트 2개", 16],
+  ["소고기 샐러드 2개", 17],
+  ["후라이드 한 마리와 치즈볼 6개", 18],
+  ["불고기 피자 L, 핫소스", 19],
+  ["모둠 유부초밥 2팩", 20],
+  ["로제 파스타 2개", 21],
+  ["순살 닭강정 대자, 꼬치 2개", 22],
+  ["치킨버거 세트 2개", 23],
+  ["포테이토 피자 L, 갈릭 소스 2개", 24],
+  ["구운 두부 샐러드 2개", 25],
+  ["새우 초밥 20개", 26],
+  ["미트볼 스파게티 2인 세트", 27],
+  ["베이컨버거 세트 2개", 28],
+  ["마늘치킨 한 마리, 콜라", 29],
   ["공학용 계산기 빌려주실 분", 32],
   ["과제 촬영용 카메라 구해요", 33],
   ["보조배터리 잠깐 빌려주세요", 34],
@@ -236,7 +236,8 @@ function NpcPhoto({ tile }) {
 function Picture({ x }) {
   if (x.lend && x.image) return <img className="pic" src={x.image} alt="" loading="lazy" />
   if (customThumbnail(x.photo)) return <img className="pic" src={x.photo} alt="" />
-  if (x.npc && npcPhotos.has(x.title)) return <NpcPhoto tile={npcPhotos.get(x.title)} />
+  const tile = x.npc ? npcPhotos.get(x.kind === 'food' ? x.items : x.title) : undefined
+  if (tile !== undefined) return <NpcPhoto tile={tile} />
   const icon = categoryCatalog[x.kind]?.[x.category]?.icon ||
     (x.lend && categoryIcons[x.category]) || x.photo
   return /^[a-z]+$/.test(x.photo) ? (
